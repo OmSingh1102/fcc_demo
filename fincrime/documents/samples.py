@@ -28,7 +28,7 @@ appear live, not written in advance. The titles and notes below stay for
 the presenter (this file, the README) and the tests. The expired passport
 carries no EXPIRED stamp: like a real one, only its expiry date says so.
 """
-from datetime import date
+from datetime import date, timedelta
 from functools import lru_cache
 from pathlib import Path
 
@@ -78,13 +78,13 @@ SAMPLES = (
     {"id": "under-age", "title": "Holder under the age limit", "group": "Needs a person",
      "shows": "The holder is 16; Settings warns under the age limit.",
      "expect": "The age check asks an analyst to look.",
-     "kind": "passport", "name": "Lucas Andre Moreau", "nationality": "FR", "gender": "M", "age": 16,
+     "kind": "passport", "name": "Lucas Andre Moreau", "nationality": "FR", "gender": "M", "age": 16, "valid_years": 5,
      "number": "19FR44821", "address": "8 Rue des Lilas, Lyon, 69003"},
     {"id": "blurred-photo", "title": "Blurred photo", "group": "Needs a person",
      "shows": "The whole card is out of focus, as a shaky phone photo is.",
      "expect": "The AI reports the blur (or cannot read the fields): an analyst looks.",
      "kind": "passport", "name": "Tomas Erik Lindqvist", "nationality": "SE", "gender": "M", "dob": "1992-06-05",
-     "number": "91552038", "address": "Storgatan 21, Uppsala, 753 31", "quality": "blurred"},
+     "number": "91552038", "address": "Storgatan 21, Uppsala, 753 31", "quality": "blurred", "valid_years": 5},
     {"id": "not-an-id", "title": "Not an ID (a utility bill)", "group": "Needs a person",
      "shows": "An electricity bill sent where an ID was asked for.",
      "expect": "The AI says it is not an identity document: nobody is screened.",
@@ -118,6 +118,21 @@ def _years_before(day, n):
         return day.replace(year=day.year - n, day=28)
 
 
+def dates_of(s, today):
+    """(issued, expires) a drawn passport prints: issued two years ago and
+    running its country's span for the holder's age (10 years, or the
+    sample's valid_years), expiring the day before the anniversary; an
+    expired one lapsed 400 days ago. None for other documents."""
+    if s.get("kind") != "passport":
+        return None
+    years = s.get("valid_years", 10)
+    if s.get("quality") == "expired":
+        expires = today - timedelta(days=400)
+        return _years_before(expires + timedelta(days=1), years), expires
+    issued = _years_before(today, 2)
+    return issued, _years_before(issued, -years) - timedelta(days=1)
+
+
 def _dob(s, today):
     if s.get("age"):
         try:
@@ -139,11 +154,10 @@ def svg(sample_id, today=None):
                        "id_number": s["number"], "address": s["address"]},
             "created_at": today.isoformat() + " 09:00:00",
             "documents": [{"kind": s["kind"], "quality": s.get("quality", "ok"), "side": "front", "stamp": False}]}
+    when = dates_of(s, today)
+    if when:                                          # a span the country issues, as the context layer's rules expect
+        case["issue_date"], case["expiry_date"] = when[0].isoformat(), when[1].isoformat()
     out = svg_cards.render(case, case["documents"][0])
-    if s.get("quality") == "expired":                 # issued ten years before it lapsed, as a real passport is
-        lapsed = date.fromisoformat(svg_cards._expiry(case))
-        out = out.replace(svg_cards._long_date(svg_cards._issue_date(case)),
-                          svg_cards._long_date(_years_before(lapsed, 10).isoformat()), 1)
     if s.get("printed_dob"):                          # the printed date changed, the MRZ left as it was
         out = out.replace(svg_cards._long_date(dob), svg_cards._long_date(s["printed_dob"]), 1)
     return out

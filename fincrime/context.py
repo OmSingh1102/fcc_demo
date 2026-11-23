@@ -1,0 +1,498 @@
+"""The context layer: what the team knows about identity documents, names,
+addresses and fraud, written down as markdown the AI reads.
+
+A workflow (upload, read, check, screen, decide) is easy to copy; the team's
+knowledge of each country's documents and conventions is not. So that
+knowledge lives here, as text a compliance person can read and change, not
+in code:
+
+- One entry per file in data/context/ (the files are each entry's first
+  version). An entry starts with a short header between --- lines (its
+  title, kind, the countries it covers, which document types, who uses it,
+  and for a document the rules the checks hold it to), then the knowledge
+  itself in markdown.
+- The QC lead saves a new version of an entry, or adds an entry (a new
+  country, a new fraud pattern) in the console. Saved versions are stored
+  (StateStore kind "context"); none is overwritten. The context layer as a
+  whole is numbered C1 (the files), C2 after the first save, and so on; a
+  case records the number it was read and decided under.
+- The AI reading an ID is given each document entry's one-line reader note
+  and the fraud entries; the AI deciding a watchlist hit is given the
+  entries that match the person (their document, their country's names and
+  addresses). The checks hold a document to its entry's rules: the number's
+  format, its check digit, how many years it runs from issue to expiry.
+
+Nothing here calls a model. The state is module-level, loaded from the files
+at import and again by the app with the saved versions (load).
+"""
+import re
+from datetime import date
+from pathlib import Path
+
+from markupsafe import Markup, escape
+
+KIND = "context"
+DIR = Path(__file__).parent / "data" / "context"
+KINDS = (("document", "Documents"), ("names", "Names"), ("addresses", "Addresses"), ("fraud", "Fraud signs"))
+USES = (("reader", "the AI reading an ID"), ("decision", "the AI deciding a watchlist hit"), ("checks", "the document checks"))
+CHECKS = ("verhoeff",)
+HEADER_KEYS = ("title", "kind", "countries", "document", "used_by", "reader_note", "number_format", "number_note",
+               "number_check", "valid_years")
+ID_RE = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
+MIN_BODY = 40
+
+# ISO 3166 alpha-3 codes, with the names, alpha-2 codes and words a document
+# prints for its country or nationality (a standard, like the MRZ's).
+COUNTRIES = {
+    "USA": ("United States", "US", "United States of America", "U.S.A.", "America", "American"),
+    "GBR": ("United Kingdom", "GB", "UK", "Great Britain", "British", "British Citizen", "England", "Scotland", "Wales"),
+    "IND": ("India", "IN", "Indian", "Bharat"),
+    "VNM": ("Vietnam", "VN", "Viet Nam", "Vietnamese", "Socialist Republic of Viet Nam"),
+    "CAN": ("Canada", "CA", "Canadian"), "AUS": ("Australia", "AU", "Australian"),
+    "NZL": ("New Zealand", "NZ", "New Zealander"), "IRL": ("Ireland", "IE", "Irish"),
+    "FRA": ("France", "FR", "French", "Francaise", "Republique Francaise"), "DEU": ("Germany", "DE", "D", "German", "Deutsch"),
+    "SWE": ("Sweden", "SE", "Swedish", "Sverige"), "ITA": ("Italy", "IT", "Italian"), "NLD": ("Netherlands", "NL", "Dutch"),
+    "ESP": ("Spain", "ES", "Spanish", "Espana"), "PRT": ("Portugal", "PT", "Portuguese"),
+    "MEX": ("Mexico", "MX", "Mexican", "Estados Unidos Mexicanos"), "BRA": ("Brazil", "BR", "Brazilian", "Brasil"),
+    "ARG": ("Argentina", "AR", "Argentine", "Argentinian"), "COL": ("Colombia", "CO", "Colombian"),
+    "PER": ("Peru", "PE", "Peruvian"), "CHL": ("Chile", "CL", "Chilean"), "VEN": ("Venezuela", "VE", "Venezuelan"),
+    "ECU": ("Ecuador", "EC", "Ecuadorian"), "BOL": ("Bolivia", "BO", "Bolivian"), "URY": ("Uruguay", "UY", "Uruguayan"),
+    "PRY": ("Paraguay", "PY", "Paraguayan"), "GTM": ("Guatemala", "GT", "Guatemalan"), "CUB": ("Cuba", "CU", "Cuban"),
+    "DOM": ("Dominican Republic", "DO", "Dominican"),
+    "SAU": ("Saudi Arabia", "SA", "Saudi"), "ARE": ("United Arab Emirates", "AE", "UAE", "Emirati"),
+    "EGY": ("Egypt", "EG", "Egyptian"), "JOR": ("Jordan", "JO", "Jordanian"), "IRQ": ("Iraq", "IQ", "Iraqi"),
+    "SYR": ("Syria", "SY", "Syrian"), "LBN": ("Lebanon", "LB", "Lebanese"), "KWT": ("Kuwait", "KW", "Kuwaiti"),
+    "QAT": ("Qatar", "QA", "Qatari"), "OMN": ("Oman", "OM", "Omani"), "BHR": ("Bahrain", "BH", "Bahraini"),
+    "YEM": ("Yemen", "YE", "Yemeni"), "MAR": ("Morocco", "MA", "Moroccan"), "DZA": ("Algeria", "DZ", "Algerian"),
+    "TUN": ("Tunisia", "TN", "Tunisian"), "LBY": ("Libya", "LY", "Libyan"), "SDN": ("Sudan", "SD", "Sudanese"),
+    "PAK": ("Pakistan", "PK", "Pakistani"), "BGD": ("Bangladesh", "BD", "Bangladeshi"),
+    "CHN": ("China", "CN", "Chinese", "People's Republic of China"), "HKG": ("Hong Kong", "HK"),
+    "TWN": ("Taiwan", "TW", "Taiwanese"), "SGP": ("Singapore", "SG", "Singaporean", "Republic of Singapore"),
+    "MAC": ("Macao", "MO", "Macau"), "JPN": ("Japan", "JP", "Japanese"), "KOR": ("South Korea", "KR", "Korea", "Korean"),
+    "PHL": ("Philippines", "PH", "Filipino"), "IDN": ("Indonesia", "ID", "Indonesian"), "MYS": ("Malaysia", "MY", "Malaysian"),
+    "RUS": ("Russia", "RU", "Russian", "Russian Federation"), "UKR": ("Ukraine", "UA", "Ukrainian"),
+    "NGA": ("Nigeria", "NG", "Nigerian"), "LKA": ("Sri Lanka", "LK", "Sri Lankan"), "NPL": ("Nepal", "NP", "Nepali"),
+}
+_ALIAS = {}
+for _code, _names in COUNTRIES.items():
+    for _n in (_code,) + _names:
+        _ALIAS.setdefault(re.sub(r"[^A-Z]", "", _n.upper()), _code)
+
+
+def country(text):
+    """The ISO alpha-3 code of a country or nationality as a document prints
+    it ("United States (Nebraska)", "INDIAN", "GBR"); "" when unknown."""
+    text = re.sub(r"\(.*?\)", "", text or "").strip()
+    return _ALIAS.get(re.sub(r"[^A-Z]", "", text.upper()), "")
+
+
+def country_name(code):
+    return COUNTRIES.get(code, (code,))[0]
+
+
+# ── an entry: its header and its body ────────────────────────────────────────
+
+def _years(text):
+    """"5, 10-10.75" -> [(5.0, 5.0), (10.0, 10.75)]."""
+    out = []
+    for part in (p.strip() for p in (text or "").split(",")):
+        if not part:
+            continue
+        lo, _, hi = part.partition("-")
+        lo, hi = float(lo), float(hi or lo)
+        if not 0 <= lo <= hi <= 100:
+            raise ValueError
+        out.append((lo, hi))
+    return out
+
+
+def parse(text, entry_id=""):
+    """An entry from its markdown: {id, title, kind, countries, documents,
+    used_by, reader_note, number_format, number_note, number_check,
+    valid_years, body, text}. ValueError says what is wrong, in words a QC
+    lead can act on."""
+    from fincrime.documents import id_scan          # the document types (id_scan imports this module)
+    text = (text or "").replace("\r\n", "\n").strip()
+    m = re.match(r"---\n(.*?)\n---\n?(.*)", text, re.S)
+    if not m:
+        raise ValueError("An entry starts with its header between two lines of three dashes (---): title, kind, countries.")
+    head, body = {}, m.group(2).strip()
+    for n, line in enumerate(m.group(1).splitlines(), 2):
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        key, sep, value = line.partition(":")
+        key = key.strip().lower()
+        if not sep or key not in HEADER_KEYS:
+            raise ValueError(f"Header line {n} ({line.strip()[:60]}): each line is one of {', '.join(HEADER_KEYS)}, then a colon.")
+        head[key] = value.strip()
+    title = head.get("title", "")
+    if not title:
+        raise ValueError("The header needs a title.")
+    kind = head.get("kind", "")
+    if kind not in dict(KINDS):
+        raise ValueError(f"kind is one of {', '.join(k for k, _ in KINDS)} (it says {kind or 'nothing'}).")
+    countries = [c.strip().upper() for c in head.get("countries", "").split(",") if c.strip()]
+    if not countries:
+        raise ValueError("countries: the ISO codes it covers (USA, IND …), or * for every country.")
+    bad = [c for c in countries if c != "*" and c not in COUNTRIES]
+    if bad:
+        raise ValueError(f"countries: {', '.join(bad)} is not a three-letter country code this console knows.")
+    documents = [d.strip() for d in head.get("document", "").split(",") if d.strip()]
+    if kind == "document":
+        if not documents:
+            raise ValueError("A document entry names its document type: document: Passport (or National ID card …).")
+        wrong = [d for d in documents if d not in id_scan.DOC_TYPES or d == "Not an identity document"]
+        if wrong:
+            raise ValueError(f"document: {', '.join(wrong)} is not a type the reader returns ({', '.join(id_scan.DOC_TYPES[:-1])}).")
+    used_by = [u.strip() for u in head.get("used_by", "").split(",") if u.strip()]
+    if not used_by or [u for u in used_by if u not in dict(USES)]:
+        raise ValueError(f"used_by: one or more of {', '.join(k for k, _ in USES)}.")
+    number_format = head.get("number_format", "")
+    if number_format:
+        try:
+            re.compile(number_format)
+        except re.error as exc:
+            raise ValueError(f"number_format is not a valid pattern ({exc}).") from None
+    if head.get("number_check") and head["number_check"] not in CHECKS:
+        raise ValueError(f"number_check: {', '.join(CHECKS)}, or leave it out.")
+    try:
+        valid_years = _years(head.get("valid_years", ""))
+    except ValueError:
+        raise ValueError("valid_years: years from issue to expiry, as numbers or ranges (5, 10-10.75).") from None
+    if (number_format or valid_years or head.get("number_check")) and "checks" not in used_by:
+        raise ValueError("The entry gives rules (number_format, number_check, valid_years): add checks to used_by.")
+    if len(body) < MIN_BODY:
+        raise ValueError("Write the knowledge itself below the header: a few lines at least.")
+    return {"id": entry_id, "title": title, "kind": kind, "countries": countries, "documents": documents, "used_by": used_by,
+            "reader_note": head.get("reader_note", ""), "number_format": number_format, "number_note": head.get("number_note", ""),
+            "number_check": head.get("number_check", ""), "valid_years": valid_years, "body": body, "text": text}
+
+
+def template(kind="document"):
+    """A new entry's starting text."""
+    if kind == "document":
+        return ("---\ntitle: \nkind: document\ncountries: \ndocument: Passport\nused_by: reader, decision, checks\n"
+                "reader_note: \nnumber_format: \nnumber_note: \nvalid_years: \n---\n"
+                "## How to recognise it\n- \n\n## What it prints\n- \n\n## Rules\n- \n\n## Signs of a fake\n- \n")
+    return (f"---\ntitle: \nkind: {kind}\ncountries: \nused_by: decision\n---\n## What to know\n- \n")
+
+
+# ── the state: every entry's versions ────────────────────────────────────────
+
+STATE = {"entries": {}, "history": {}, "saves": [], "version": "C1", "loaded": False}
+
+
+def _files():
+    return {p.stem: p.read_text(encoding="utf-8") for p in sorted(DIR.glob("*.md"))}
+
+
+def load(stored=()):
+    """The entries from the files, with the versions saved in the console
+    (StateStore records of KIND) on top. A saved version that no longer
+    parses is skipped (the one before it stays in force)."""
+    history = {}
+    for eid, text in _files().items():
+        history[eid] = [dict(parse(text, eid), n=1, by="", at="", note="", source="file")]
+    saves = sorted((r for r in stored or () if r.get("entry") and r.get("text")), key=lambda r: (r.get("seq", 0), r.get("at", "")))
+    for r in saves:
+        try:
+            entry = parse(r["text"], r["entry"])
+        except ValueError:
+            continue
+        history.setdefault(r["entry"], []).append(dict(entry, n=int(r.get("n") or len(history.get(r["entry"], [])) + 1),
+                                                       by=r.get("by", ""), at=r.get("at", ""), note=r.get("note", ""),
+                                                       source="console"))
+    STATE.update(entries={eid: versions[-1] for eid, versions in history.items()}, history=history,
+                 saves=list(reversed(saves)), version=f"C{1 + len(saves)}", loaded=True)
+    return STATE
+
+
+def _state():
+    """The state, loaded from the files on first use when the app has not
+    loaded it with the saved versions yet."""
+    if not STATE["loaded"]:
+        load()
+    return STATE
+
+
+def version():
+    return _state()["version"]
+
+
+def saves():
+    """The versions saved in the console, newest first."""
+    return list(_state()["saves"])
+
+
+def get(entry_id):
+    return _state()["entries"].get(entry_id)
+
+
+def history(entry_id):
+    return list(reversed(_state()["history"].get(entry_id, [])))
+
+
+def entries(kind=None):
+    order = [k for k, _ in KINDS]
+    out = [e for e in _state()["entries"].values() if kind is None or e["kind"] == kind]
+    return sorted(out, key=lambda e: (order.index(e["kind"]), e["countries"] != ["*"], e["title"].lower()))
+
+
+def new_version(entry_id, text, note, actor, at, is_new=False):
+    """The record of a new version of `entry_id` (a new entry when `is_new`),
+    to store under KIND. ValueError when the id, the text or the note will
+    not do."""
+    entry_id = (entry_id or "").strip().lower()
+    if not ID_RE.fullmatch(entry_id) or len(entry_id) > 60:
+        raise ValueError("The entry's name is lower-case letters, digits and dashes, such as passport-sgp.")
+    current = get(entry_id)
+    if is_new and current:
+        raise ValueError(f"There is already an entry {entry_id}: open it and save a new version instead.")
+    if not is_new and not current:
+        raise ValueError(f"There is no entry {entry_id}.")
+    entry = parse(text, entry_id)
+    if current and entry["text"] == current["text"]:
+        raise ValueError("Nothing changed: the text is the version in force.")
+    note = (note or "").strip()
+    if not note:
+        raise ValueError("Say what you changed and why: the note is kept with the version, so the next person knows.")
+    n = (current["n"] + 1) if current else 1
+    return {"id": f"{entry_id}@{n}", "entry": entry_id, "n": n, "text": entry["text"], "note": note[:400], "by": actor, "at": at,
+            "seq": len(_state()["saves"]) + 1}
+
+
+# ── what the AI is given, and what a case matched ────────────────────────────
+
+def _covers(entry, codes):
+    return "*" in entry["countries"] or any(c in entry["countries"] for c in codes if c)
+
+
+def document_entries(document_type, issuing_country):
+    """The document entries for this type and country, the country's own
+    first; every-country entries (any passport) after it."""
+    code = country(issuing_country)
+    found = [e for e in entries("document") if document_type in e["documents"] and _covers(e, [code])]
+    return sorted(found, key=lambda e: e["countries"] == ["*"])
+
+
+def matched(read):
+    """The entries that bear on this read: its document's, then the names and
+    addresses of the country that issued it and of the holder's nationality.
+    [] for no read or something that is not an identity document."""
+    if not read or read.get("document_type") in (None, "", "Not an identity document"):
+        return []
+    f = read.get("fields") or {}
+    codes = [country(read.get("issuing_country")), country(f.get("nationality"))]
+    out = document_entries(read.get("document_type"), read.get("issuing_country"))
+    for kind in ("names", "addresses"):
+        out += [e for e in entries(kind) if e["countries"] != ["*"] and _covers(e, codes)]
+    return out
+
+
+def for_person(who):
+    """matched() for a screening's person (id_screening.person)."""
+    who = who or {}
+    return matched({"document_type": who.get("document_type"), "issuing_country": who.get("issuing_country"),
+                    "fields": {"nationality": who.get("nationality")}})
+
+
+def rules_entry(read):
+    """The entry whose rules the checks hold this document to: the country's
+    own entry for its type (an every-country entry gives no number rules)."""
+    for e in matched(read):
+        if e["kind"] == "document" and "checks" in e["used_by"] and e["countries"] != ["*"]:
+            return e
+    return None
+
+
+def reader_block():
+    """What the AI reading an ID is given beside its instructions: a line per
+    document it knows, and the fraud entries."""
+    lines = []
+    for e in entries():
+        if "reader" not in e["used_by"]:
+            continue
+        if e["reader_note"]:
+            lines.append(f"- {e['title']}: {e['reader_note']}")
+        else:
+            lines.append(f"- {e['title']}:\n" + "\n".join("  " + x for x in e["body"][:1500].splitlines() if x.strip()))
+    if not lines:
+        return ""
+    return (f"\n\n## What the team knows (context layer {version()})\nUse it to read and review the document: the formats each "
+            "type prints and what is normal for it. It never replaces what is printed: transcribe what you see.\n" + "\n".join(lines))
+
+
+def decision_block(found):
+    """The entries a hit's decision is given, whole (their ## headings one
+    level under the entry's title)."""
+    use = [e for e in found if "decision" in e["used_by"]]
+    if not use:
+        return ""
+    return (f"\n\n## Context for this customer (context layer {version()})\nWhat the team knows about this customer's document, "
+            "names and addresses. Use it to judge whether a difference between the customer and the record is a convention "
+            "(a name order, a transliteration, a renamed place) or a different person.\n\n"
+            + "\n\n".join(f"### {e['title']}\n" + re.sub(r"^##(?=\s)", "####", e["body"], flags=re.M) for e in use))
+
+
+def stamp(found):
+    """What a case keeps of the context it was read or decided under."""
+    return {"version": version(), "entries": [e["id"] for e in found]}
+
+
+def titles(ids):
+    return [(i, (get(i) or {}).get("title", i)) for i in ids or []]
+
+
+# ── the rules the checks hold a document to ──────────────────────────────────
+
+_VERHOEFF_D = [[0, 1, 2, 3, 4, 5, 6, 7, 8, 9], [1, 2, 3, 4, 0, 6, 7, 8, 9, 5], [2, 3, 4, 0, 1, 7, 8, 9, 5, 6],
+               [3, 4, 0, 1, 2, 8, 9, 5, 6, 7], [4, 0, 1, 2, 3, 9, 5, 6, 7, 8], [5, 9, 8, 7, 6, 0, 4, 3, 2, 1],
+               [6, 5, 9, 8, 7, 1, 0, 4, 3, 2], [7, 6, 5, 9, 8, 2, 1, 0, 4, 3], [8, 7, 6, 5, 9, 3, 2, 1, 0, 4],
+               [9, 8, 7, 6, 5, 4, 3, 2, 1, 0]]
+_VERHOEFF_P = [[0, 1, 2, 3, 4, 5, 6, 7, 8, 9], [1, 5, 7, 6, 2, 8, 3, 0, 9, 4], [5, 8, 0, 3, 7, 9, 6, 1, 4, 2],
+               [8, 9, 1, 6, 0, 4, 3, 5, 2, 7], [9, 4, 5, 3, 1, 2, 6, 8, 7, 0], [4, 2, 8, 6, 5, 7, 3, 9, 0, 1],
+               [2, 7, 9, 3, 8, 0, 6, 4, 1, 5], [7, 0, 4, 6, 9, 1, 3, 2, 5, 8]]
+
+
+def verhoeff_ok(digits):
+    """The Verhoeff check (Aadhaar's last digit): True when the number's own
+    check digit is right."""
+    c = 0
+    for i, d in enumerate(reversed([int(x) for x in digits])):
+        c = _VERHOEFF_D[c][_VERHOEFF_P[i % 8][d]]
+    return c == 0
+
+
+def a(title):
+    """The title with its article: an Indian passport, a United States passport."""
+    return ("an " if title[:1].upper() in "AEIO" else "a ") + title
+
+
+def _fits(span, ranges, slack_days=3):
+    return any(lo - slack_days / 365.25 <= span <= hi + slack_days / 365.25 for lo, hi in ranges)
+
+
+def _years_text(ranges):
+    words = [f"{lo:g}" if lo == hi else f"{lo:g} to {hi:g}" for lo, hi in ranges]
+    return (", ".join(words[:-1]) + " or " + words[-1]) if len(words) > 1 else words[0]
+
+
+def document_findings(read, parse_date):
+    """(entry, [findings], [passed]) for the document under its entry's
+    rules; (None, [], []) when the context layer has no rules for it.
+    `parse_date` turns a read's date into a date (id_scan._iso)."""
+    entry = rules_entry(read)
+    if not entry:
+        return None, [], []
+    f = read.get("fields") or {}
+    found, passed = [], []
+    number = re.sub(r"[\s-]", "", f.get("document_number") or "").upper()
+    if entry["number_format"] and number:
+        if re.fullmatch(entry["number_format"], number):
+            passed.append("number format")
+            if entry["number_check"] == "verhoeff" and number.isdigit():
+                if verhoeff_ok(number):
+                    passed.append("check digit")
+                else:
+                    found.append(f"The number {f.get('document_number')} fails its check digit (Verhoeff)")
+        else:
+            found.append(f"The number {f.get('document_number')} is not in {a(entry['title'])}'s format"
+                         + (f": {entry['number_note']}" if entry["number_note"] else ""))
+    issued, expires = parse_date(f.get("date_of_issue")), parse_date(f.get("date_of_expiry"))
+    if entry["valid_years"] and issued and expires:
+        span = (expires - issued).days / 365.25
+        if _fits(span, entry["valid_years"]):
+            passed.append("validity period")
+        else:
+            found.append(f"Issued {issued.isoformat()} and expiring {expires.isoformat()} ({span:.1f} years): {a(entry['title'])} runs "
+                         f"{_years_text(entry['valid_years'])} years")
+    return entry, found, passed
+
+
+# ── the page and the export ──────────────────────────────────────────────────
+
+def coverage():
+    """What the context layer covers: {"documents": rows for the countries
+    with a document entry of their own ({code, name, documents [(type,
+    entry)], names, addresses}), "names_only": [(names entry, [country
+    names])] for the countries whose naming conventions alone are covered,
+    "names_countries": how many countries the names entries cover}."""
+    rows, named = {}, {}
+    for e in entries():
+        for code in e["countries"]:
+            if code == "*":
+                continue
+            if e["kind"] == "names":
+                named.setdefault(code, e)
+            row = rows.setdefault(code, {"code": code, "name": country_name(code), "documents": [], "names": None, "addresses": None})
+            if e["kind"] == "document":
+                row["documents"] += [(d, e) for d in e["documents"]]
+            elif e["kind"] in ("names", "addresses") and not row[e["kind"]]:
+                row[e["kind"]] = e
+    full = sorted((r for r in rows.values() if r["documents"]), key=lambda r: (-len(r["documents"]), r["name"]))
+    only = {}
+    for r in rows.values():
+        if not r["documents"] and r["names"]:
+            only.setdefault(r["names"]["id"], (r["names"], []))[1].append(r["name"])
+    names_only = sorted(((e, sorted(c)) for e, c in only.values()), key=lambda t: -len(t[1]))
+    return {"documents": full, "names_only": names_only, "names_countries": len(named)}
+
+
+def export():
+    """Every entry in force, as one markdown file."""
+    parts = [f"# Context layer {version()}\n\nExported {date.today().isoformat()}: {len(_state()['entries'])} entries. "
+             "Each entry's header (between the --- lines) says what it covers and who uses it."]
+    for e in entries():
+        parts.append(f"<!-- entry: {e['id']}, version {e['n']} -->\n{e['text']}")
+    return "\n\n".join(parts) + "\n"
+
+
+def _inline(text):
+    html = str(escape(text))
+    html = re.sub(r"`([^`]+)`", r"<code>\1</code>", html)
+    html = re.sub(r"\*\*([^*]+)\*\*", r"<b>\1</b>", html)
+    return html
+
+
+def to_html(body):
+    """The markdown the entries use (## headings, - and 1. lists, | tables,
+    **bold**, `code`, paragraphs) as HTML; everything else is text."""
+    out, lines, i = [], (body or "").splitlines(), 0
+    while i < len(lines):
+        line = lines[i].rstrip()
+        if not line.strip():
+            i += 1
+            continue
+        h = re.match(r"(#{2,4})\s+(.*)", line)
+        if h:
+            level = min(len(h.group(1)) + 2, 6)
+            out.append(f"<h{level}>{_inline(h.group(2))}</h{level}>")
+            i += 1
+        elif line.lstrip().startswith("|"):
+            rows = []
+            while i < len(lines) and lines[i].lstrip().startswith("|"):
+                cells = [c.strip() for c in lines[i].strip().strip("|").split("|")]
+                if not all(re.fullmatch(r":?-{2,}:?", c) for c in cells if c):
+                    rows.append(cells)
+                i += 1
+            head, *rest = rows or [[]]
+            out.append('<table class="tbl ctx-tbl"><thead><tr>' + "".join(f"<th>{_inline(c)}</th>" for c in head) + "</tr></thead><tbody>"
+                       + "".join("<tr>" + "".join(f"<td>{_inline(c)}</td>" for c in r) + "</tr>" for r in rest) + "</tbody></table>")
+        elif re.match(r"\s*(?:[-*]|\d+\.)\s+", line):
+            ordered = bool(re.match(r"\s*\d+\.", line))
+            items = []
+            while i < len(lines) and re.match(r"\s*(?:[-*]|\d+\.)\s+", lines[i]):
+                items.append(re.sub(r"^\s*(?:[-*]|\d+\.)\s+", "", lines[i]))
+                i += 1
+                while i < len(lines) and lines[i].startswith("  ") and lines[i].strip() and not re.match(r"\s*(?:[-*]|\d+\.)\s+", lines[i]):
+                    items[-1] += " " + lines[i].strip()
+                    i += 1
+            tag = "ol" if ordered else "ul"
+            out.append(f"<{tag}>" + "".join(f"<li>{_inline(x)}</li>" for x in items) + f"</{tag}>")
+        else:
+            para = []
+            while i < len(lines) and lines[i].strip() and not re.match(r"(#{2,4})\s|\s*\||\s*(?:[-*]|\d+\.)\s+", lines[i]):
+                para.append(lines[i].strip())
+                i += 1
+            out.append(f"<p>{_inline(' '.join(para))}</p>")
+    return Markup("\n".join(out))

@@ -46,7 +46,7 @@ from fincrime.analytics.queues import QueueConsole
 from fincrime.analytics.routing_console import RoutingConsole
 from fincrime.analytics.trackers import TrackerConsole, to_csv
 from fincrime.analytics.work import WorkConsole
-from fincrime import ai_qa, benchmark, decision_model, id_screening, upload_eval, watchlist
+from fincrime import ai_qa, benchmark, context as context_layer, decision_model, id_screening, upload_eval, watchlist
 from fincrime.data import vocab
 from fincrime.data import recon_book
 from fincrime.data.loader import SEED_VERSION, book_from, index_by_id, load_seed, relabel
@@ -242,7 +242,8 @@ _NAV_OWNER = (("kyc_", "kyc_list"), ("document", "kyc_list"), ("ns_", "ns_queue"
               ("queue_", "queue_l2"), ("analytics", "analytics"),
               ("work", "work"), ("pipeline", "pipeline"), ("trackers", "trackers"), ("audit_log", "audit_log"),
               ("ai_", "ai_screening"), ("qc_", "qc_sampling"), ("routing_", "routing_console"), ("sop_", "sop_page"), ("architecture", "architecture"), ("model_evaluation", "model_evaluation"), ("scan", "scan_id"),
-              ("screening_sop", "screening_sop"), ("screening_settings", "screening_settings"), ("overview", "overview"), ("quality", "quality"), ("application", "scan_id"))
+              ("screening_sop", "screening_sop"), ("screening_settings", "screening_settings"), ("overview", "overview"), ("quality", "quality"), ("application", "scan_id"),
+              ("context", "context_page"))
 
 
 def _nav_owner(endpoint: str) -> str:
@@ -279,7 +280,9 @@ def _side_nav():
                  "active": owner == "overview"},
                 {"label": "Cases", "title": "Upload an ID, screen it on World-Check", "icon": "user-check", "endpoint": "scan_id",
                  "active": owner == "scan_id", "count": sum(1 for s in _scans() if s.get("status") == "open")}]},
-            {"title": "Setup", "items": setup},
+            {"title": "Setup", "items": [setup[0], {
+                "label": "Context layer", "title": "What the AI knows: documents, names, addresses and fraud signs, by country",
+                "icon": "database", "endpoint": "context_page", "active": owner == "context_page"}] + setup[1:]},
             {"title": "Insights", "items": [
                 {"label": "AI QA", "title": "Where people checked the AI, and where it acted alone", "icon": "shield-check",
                  "endpoint": "quality", "active": owner == "quality"}] + insights},
@@ -428,6 +431,7 @@ def _load_seed():
     SCREEN_SETTINGS.update(id_screening.settings_from(
         next((r for r in StateStore.records("settings") if r.get("id") == id_screening.SETTINGS_ID), None)))
     _apply_settings()
+    _context_load()                     # the context layer: the files, with the versions saved in the console on top
     if restored:
         app.logger.info("Restored %d stored record(s) onto the seed.", restored)
         relabelled = relabel(KYC_CASES, ALERT_CASES, WC_CASES, ANALYSTS)
@@ -1974,7 +1978,7 @@ def overview():
         offs=[label for key, label, _ in id_scan.RULES if rule.get(key) == id_scan.OFF],
         person_lists=[x.strip() for x in str(s.get("auto_person_lists", "")).split(",") if x.strip()],
         sop=id_screening.sop_current(_sop_stored()), plugins=plugins, totals=t,
-        agree_pct=round(100 * t["agreed"] / t["confirmed"]) if t["confirmed"] else None, n_samples=len(samples.SHOWN), n_drawn=sum(1 for x in samples.shown() if not x.get("image")),
+        agree_pct=round(100 * t["agreed"] / t["confirmed"]) if t["confirmed"] else None, n_samples=len(samples.SHOWN), context_version=context_layer.version(), n_drawn=sum(1 for x in samples.shown() if not x.get("image")),
         watchlist_size=len(watchlist.profiles()), llm_ready=ai_review.configured())
 
 
@@ -2758,6 +2762,98 @@ def screening_sop():
     versions = id_screening.sop_versions(stored)
     return render_template("screening_sop.html", current=versions[-1], versions=list(reversed(versions)),
                            can_edit="QC" in _levels())
+
+
+# ─── The context layer ───────────────────────────────────────────────────────────
+def _context_load():
+    return context_layer.load(StateStore.records(context_layer.KIND))
+
+
+app.jinja_env.globals["context_titles"] = context_layer.titles       # a case's matched entries, by title
+
+
+def _context_used(entry_id=None):
+    """How many cases were read or decided under the context layer; with
+    `entry_id`, how many matched that entry."""
+    n = 0
+    for s in _scans():
+        stamps = [(s.get("read") or {}).get("context") or {}]
+        stamps += [(h.get("ai") or {}).get("context") or {} for h in (s.get("screening") or {}).get("hits") or []]
+        if any(st.get("version") and (entry_id is None or entry_id in st.get("entries", [])) for st in stamps):
+            n += 1
+    return n
+
+
+def _context_save(entry_id, is_new):
+    """A new version of an entry (a new entry when `is_new`) from the form,
+    by the QC lead; the record, or None with the reason flashed."""
+    if "QC" not in _levels():
+        flash("Only the QC lead changes the context layer: sign in as the QC lead to edit.", "error")
+        return None
+    try:
+        rec = context_layer.new_version(entry_id, request.form.get("text", ""), request.form.get("note", ""), _actor(),
+                                        dates.now_str(), is_new=is_new)
+    except ValueError as exc:
+        flash(str(exc), "error")
+        return None
+    _save(context_layer.KIND, rec)
+    _context_load()
+    flash(f"{'Added' if is_new else 'Saved'}: {context_layer.get(rec['entry'])['title']}, version {rec['n']}. The context layer is now "
+          f"{context_layer.version()}: it applies from the next ID read and the next hit the AI decides; cases already read keep "
+          "the version they were read under.", "success")
+    return rec
+
+
+def _context_page_args(**extra):
+    return dict(version=context_layer.version(), kinds=context_layer.KINDS, kind_names=dict(context_layer.KINDS),
+                uses=dict(context_layer.USES), can_edit="QC" in _levels(),
+                doc_types=[d for d in id_scan.DOC_TYPES if d != "Not an identity document"], **extra)
+
+
+@app.route("/context")
+def context_page():
+    """What the AI knows: the entries by kind, the countries and documents
+    they cover, and the latest changes."""
+    return render_template("context.html", **_context_page_args(
+        entries=context_layer.entries(), coverage=context_layer.coverage(), saves=context_layer.saves()[:12],
+        reader_words=len(context_layer.reader_block().split()), used=_context_used(),
+        with_rules=sum(1 for e in context_layer.entries("document") if "checks" in e["used_by"])))
+
+
+@app.route("/context/new", methods=["GET", "POST"])
+def context_new():
+    """A new entry (a country's document, a fraud pattern), by the QC lead."""
+    kind = request.values.get("kind", "document")
+    kind = kind if kind in dict(context_layer.KINDS) else "document"
+    if request.method == "POST":
+        rec = _context_save(request.form.get("entry_id", ""), True)
+        if rec:
+            return redirect(url_for("context_entry", entry_id=rec["entry"]))
+    return render_template("context_entry.html", **_context_page_args(
+        entry=None, kind=kind, entry_id=request.form.get("entry_id", ""), note=request.form.get("note", ""),
+        text=request.form.get("text") or context_layer.template(kind)))
+
+
+@app.route("/context/<entry_id>", methods=["GET", "POST"])
+def context_entry(entry_id):
+    """One entry: the knowledge as it reads, its rules, its versions, and
+    (the QC lead) a new version."""
+    entry = context_layer.get(entry_id)
+    if not entry:
+        abort(404)
+    if request.method == "POST" and _context_save(entry_id, False):
+        return redirect(url_for("context_entry", entry_id=entry_id))
+    return render_template("context_entry.html", **_context_page_args(
+        entry=entry, kind=entry["kind"], entry_id=entry_id, body=context_layer.to_html(entry["body"]),
+        history=context_layer.history(entry_id), text=request.form.get("text") or entry["text"], note=request.form.get("note", ""),
+        used=_context_used(entry_id), countries=[(c, context_layer.country_name(c)) for c in entry["countries"]]))
+
+
+@app.route("/context.md")
+def context_export():
+    """The whole context layer as one markdown file."""
+    return Response(context_layer.export(), mimetype="text/markdown; charset=utf-8",
+                    headers={"Content-Disposition": f'inline; filename="context-{context_layer.version()}.md"'})
 
 
 def _masked(value):

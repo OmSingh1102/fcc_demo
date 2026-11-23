@@ -119,7 +119,7 @@
                     </div>
                     <div class="ad-pane show" data-pane="ai">
                         <div class="ad-card" id="ai-{{ h.uid }}">
-                            <h5>AI assessment{% if ai.status == 'done' %} ({{ ai.model_label }} · SOP {{ ai.sop }} · {{ ai.examples|length }} similar resolved case{{ 's' if ai.examples|length != 1 }}){% endif %}</h5>
+                            <h5>AI assessment{% if ai.status == 'done' %} ({{ ai.model_label }} · SOP {{ ai.sop }}{% if ai.context %} · context {{ ai.context.version }}{% endif %} · {{ ai.examples|length }} similar resolved case{{ 's' if ai.examples|length != 1 }}){% endif %}</h5>
                             {% if ai.status == 'done' %}
                             <p class="small"><span class="badge {{ ai_tone.get(ai.suggested, 'slate') }}">{{ outcomes[ai.suggested] }}</span> <b>{{ ai.label }}</b> · confidence {{ ai.confidence }}%</p>
                             {% if ai.dob_finding %}<p class="small"><span class="muted">Date of birth:</span> {{ ai.dob_finding }}</p>{% endif %}

@@ -152,6 +152,7 @@
                 <div class="card-head"><div class="card-title">ID check</div>{% include "_scan_verdict.html" %}</div>
                 <div class="card-body fact-list">
                     <div><span class="l">Read by</span><span class="v">{{ s.model.label if s.model else 'No model read' }}</span></div>
+                    {% set cx = (s.read or {}).context %}{% if cx %}<div id="scan-context"><span class="l">Context</span><span class="v"><a href="{{ url_for('context_page') }}" title="The context layer this ID was read under">{{ cx.version }}</a>{% for i, t in context_titles(cx.entries) %} · <a href="{{ url_for('context_entry', entry_id=i) }}">{{ t }}</a>{% endfor %}</span></div>{% endif %}
                     {% set cs = s.checks or [] %}
                     <div><span class="l">Checks</span><span class="v">{{ cs|selectattr('state', 'equalto', 'ok')|list|length }} pass{% set w = cs|selectattr('state', 'equalto', 'warn')|list|length %}{% if w %} · {{ w }} to check{% endif %}{% set x = cs|selectattr('state', 'equalto', 'fail')|list|length %}{% if x %} · {{ x }} failed{% endif %}</span></div>
                     {% set warn = cs|rejectattr('state', 'equalto', 'ok')|list %}

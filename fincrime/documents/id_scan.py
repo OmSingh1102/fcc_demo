@@ -22,6 +22,7 @@ import time
 from datetime import date
 
 from fincrime import benchmark
+from fincrime import context as ctx
 from fincrime.documents import ocr
 from fincrime.filebook import llm, similarity
 
@@ -120,8 +121,10 @@ def _model_read(jpeg, model, system=None):
 def scan(jpeg, model_id=None, min_age=18, catalogue=None, instructions="", rules=None):
     """The model's read of one prepared image, and the checks. The model is
     one of the catalogue's readers (Settings), told `instructions` (Settings;
-    empty: SYSTEM). Returns {read, model, checks, error}: read is None when
-    no model ran (no key) or its call failed (error says why)."""
+    empty: SYSTEM) and, after them, the context layer's reader notes; the
+    read keeps the context version and the entries that match it. Returns
+    {read, model, checks, error}: read is None when no model ran (no key) or
+    its call failed (error says why)."""
     offered = models(catalogue)
     model = next((m for m in offered if m["id"] == (model_id or DEFAULT_MODEL)), offered[0])
     read, used, error = None, None, ""
@@ -129,7 +132,8 @@ def scan(jpeg, model_id=None, min_age=18, catalogue=None, instructions="", rules
         error = "No model is configured (LLM_FOUNDRY_KEY): the image was not read."
     else:
         try:
-            read, used = _model_read(jpeg, model, instructions)
+            read, used = _model_read(jpeg, model, (instructions or SYSTEM) + ctx.reader_block())
+            read["context"] = ctx.stamp(ctx.matched(read))
         except Exception as exc:            # the page shows the reason
             error = f"{model['label']} could not read the image: {type(exc).__name__}: {str(exc)[:200]}"
     return {"read": read, "model": used, "checks": checks(read, min_age=min_age, rules=rules), "error": error}
@@ -154,6 +158,7 @@ RULES = (
     ("under_age", "The holder is under the age limit", "warn"),
     ("mrz_digits", "The MRZ check digits do not add up", "warn"),
     ("mrz_differs", "The printed fields differ from the MRZ", "fail"),
+    ("context", "The document breaks a rule the context layer gives for its type (number format, check digit, validity)", "warn"),
     ("ai_review", "The AI's document review finds it incomplete or inconsistent", "info"),
 )
 AI_RULES = ("ai_review",)            # the model's own judgement; the others are the code's
@@ -299,6 +304,8 @@ def checks(read, today=None, min_age=18, rules=None):
                     add("Printed fields against the MRZ", "ok", f"{len(agree)} agree: {', '.join(agree)}.")
         elif len(printed) == 3:
             add("MRZ", "info", "An ID-card zone (three lines): transcribed below; its check digits are not tested here.")
+        if read.get("document_type") != "Not an identity document":
+            _context_check(read, rule, add, off("context"))
         review = read.get("review")
         if isinstance(review, dict) and read.get("document_type") != "Not an identity document":
             if off("ai_review"):
@@ -309,6 +316,30 @@ def checks(read, today=None, min_age=18, rules=None):
             else:
                 add("AI document review", "ok", "Complete and consistent for its type.")
     return out
+
+
+CONTEXT_CHECK = "Context layer rules"
+
+
+def _context_check(read, rule, add, switched_off):
+    """The document held to its entry's rules in the context layer (the
+    number's format and check digit, the years from issue to expiry): one
+    check row, "na" when the context layer has no rules for the type and
+    country yet."""
+    if switched_off:
+        add(CONTEXT_CHECK, OFF, "")
+        return
+    entry, found, passed = ctx.document_findings(read, _iso)
+    if entry is None:
+        where = f" ({read['issuing_country']})" if read.get("issuing_country") else ""
+        add(CONTEXT_CHECK, "na", f"Not run: the context layer has no rules yet for this {(read.get('document_type') or 'document').lower()}"
+                                 f"{where}; the general checks still ran.")
+    elif found:
+        add(CONTEXT_CHECK, rule["context"], "; ".join(found) + f" (context {ctx.version()}).")
+    elif passed:
+        add(CONTEXT_CHECK, "ok", f"Fits {ctx.a(entry['title'])}: {', '.join(passed)} (context {ctx.version()}).")
+    else:
+        add(CONTEXT_CHECK, "na", f"Not run: nothing read to hold to the {entry['title']} rules.")
 
 
 def verdict(result):

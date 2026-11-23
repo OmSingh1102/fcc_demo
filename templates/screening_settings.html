@@ -89,7 +89,7 @@
             <span class="tiny muted">fewer if the gateway answers "Too many requests"; lowering it takes a restart</span></label>
         <label style="grid-column:1/-1">Instructions to the model that reads the ID
             <textarea class="textarea mono small" name="reader_instructions" rows="10"{% if not can_edit %} disabled{% endif %}>{{ reader_instructions }}</textarea>
-            <span class="tiny muted">what it transcribes and how; empty it to go back to the default. The fields it answers with are fixed: the checks read them</span></label>
+            <span class="tiny muted">what it transcribes and how; empty it to go back to the default. The fields it answers with are fixed: the checks read them. The <a href="{{ url_for('context_page') }}">context layer</a>'s notes on each document type are added after these instructions</span></label>
     </div>
 </div>
 

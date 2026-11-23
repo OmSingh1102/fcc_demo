@@ -28,7 +28,7 @@ settings (kind "settings", id "screening"), not code.
 import hashlib
 import time
 
-from fincrime import benchmark, decision_model, watchlist
+from fincrime import benchmark, context as ctx, decision_model, watchlist
 from fincrime.adapters import azure_docintel, didit, world_check
 from fincrime.data import vocab
 from fincrime.documents import id_scan
@@ -292,14 +292,16 @@ def decide(case_id, who, hit, sop, settings):
     status "failed" with the reason when there is no answer."""
     offered = decision_models(settings)
     model = next((m for m in offered if m["id"] == settings["decision_model"]), offered[0])
-    base = {"model": model["id"], "model_label": model["label"], "sop": sop["version"], "at": dates.now_str()}
+    found = ctx.for_person(who)                    # the context layer's entries for this person's document and country
+    base = {"model": model["id"], "model_label": model["label"], "sop": sop["version"], "at": dates.now_str(),
+            "context": ctx.stamp([e for e in found if "decision" in e["used_by"]])}
     if not llm.KEY:
         return dict(base, status="failed", error="No model is configured (LLM_FOUNDRY_KEY): decide this hit yourself.")
     text, used = prompt(case_id, who, hit, int(settings["examples"]))
     started = time.monotonic()
     try:
-        ans, t_in, t_out = benchmark.call(model, [{"type": "text", "text": text}], decision_model.instructions(sop["text"]),
-                                          decision_model.schema())
+        ans, t_in, t_out = benchmark.call(model, [{"type": "text", "text": text}],
+                                          decision_model.instructions(sop["text"]) + ctx.decision_block(found), decision_model.schema())
     except Exception as exc:                        # the page offers "Ask the AI again"
         return dict(base, status="failed", error=f"{type(exc).__name__}: {str(exc)[:200]}",
                     seconds=round(time.monotonic() - started, 1))
@@ -621,6 +623,9 @@ def checklist(case, settings):
                 doc_rows.append(_row(_DOC_CHECKS[label], found[label]["state"], found[label]["detail"], "Code"))
         if not digits and "MRZ" not in found:
             doc_rows.append(_row("MRZ check digits add up", "na", "No machine-readable zone on this document."))
+        c = found.get(id_scan.CONTEXT_CHECK)
+        doc_rows.append(_row("Fits its type's rules in the context layer", c["state"], c["detail"], "Code, on the context layer") if c
+                        else _row("Fits its type's rules in the context layer", "na", "Not run: read before the context layer was added."))
         c = found.get("AI document review")
         doc_rows.append(_row("AI document review", c["state"], c["detail"], reader) if c
                         else _row("AI document review", "na", "Not run: this read has no AI review (read before it was added, "

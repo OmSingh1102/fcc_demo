@@ -1,0 +1,13 @@
+---
+title: Fraud patterns log
+kind: fraud
+countries: *
+used_by: reader
+---
+A living log: when the team catches a new kind of fake, add it here with the date, what gave it away and what to do. The AI reading every ID is given this log.
+
+## Seen by the team
+- None logged yet.
+
+## Public reports
+- 2024-02, OnlyFake: an online service sold generated images of passports and driving licences of many countries for about 15 US dollars each, shown lying on carpets, bedsheets and desks; reports said some passed automated checks at crypto exchanges. What gives it away: the same backgrounds across applications, too-perfect lighting, no wear. Action: an ID on a background seen in another application goes to an analyst.

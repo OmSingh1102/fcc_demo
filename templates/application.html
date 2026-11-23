@@ -95,7 +95,7 @@
                 <span class="ap-status">Status: <span class="badge {{ a.status.tone }}" id="ap-status">{{ a.status.label }}</span></span></div>
             <div class="ap-meta">
                 <div><span>Created on</span>{{ s.at[:16] }}</div>
-                <div><span>Workflow</span>ID screening · SOP {{ sop.version }}</div>
+                <div><span>Workflow</span>ID screening · SOP {{ sop.version }}{% set cx = (s.read or {}).context %}{% if cx %} · <a href="{{ url_for('context_page') }}" id="ap-context">Context {{ cx.version }}</a>{% endif %}</div>
                 <div><span>Case ID</span><span class="mono" style="color:var(--foreground)">{{ s.id }}</span></div>
                 {% if a.reader %}<div><span>Read by</span>{{ a.reader }}</div>{% endif %}
                 {% if s.sample %}<div><span class="tag" id="ap-sample-tag">Sample ID</span></div>{% endif %}

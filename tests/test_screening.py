@@ -328,8 +328,9 @@ class ScreeningBookPageTests(unittest.TestCase):
         lapsed = svg_cards._expiry({"created_at": today + " 09:00:00", "documents": [{"quality": "expired"}]})
         self.assertLess(lapsed, today)
         self.assertIn(svg_cards._long_date(lapsed), samples.svg("expired-passport"))
-        issued = samples._years_before(__import__("datetime").date.fromisoformat(lapsed), 10).isoformat()
-        self.assertIn(svg_cards._long_date(issued), samples.svg("expired-passport"))    # a ten-year passport, lapsed
+        issued, _ = samples.dates_of(samples.get("expired-passport"), __import__("datetime").date.today())
+        self.assertIn(svg_cards._long_date(issued.isoformat()), samples.svg("expired-passport"))   # a ten-year passport, lapsed
+        self.assertEqual(round((__import__("datetime").date.fromisoformat(lapsed) - issued).days / 365.25), 10)
         self.assertEqual(sorted(samples.SHOWN), sorted(x["id"] for x in samples.SAMPLES))   # every sample is shown
         self.assertIsNone(samples.svg("nope"))
         c = self.client()
@@ -1056,7 +1057,8 @@ class ScreeningBookPageTests(unittest.TestCase):
         with mock.patch.object(llm, "KEY", "x"), mock.patch.object(benchmark, "call", call):
             fcc._read_id(b"jpeg", "gemini-3-flash")
             id_screening.decide("SCAN-1", WHO, watchlist.search(WHO)[0], id_screening.sop_current([]), s)
-        self.assertEqual([(m, x == text.strip()) for m, x in seen], [("gemini-3-flash", True), ("gemini-3-flash", False)])
+        self.assertEqual([(m, x.startswith(text.strip())) for m, x in seen], [("gemini-3-flash", True), ("gemini-3-flash", False)])
+        self.assertIn("## What the team knows (context layer", seen[0][1])               # Settings' instructions, then the context notes
         # a catalogue with no decider is refused
         no_decider = {k: v for k, v in form.items() if not k.startswith("m_decides_")}
         page = qc.post("/screening/settings", data=no_decider, follow_redirects=True).data.decode("utf-8")

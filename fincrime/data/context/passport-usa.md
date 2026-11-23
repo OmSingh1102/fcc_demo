@@ -1,0 +1,30 @@
+---
+title: United States passport
+kind: document
+countries: USA
+document: Passport
+used_by: reader, decision, checks
+reader_note: number of 9 digits, or a letter and 8 digits on the newest books; dates printed as DD Mon YYYY (15 Mar 2034); runs 10 years for holders 16 and over and 5 years under 16; authority United States Department of State; place of birth a US state or a country; no address printed.
+number_format: [0-9]{9}|[A-Z][0-9]{8}
+number_note: 9 digits, or a letter and 8 digits
+valid_years: 5, 10
+---
+## How to recognise it
+- Blue booklet; code USA; nationality printed as UNITED STATES OF AMERICA. Books issued since 2021 (Next Generation Passport) have a polycarbonate data page and a number that starts with a letter.
+
+## What it prints
+| Field | How it prints |
+|---|---|
+| Passport No. | 9 digits; a letter and 8 digits on Next Generation books |
+| Surname, Given names | middle names among the given names |
+| Date of birth, issue, expiration | DD Mon YYYY, for example 15 Mar 1990 |
+| Place of birth | a US state (NEW YORK, U.S.A.) or a country |
+| Authority | United States Department of State |
+
+## Rules
+- Holders 16 and over: valid 10 years; under 16: 5 years. The expiry is usually the day before the 5th or 10th anniversary of issue.
+- No address is printed: the address comes from another document.
+- A passport card (wallet size, for land and sea travel only) is also issued; it is not this entry's book.
+
+## Signs of a fake
+- A number in another format; a validity span other than 5 or 10 years.

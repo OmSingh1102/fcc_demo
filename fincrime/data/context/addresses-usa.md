@@ -1,0 +1,11 @@
+---
+title: US addresses
+kind: addresses
+countries: USA
+used_by: decision
+---
+- The postal service's abbreviations are the same address: Street / St, Avenue / Ave, Apartment / Apt / #, Suite / Ste, North / N.
+- ZIP codes are 5 digits, or ZIP+4 (12345-6789): the four extra digits do not make another address.
+- Military mail: APO, FPO or DPO with the state code AA, AE or AP (PSC 123 Box 4567, APO AE 09021) is a service member's address abroad, which US customer identification rules accept.
+- A PO Box is not a residential address: an individual needs a residential street address (or the military address above).
+- People move often: a licence can carry an old address; a utility bill or bank statement dated within 90 days settles the current one.

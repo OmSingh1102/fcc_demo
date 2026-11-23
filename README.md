@@ -476,7 +476,7 @@ details agreeing with its MRZ, nothing that looks altered; and if not, why
 (at most three findings, the most serious first). A field the type does
 not print (no expiry on an Aadhaar card, no MRZ on a driving licence) is not
 a finding. It
-is the twelfth check: in the case's SOP checklist and on its application
+is a check of its own: in the case's SOP checklist and on its application
 page under Check the document, checked by the reading model, and on
 Settings with the same four choices as the others, a note only by default
 (shown, never changing an outcome) until the QC lead decides otherwise.
@@ -484,10 +484,38 @@ It is part of the same call as the read, so it costs no second call. It is
 not fraud detection: Didit stays the genuine-document check. Reads made
 before it was added, and readers that return text only (OCR, Azure), have
 none: the checklist says Not run.
+**Context layer** (`/context`, `fincrime/context.py`, `fincrime/data/context/`).
+What the team knows about identity documents, names, addresses and fraud,
+country by country, written as markdown a compliance person reads and
+changes, not as code: a workflow is easy to copy, this knowledge is not.
+One entry per file: a short header between `---` lines (title, kind,
+countries, document type, who uses it, and for a document the rules the
+checks hold it to: `number_format`, `number_check: verhoeff`,
+`valid_years`), then the knowledge. Twenty entries to start: any passport
+(ICAO 9303); the US, UK, Indian and Vietnamese passports; the Vietnamese
+chip ID card; US driving licences and state ID cards; Aadhaar; PAN;
+Vietnamese, Indian, Spanish/Portuguese, Arabic, Chinese and English-speaking
+names; US, Indian and Vietnamese addresses; the signs of a fake; and a fraud
+patterns log the team adds to. The AI reading an ID is given each
+document's one-line note and the fraud entries after its instructions
+(about 740 words, about half a cent a read on Opus 4.8); the AI deciding a
+watchlist hit is given the entries that match the customer's document,
+names and addresses; the check *Context layer rules* holds the document to
+its entry (a US passport's number, an Aadhaar's Verhoeff digit, a UK
+passport's ten years), Check by default and a rule on Settings like the
+others; a document with no entry of its own says Not run, so the gaps show.
+Each case keeps the version it was read and decided under (C1 is the files;
+each saved change adds one) and the entries it matched, linked from the case
+and the application. The QC lead saves a new version of an entry or adds
+one (a new country, a new fraud pattern) on the page, with a note on why;
+none is overwritten (StateStore kind `context`), and *Download as one
+markdown file* (`/context.md`) gives the whole layer as one file. The drawn
+sample passports print dates their country issues (ten years, five for the
+French minor and the Swedish holder) so they obey it.
 **Rules, not code.** The code only measures (is the ID expired, do the MRZ
 check digits add up, what the AI answered); what each finding does is a rule
-on Settings (*Rules: what each finding does*): for each of the eleven ID
-check findings (`id_scan.RULES`) whether it fails the check, sends the case
+on Settings (*Rules: what each finding does*): for each of the ID
+check findings (`id_scan.RULES`, the context layer's among them) whether it fails the check, sends the case
 to an analyst, is a note only, or is switched off (*Off: not checked*: the
 check does not run, the case's checklist says Not run, How it works lists it;
 the identity-document and the name, date of birth and number checks are

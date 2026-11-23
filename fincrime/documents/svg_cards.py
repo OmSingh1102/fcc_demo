@@ -244,12 +244,16 @@ def _long_date(iso):
 def _expiry(case, years=8):
     """An expiry `years` after the seed's issue date; in the past when the
     document is flagged expired."""
+    if case.get("expiry_date"):                     # given (a sample ID's)
+        return case["expiry_date"]
     issue = case["created_at"][:10]
     expired = any(d.get("quality") == "expired" for d in case["documents"])
     return dates.add_days(issue + " 00:00:00", -400 if expired else years * 365)[:10]
 
 
 def _issue_date(case):
+    if case.get("issue_date"):                      # given (a sample ID's)
+        return case["issue_date"]
     return dates.add_days(case["created_at"][:10] + " 00:00:00", -730)[:10]
 
 

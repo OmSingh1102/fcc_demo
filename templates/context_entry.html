@@ -1,0 +1,104 @@
+{% extends "base.html" %}
+{% block title %}{{ entry.title if entry else 'New context entry' }}{% endblock %}
+
+{% block extra_css %}
+<style>
+    .ctx-grid { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 12px; align-items: start; }
+    @media (max-width: 960px) { .ctx-grid { grid-template-columns: 1fr; } }
+    .ctx-body h4 { font-size: 14px; margin: 14px 0 6px; }
+    .ctx-body h4:first-child { margin-top: 0; }
+    .ctx-body h5, .ctx-body h6 { font-size: 13px; margin: 10px 0 4px; }
+    .ctx-body p, .ctx-body li { font-size: 13px; line-height: 1.55; }
+    .ctx-body ul, .ctx-body ol { margin: 4px 0 8px; padding-left: 18px; }
+    .ctx-body .ctx-tbl { margin: 6px 0 10px; font-size: 12.5px; }
+    .ctx-body code, .ctx-rules code { font-size: 12px; }
+    .ctx-editor { width: 100%; height: auto; min-height: 440px; font-family: var(--mono, ui-monospace, monospace); font-size: 12.5px; line-height: 1.5; resize: vertical; }
+    #ctx-versions pre { max-height: 340px; overflow: auto; white-space: pre-wrap; }
+    .ctx-rules dt { font-size: 12px; color: var(--muted-foreground, #666); margin-top: 8px; }
+    .ctx-rules dd { margin: 2px 0 0; font-size: 13px; }
+    .ctx-help code { font-size: 12px; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="small mb-8"><a href="{{ url_for('context_page') }}">{{ icon('arrow-left') }} Context layer {{ version }}</a></div>
+
+{% if entry %}
+<div class="page-head">
+    <div><h2>{{ entry.title }} <span class="badge slate">{{ {'document': 'Document', 'names': 'Names', 'addresses': 'Addresses', 'fraud': 'Fraud signs'}[entry.kind] }}</span> <span class="badge primary" id="ctx-entry-version">v{{ entry.n }}</span></h2>
+        <p>{% if entry.countries == ['*'] %}Every country{% else %}{% for c, name in countries %}{{ name }}{% if not loop.last %}, {% endif %}{% endfor %}{% endif %}{% if entry.documents %} · {{ entry.documents|join(', ') }}{% endif %} · used by {% for u in entry.used_by %}{{ uses[u] }}{% if not loop.last %}, {% endif %}{% endfor %} · {{ used }} case{{ 's' if used != 1 }} matched it so far.</p></div>
+</div>
+
+<div class="ctx-grid">
+    <div class="card" id="ctx-knowledge">
+        <div class="card-head"><div class="card-title">The knowledge</div></div>
+        <div class="card-body ctx-body">{{ body }}</div>
+    </div>
+    <div>
+        {% if entry.number_format or entry.number_check or entry.valid_years or entry.reader_note %}
+        <div class="card" id="ctx-rules">
+            <div class="card-head"><div><div class="card-title">What the AI and the checks get</div>
+                <div class="card-sub">From the entry's header: change them there.</div></div></div>
+            <div class="card-body"><dl class="ctx-rules" style="margin:0">
+                {% if entry.reader_note %}<dt>The AI reading an ID is told</dt><dd>{{ entry.title }}: {{ entry.reader_note }}</dd>{% endif %}
+                {% if entry.number_format %}<dt>Number format (checked)</dt><dd>{{ entry.number_note or 'as the pattern says' }} <div class="tiny muted"><code>{{ entry.number_format }}</code></div></dd>{% endif %}
+                {% if entry.number_check %}<dt>Check digit (checked)</dt><dd>{{ entry.number_check|capitalize }}: the number's last digit</dd>{% endif %}
+                {% if entry.valid_years %}<dt>Years from issue to expiry (checked)</dt><dd>{% for lo, hi in entry.valid_years %}{{ '%g'|format(lo) }}{% if hi != lo %} to {{ '%g'|format(hi) }}{% endif %}{% if not loop.last %}, {% endif %}{% endfor %} years</dd>{% endif %}
+                {% if 'checks' in entry.used_by %}<dt>When a document breaks a rule</dt><dd>The check "Context layer rules" says so; what it does to the case (Check by default) is set on <a href="{{ url_for('screening_settings') }}#settings-rules">Settings</a>.</dd>{% endif %}
+            </dl></div>
+        </div>
+        {% endif %}
+        <div class="card{% if entry.number_format or entry.number_check or entry.valid_years or entry.reader_note %} mt-12{% endif %} pad-0" id="ctx-versions">
+            <div class="card-head" style="padding-bottom:10px"><div><div class="card-title">Versions</div><div class="card-sub">newest first; none is ever overwritten</div></div></div>
+            <div class="card-body">
+                {% for v in history %}
+                <details class="sop-version"{% if loop.first %} open{% endif %}>
+                    <summary><b>v{{ v.n }}</b> · {% if v.source == 'file' %}the file{% else %}{{ v.by|who }}, {{ v.at }}{% endif %}{% if v.note %} · <span class="muted">{{ v.note|truncate(140) }}</span>{% endif %}</summary>
+                    <pre class="sop-text">{{ v.text }}</pre>
+                </details>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+</div>
+{% else %}
+<div class="page-head">
+    <div><h2>New context entry</h2>
+        <p>A country's document, its names or addresses, or a fraud pattern the team has caught. Start from the outline below; the header between the --- lines says what the entry covers and who uses it.</p></div>
+</div>
+<div class="row mb-8" style="gap:6px;flex-wrap:wrap" id="ctx-new-kinds">
+    {% for k, label in kinds %}<a class="btn btn-sm {{ 'btn-primary' if k == kind else 'btn-outline' }}" href="{{ url_for('context_new', kind=k) }}">{{ label }}</a>{% endfor %}
+</div>
+{% endif %}
+
+<div class="card mt-12" id="ctx-edit">
+    <div class="card-head"><div><div class="card-title">{% if entry %}Save a new version{% else %}The entry{% endif %}</div>
+        <div class="card-sub">{% if can_edit %}It applies from the next ID read and the next hit the AI decides; cases already read keep the version they were read under.{% else %}Only the QC lead changes the context layer: sign in as the QC lead to edit.{% endif %}</div></div></div>
+    <div class="card-body">
+        {% if can_edit %}
+        <form method="post" id="ctx-form">
+            {% if not entry %}<input type="hidden" name="kind" value="{{ kind }}">
+            <label class="small strong">Name <span class="muted" style="font-weight:400">(lower case and dashes, such as passport-sgp)</span>
+                <input class="input mt-8" name="entry_id" value="{{ entry_id }}" required pattern="[a-z0-9]+(-[a-z0-9]+)*" style="max-width:320px;display:block"></label>{% endif %}
+            <textarea name="text" class="input ctx-editor mt-8" rows="{{ 26 if entry else 22 }}" spellcheck="true">{{ text }}</textarea>
+            <div class="row mt-8" style="gap:8px;flex-wrap:wrap">
+                <input class="input" name="note" value="{{ note }}" placeholder="What you changed and why (kept with the version)" style="flex:1;min-width:260px" required>
+                <button class="btn btn-primary" type="submit">{{ icon('check') }} {% if entry %}Save as a new version{% else %}Add the entry{% endif %}</button>
+            </div>
+        </form>
+        <details class="small mt-12 ctx-help" id="ctx-help"><summary>How an entry's header is written</summary>
+            <ul style="margin:6px 0 0;padding-left:18px">
+                <li><code>title</code>: the name people see. <code>kind</code>: document, names, addresses or fraud.</li>
+                <li><code>countries</code>: the three-letter ISO codes it covers (USA, IND, VNM), or * for every country.</li>
+                <li><code>document</code> (a document entry): the type the reader returns: {{ doc_types|join(', ') if doc_types else 'Passport, National ID card, Driving licence …' }}.</li>
+                <li><code>used_by</code>: reader (the AI reading an ID), decision (the AI deciding a watchlist hit), checks (the rules below).</li>
+                <li><code>reader_note</code>: one line the reader is given; without it the reader gets the whole entry.</li>
+                <li><code>number_format</code>: the number's pattern (a regular expression, spaces and dashes removed first); <code>number_note</code>: the same in words. <code>number_check</code>: verhoeff. <code>valid_years</code>: years from issue to expiry, such as 5, 10-10.75.</li>
+            </ul>
+        </details>
+        {% else %}
+        <pre class="sop-text">{{ text }}</pre>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

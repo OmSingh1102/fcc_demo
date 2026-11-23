@@ -1,0 +1,92 @@
+{% extends "base.html" %}
+{% block title %}Context layer{% endblock %}
+
+{% block extra_css %}
+<style>
+    .ctx-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+    #ctx-coverage td { vertical-align: top; }
+    .ctx-kpi { border: 1px solid var(--border); border-radius: var(--radius-md); padding: 10px 12px; background: var(--card, #fff); }
+    .ctx-kpi b { display: block; font-size: 22px; line-height: 1.2; }
+    .ctx-docs a.tag { margin: 0 4px 4px 0; display: inline-block; }
+    .ctx-uses .tag { margin-right: 4px; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="page-head">
+    <div><h2>Context layer <span class="badge primary" id="ctx-version">{{ version }} in force</span></h2>
+        <p>What the AI knows about identity documents, names, addresses and fraud, country by country, written as markdown a compliance person reads and changes, not as code. A workflow is easy to copy; this knowledge is not. The AI reading an ID is given each document's notes and the fraud signs ({{ reader_words }} words); the AI deciding a watchlist hit is given the entries that match the customer's document and country; the checks hold each document to its entry's rules. The QC lead changes an entry or adds one (a new country, a new fraud pattern): each change is a new version, kept with who made it and why.</p></div>
+    <div class="row" style="gap:8px;flex-wrap:wrap">
+        <a class="btn btn-outline" href="{{ url_for('context_export') }}" id="ctx-export">{{ icon('download') }} Download as one markdown file</a>
+        {% if can_edit %}<a class="btn btn-primary" href="{{ url_for('context_new') }}" id="ctx-add">{{ icon('plus') }} Add an entry</a>{% endif %}
+    </div>
+</div>
+
+<div class="ctx-kpis mt-12" id="ctx-kpis">
+    <div class="ctx-kpi"><b>{{ entries|length }}</b><span class="small muted">entries</span></div>
+    <div class="ctx-kpi"><b>{{ coverage.documents|length }}</b><span class="small muted">countries whose documents it covers</span></div>
+    <div class="ctx-kpi"><b>{{ coverage.names_countries }}</b><span class="small muted">countries whose naming conventions it covers</span></div>
+    <div class="ctx-kpi"><b>{{ with_rules }}</b><span class="small muted">document types with rules the checks apply</span></div>
+    <div class="ctx-kpi"><b>{{ used }}</b><span class="small muted">case{{ 's' if used != 1 }} read or decided under it</span></div>
+</div>
+
+<div class="card pad-0 mt-12" id="ctx-coverage">
+    <div class="card-head" style="padding-bottom:10px"><div><div class="card-title">What it covers</div>
+        <div class="card-sub">The countries whose documents have entries of their own, then those whose naming conventions alone are covered. Any other country gets the general passport rules, the fraud signs and the AI's own knowledge: add an entry to cover it.</div></div></div>
+    <div class="tbl-scroll">
+    <table class="tbl">
+        <thead><tr><th>Country</th><th>Documents</th><th>Names</th><th>Addresses</th></tr></thead>
+        <tbody>
+        {% for r in coverage.documents %}
+        <tr id="ctx-cov-{{ r.code }}"><td class="strong nowrap">{{ r.name }} <span class="tiny muted mono">{{ r.code }}</span></td>
+            <td class="ctx-docs">{% for d, e in r.documents %}<a class="tag" href="{{ url_for('context_entry', entry_id=e.id) }}" title="{{ e.title }}">{{ d }}</a>{% else %}<span class="muted">—</span>{% endfor %}</td>
+            <td>{% if r.names %}<a href="{{ url_for('context_entry', entry_id=r.names.id) }}">{{ r.names.title }}</a>{% else %}<span class="muted">—</span>{% endif %}</td>
+            <td>{% if r.addresses %}<a href="{{ url_for('context_entry', entry_id=r.addresses.id) }}">{{ r.addresses.title }}</a>{% else %}<span class="muted">—</span>{% endif %}</td></tr>
+        {% endfor %}
+        {% for e, names in coverage.names_only %}
+        <tr id="ctx-cov-names-{{ e.id }}"><td class="strong">{{ names|length }} more countr{{ 'ies' if names|length != 1 else 'y' }}<div class="tiny muted" style="font-weight:400;max-width:360px;white-space:normal">{{ names|join(', ') }}</div></td>
+            <td class="small muted">General passport rules and fraud signs only</td>
+            <td><a href="{{ url_for('context_entry', entry_id=e.id) }}">{{ e.title }}</a></td><td class="muted">—</td></tr>
+        {% endfor %}
+        <tr id="ctx-cov-other"><td class="strong">Every other country</td>
+            <td class="small muted">Any passport (ICAO 9303) and the fraud signs; no rules of its own</td><td class="muted">—</td><td class="muted">—</td></tr>
+        </tbody>
+    </table>
+    </div>
+</div>
+
+{% for kind, label in kinds %}{% set rows = entries|selectattr('kind', 'equalto', kind)|list %}{% if rows %}
+<div class="card pad-0 mt-12" id="ctx-kind-{{ kind }}">
+    <div class="card-head" style="padding-bottom:10px"><div class="card-title">{{ label }} <span class="muted" style="font-weight:400">· {{ rows|length }}</span></div></div>
+    <div class="tbl-scroll">
+    <table class="tbl">
+        <thead><tr><th>Entry</th><th>Countries</th><th>Used by</th>{% if kind == 'document' %}<th>Rules the checks apply</th>{% endif %}<th>Version</th></tr></thead>
+        <tbody>
+        {% for e in rows %}
+        <tr id="ctx-row-{{ e.id }}"><td><a class="strong" href="{{ url_for('context_entry', entry_id=e.id) }}">{{ e.title }}</a>{% if e.documents %}<div class="tiny muted">{{ e.documents|join(', ') }}</div>{% endif %}</td>
+            <td class="small">{{ 'Every country' if e.countries == ['*'] else e.countries|join(', ') }}</td>
+            <td class="small ctx-uses">{% for u in e.used_by %}<span class="tag" title="{{ uses[u] }}">{{ {'reader': 'Reader', 'decision': 'Hit decision', 'checks': 'Checks'}[u] }}</span>{% endfor %}</td>
+            {% if kind == 'document' %}<td class="small">{% set r = [] %}{% if e.number_format %}{% set _ = r.append('number format') %}{% endif %}{% if e.number_check %}{% set _ = r.append('check digit') %}{% endif %}{% if e.valid_years %}{% set _ = r.append('validity') %}{% endif %}{{ r|join(' · ') or '—' }}</td>{% endif %}
+            <td class="small nowrap">v{{ e.n }}{% if e.by %}<div class="tiny muted">{{ e.by|who }}</div>{% endif %}</td></tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    </div>
+</div>
+{% endif %}{% endfor %}
+
+<div class="card pad-0 mt-12" id="ctx-changes">
+    <div class="card-head" style="padding-bottom:10px"><div><div class="card-title">Latest changes</div>
+        <div class="card-sub">The living document: each change the team makes, newest first. None is ever overwritten.</div></div></div>
+    <div class="card-body">
+        {% if saves %}
+        <table class="tbl"><thead><tr><th>When</th><th>Who</th><th>Entry</th><th>Why</th></tr></thead><tbody>
+        {% for v in saves %}<tr><td class="nowrap small">{{ v.at }}</td><td class="small">{{ v.by|who }}</td>
+            <td class="small"><a href="{{ url_for('context_entry', entry_id=v.entry) }}">{{ v.entry }}</a> v{{ v.n }}</td><td class="small">{{ v.note }}</td></tr>{% endfor %}
+        </tbody></table>
+        {% else %}
+        <div class="small muted" id="ctx-no-changes">No change yet: every entry is its file's first version ({{ version }}).</div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

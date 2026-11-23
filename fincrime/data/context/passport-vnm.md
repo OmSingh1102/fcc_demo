@@ -1,0 +1,23 @@
+---
+title: Vietnamese passport
+kind: document
+countries: VNM
+document: Passport
+used_by: reader, decision, checks
+reader_note: the name prints family name first with diacritics (NGUYỄN VĂN AN) and without them in the MRZ; the holder's 12-digit personal identification number is printed on the data page; dates DD/MM/YYYY; runs 10 years for holders 14 and over and 5 years under 14.
+valid_years: 5, 10
+---
+## How to recognise it
+- Code VNM; data page in Vietnamese and English; issued by the Immigration Department.
+
+## What it prints
+- Full name family-name first, with diacritics; date and place of birth (a province); sex; the 12-digit personal identification number (the chip ID card's); dates of issue and expiry.
+
+## Rules
+- 14 and over: 10 years, not extendable; under 14: 5 years.
+- Every diacritic is dropped in the MRZ and Đ becomes D: NGUYỄN in print and NGUYEN in the MRZ is one name.
+- Women keep their own family name at marriage: a married woman's passport carries her birth name.
+- The personal identification number should be the one on the holder's chip ID card (see that entry).
+
+## Signs of a fake
+- A family-name-last order on the data page; a 12-digit number whose 4th to 6th digits do not fit the holder's sex and birth year.
