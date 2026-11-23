@@ -299,7 +299,7 @@ def passport_svg(case, doc):
         body += _field(x + 230, y0 + 148, "Date of expiry / Date d'expiration", _long_date(expiry), 12)
         l1, l2 = _mrz_td3(c, number, expiry)
         body += _mrz_lines(28, 396, [l1, l2], W - 46)
-    if any(d.get("quality") == "expired" for d in case["documents"]):
+    if any(d.get("quality") == "expired" and d.get("stamp", True) for d in case["documents"]):
         body += _stamp(W - 130, 300, "EXPIRED")
     body += _watermark(W, H) + _footer(W, H)
     return _wrap(W, H, body, doc)
@@ -365,7 +365,7 @@ def driving_licence_svg(case, doc):
         body += _value(24, 300, "DONOR", 9, "700", "#b91c1c")
         body += f'<text x="{W-24}" y="{H-40}" text-anchor="end" font-family="{FONT}" font-size="20" font-weight="700" fill="#1d4f91" opacity="0.7">{esc(dates.parse(c["dob"]).strftime("%m/%d/%y") if dates.parse(c["dob"]) else "")}</text>'
         body += f'<path d="M30 {H-58} c20 -18 40 6 60 -8 s30 12 55 -4" fill="none" stroke="#333" stroke-width="1.5"/>'
-    if any(d.get("quality") == "expired" for d in case["documents"]):
+    if any(d.get("quality") == "expired" and d.get("stamp", True) for d in case["documents"]):
         body += _stamp(W - 130, 320, "EXPIRED")
     body += _watermark(W, H) + _footer(W, H)
     return _wrap(W, H, body, doc)
@@ -428,7 +428,7 @@ def national_id_svg(case, doc, title="NATIONAL IDENTITY CARD", code="ID", holder
             body += _label(24, ya, "Address")
             body += _value_lines(24, ya + 18, address, CARD_FRONT_ADDRESS_WIDTH, 3, 11)
         body += f'<rect x="{W-200}" y="{H-70}" width="170" height="26" fill="url(#bars)"/>'
-    if any(d.get("quality") == "expired" for d in case["documents"]):
+    if any(d.get("quality") == "expired" and d.get("stamp", True) for d in case["documents"]):
         body += _stamp(W - 130, 320, "EXPIRED")
     body += _watermark(W, H) + _footer(W, H)
     return _wrap(W, H, body, doc)

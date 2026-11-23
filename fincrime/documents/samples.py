@@ -22,11 +22,11 @@ publishes (holder SAMPLECARD, JOHN ALEXANDER), kept in sample_images/. It
 has a real photo and a real card design, and Didit approves it (it did on
 2, 3 and 14 November 2026), so it is the one to show Didit's check on; its fields are written below as the card prints them.
 
-The Scan ID page shows seven of them (SHOWN), as pictures only: no title, no
+The Cases page shows all eleven (SHOWN), as pictures only: no title, no
 group and no "expect" line, so a client watching the demo sees the result
 appear live, not written in advance. The titles and notes below stay for
-the presenter (this file, the README) and the tests; a form may still send
-any of the eleven.
+the presenter (this file, the README) and the tests. The expired passport
+carries no EXPIRED stamp: like a real one, only its expiry date says so.
 """
 from datetime import date
 from functools import lru_cache
@@ -66,7 +66,7 @@ SAMPLES = (
      "kind": "passport", "name": "Abdul Kareem Khan", "nationality": "IN", "gender": "M", "dob": "1988-12-19",
      "number": "Z4471902", "address": "12 Residency Road, Bengaluru, KA 560025"},
     {"id": "expired-passport", "title": "Expired passport", "group": "Fails a check",
-     "shows": "The passport's expiry date has passed (it carries an EXPIRED stamp).",
+     "shows": "The passport's expiry date has passed (only its date says so: no stamp).",
      "expect": "The expiry check fails: the case goes to an analyst.",
      "kind": "passport", "name": "Oliver James Pemberton", "nationality": "GB", "gender": "M", "dob": "1979-08-23",
      "number": "548213097", "address": "14 Elm Grove, Bristol, BS6 6AH", "quality": "expired"},
@@ -95,12 +95,10 @@ GROUPS = ("Passes", "Watchlist", "Fails a check", "Needs a person")
 IMAGES = Path(__file__).with_name("sample_images")
 
 
-# The seven the Scan ID page shows, in its order: a clean passport, the Nebraska card, a watchlist name with
-# another date of birth, a sanctions match among namesakes, a printed date that differs from the MRZ, and two
-# a person takes over: a blurred photo and a utility bill sent as an ID. The expired passport is left out:
-# its picture carries an EXPIRED stamp, which gives its result away.
-SHOWN = ("clean-passport", "nebraska-id-card", "adverse-media-dob-differs", "sanctions-match", "mrz-mismatch",
-         "blurred-photo", "not-an-id")
+# All eleven, in the Cases page's order: the three that pass, the three watchlist names, the two that fail
+# a check, and the three a person takes over.
+SHOWN = ("clean-passport", "driving-licence", "nebraska-id-card", "adverse-media-dob-differs", "pep-match",
+         "sanctions-match", "expired-passport", "mrz-mismatch", "under-age", "blurred-photo", "not-an-id")
 
 
 def get(sample_id):
@@ -110,6 +108,14 @@ def get(sample_id):
 def shown():
     """The samples the Scan ID page shows."""
     return [get(i) for i in SHOWN]
+
+
+def _years_before(day, n):
+    """The same day n years earlier (28 February for a 29th)."""
+    try:
+        return day.replace(year=day.year - n)
+    except ValueError:
+        return day.replace(year=day.year - n, day=28)
 
 
 def _dob(s, today):
@@ -132,8 +138,12 @@ def svg(sample_id, today=None):
     case = {"client": {"legal_name": s["name"], "nationality": s["nationality"], "gender": s["gender"], "dob": dob,
                        "id_number": s["number"], "address": s["address"]},
             "created_at": today.isoformat() + " 09:00:00",
-            "documents": [{"kind": s["kind"], "quality": s.get("quality", "ok"), "side": "front"}]}
+            "documents": [{"kind": s["kind"], "quality": s.get("quality", "ok"), "side": "front", "stamp": False}]}
     out = svg_cards.render(case, case["documents"][0])
+    if s.get("quality") == "expired":                 # issued ten years before it lapsed, as a real passport is
+        lapsed = date.fromisoformat(svg_cards._expiry(case))
+        out = out.replace(svg_cards._long_date(svg_cards._issue_date(case)),
+                          svg_cards._long_date(_years_before(lapsed, 10).isoformat()), 1)
     if s.get("printed_dob"):                          # the printed date changed, the MRZ left as it was
         out = out.replace(svg_cards._long_date(dob), svg_cards._long_date(s["printed_dob"]), 1)
     return out

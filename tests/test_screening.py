@@ -284,7 +284,7 @@ class ScreeningBookPageTests(unittest.TestCase):
         self.assertTrue(r.headers["Location"].endswith("/overview"))                # signing in opens it
         page = c.get("/overview").data.decode("utf-8")
         for needle in ('id="lp-workflow"', 'id="lp-step-read"', 'id="lp-step-checks"', 'id="lp-step-screen"', 'id="lp-ai-calls"',
-                       'id="lp-human"', 'id="lp-qa"', 'id="lp-plugins"', 'id="lp-demo-data"', "Start the demo", "Try one of 7 sample IDs",
+                       'id="lp-human"', 'id="lp-qa"', 'id="lp-plugins"', 'id="lp-demo-data"', "Start the demo", "Try one of 11 sample IDs",
                        "Auto-verify off", "Stand-in World-Check (demo data)", "World-Check One (LSEG)", "LexisNexis, Dow Jones and others",
                        "Gemini", "Tesseract OCR", "Azure AI Document Intelligence"):
             self.assertIn(needle, page)
@@ -304,7 +304,7 @@ class ScreeningBookPageTests(unittest.TestCase):
         self.assertEqual(order, sorted(order))
 
     def test_sample_ids_are_made_up_and_read_as_an_upload_is(self):
-        from fincrime.documents import samples
+        from fincrime.documents import samples, svg_cards
         self.assertEqual(len(samples.SAMPLES), 11)
         expected_hits = {"adverse-media-dob-differs": "WC-814837", "pep-match": "WC-636638", "sanctions-match": "WC-409909"}
         for x in samples.SAMPLES:
@@ -323,12 +323,19 @@ class ScreeningBookPageTests(unittest.TestCase):
                 self.assertEqual(hits, [], x["id"])                                 # the made-up ones match nobody
         self.assertIn("02 NOV 1984", samples.svg("mrz-mismatch"))                   # printed: the 2nd; the MRZ keeps the 20th
         self.assertIn("8411202", samples.svg("mrz-mismatch").replace("&lt;", "<"))
-        self.assertIn("EXPIRED", samples.svg("expired-passport"))
+        self.assertNotIn("EXPIRED", samples.svg("expired-passport"))                # no stamp: only its date says so
+        today = __import__("datetime").date.today().isoformat()
+        lapsed = svg_cards._expiry({"created_at": today + " 09:00:00", "documents": [{"quality": "expired"}]})
+        self.assertLess(lapsed, today)
+        self.assertIn(svg_cards._long_date(lapsed), samples.svg("expired-passport"))
+        issued = samples._years_before(__import__("datetime").date.fromisoformat(lapsed), 10).isoformat()
+        self.assertIn(svg_cards._long_date(issued), samples.svg("expired-passport"))    # a ten-year passport, lapsed
+        self.assertEqual(sorted(samples.SHOWN), sorted(x["id"] for x in samples.SAMPLES))   # every sample is shown
         self.assertIsNone(samples.svg("nope"))
         c = self.client()
         page = c.get("/scan").data.decode("utf-8")
         self.assertIn('id="scan-samples"', page)
-        self.assertEqual(page.count('class="sample-tile"'), 7)                         # seven, as pictures only
+        self.assertEqual(page.count('class="sample-tile"'), 11)                        # all eleven, as pictures only
         self.assertEqual(re.findall(r'class="sample-tile" id="sample-([a-z-]+)"', page), list(samples.SHOWN))
         for x in samples.shown():                                                   # nothing says what one should do
             self.assertNotIn(x["shows"], page)
@@ -476,7 +483,7 @@ class ScreeningBookPageTests(unittest.TestCase):
                        '<input type="hidden" name="next" value="application">'):
             self.assertIn(needle, page)                                                  # the import, then the list: one page
         self.assertLess(page.index('id="scan-form"'), page.index('id="scan-cases"'))
-        self.assertEqual(page.count('<input type="hidden" name="next" value="application">'), 8)   # the upload and the 7 samples
+        self.assertEqual(page.count('<input type="hidden" name="next" value="application">'), 12)  # the upload and the 11 samples
         self.assertNotIn('href="/application"', page)                                   # no second menu item
         r = c.get("/application")
         self.assertTrue(r.headers["Location"].endswith("/scan#scan-form"))              # the old address: the import on Cases
