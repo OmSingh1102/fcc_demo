@@ -3,6 +3,7 @@
    the ID and the data captured, the verification results by module (the SOP checklist's steps), and beside
    them the status, the flags found and the comments. Display only: the case is read and decided as before. #}
 {% from "_ap.html" import ap_css, ap_steps with context %}
+{% from "_extracted.html" import extracted_card with context %}
 {% set f = (s.read or {}).fields or {} %}{% set name = f.full_name or ((f.surname or '') ~ ' ' ~ (f.given_names or ''))|trim or s.id %}
 {% block title %}{{ name }} · Application{% endblock %}
 {% set MARK = {'ok': '✓', 'fail': '✕', 'warn': '!', 'wait': '…', 'info': 'i', 'na': '–'} %}
@@ -108,7 +109,7 @@
                 <div class="ap-box" id="ap-captured">
                     <div class="ap-box-head stack"><span>Data captured</span><small>{{ a.doc or 'not read' }}</small></div>
                     {% if a.captured %}
-                    <dl>{% for c in a.captured %}<dt>{{ c.label }}</dt><dd>{{ c.value }}{% if c.unsure %} <span class="badge amber">unsure</span>{% endif %}</dd>{% endfor %}</dl>
+                    <dl>{% for c in a.captured %}<dt>{{ c.label }}</dt><dd>{{ c.value }}{% if c.unsure %} <span class="badge amber">unsure</span>{% endif %}{% if c.extra %} <span class="tag" title="Printed on the document, beyond the standard fields">more</span>{% endif %}</dd>{% endfor %}</dl>
                     {% else %}
                     <div class="ap-box-body muted">Nothing could be read from this image.</div>
                     {% endif %}
@@ -160,6 +161,7 @@
                 {% endfor %}
             </div>
         </div>
+        {{ extracted_card(s, 'ap-extracted') }}
     </div>
 
     <aside class="ap-side" id="ap-side">

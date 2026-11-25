@@ -41,6 +41,7 @@
                 <div class="card-sub">From the entry's header: change them there.</div></div></div>
             <div class="card-body"><dl class="ctx-rules" style="margin:0">
                 {% if entry.reader_note %}<dt>The AI reading an ID is told</dt><dd>{{ entry.title }}: {{ entry.reader_note }}</dd>{% endif %}
+                {% if entry.fields %}<dt>What it prints (the AI's starting list, not the whole list)</dt><dd id="ctx-fields">{{ entry.fields|join(', ') }}<div class="tiny muted">Post-processing lists any of them not read on a case (a note).</div></dd>{% endif %}
                 {% if entry.number_format %}<dt>Number format (checked)</dt><dd>{{ entry.number_note or 'as the pattern says' }} <div class="tiny muted"><code>{{ entry.number_format }}</code></div></dd>{% endif %}
                 {% if entry.number_check %}<dt>Check digit (checked)</dt><dd>{{ entry.number_check|capitalize }}: the number's last digit</dd>{% endif %}
                 {% if entry.valid_years %}<dt>Years from issue to expiry (checked)</dt><dd>{% for lo, hi in entry.valid_years %}{{ '%g'|format(lo) }}{% if hi != lo %} to {{ '%g'|format(hi) }}{% endif %}{% if not loop.last %}, {% endif %}{% endfor %} years</dd>{% endif %}
@@ -93,6 +94,7 @@
                 <li><code>document</code> (a document entry): the type the reader returns: {{ doc_types|join(', ') if doc_types else 'Passport, National ID card, Driving licence …' }}.</li>
                 <li><code>used_by</code>: reader (the AI reading an ID), decision (the AI deciding a watchlist hit), checks (the rules below).</li>
                 <li><code>reader_note</code>: one line the reader is given; without it the reader gets the whole entry.</li>
+                <li><code>fields</code> (a document entry): what the document prints, comma-separated (Surname, Given names, Place of issue …): the reader's starting list, never the whole list; post-processing notes those not read.</li>
                 <li><code>number_format</code>: the number's pattern (a regular expression, spaces and dashes removed first); <code>number_note</code>: the same in words. <code>number_check</code>: verhoeff. <code>valid_years</code>: years from issue to expiry, such as 5, 10-10.75.</li>
             </ul>
         </details>

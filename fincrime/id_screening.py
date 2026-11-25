@@ -31,7 +31,7 @@ import time
 from fincrime import benchmark, context as ctx, decision_model, watchlist
 from fincrime.adapters import azure_docintel, didit, world_check
 from fincrime.data import vocab
-from fincrime.documents import id_scan
+from fincrime.documents import id_scan, postprocess
 from fincrime.filebook import llm, loader, similarity
 from fincrime.utils import dates
 
@@ -607,6 +607,8 @@ def checklist(case, settings):
         c = found.get("Fields the model is unsure of")
         read_rows.append(_row(_READ_CHECKS["Fields the model is unsure of"], c["state"], c["detail"], reader) if c
                          else _row(_READ_CHECKS["Fields the model is unsure of"], "ok", "None.", reader))
+        state, detail = postprocess.row(case.get("extracted") or postprocess.process(read))
+        read_rows.append(_row("The AI's JSON post-processed by code", state, detail, "Code, on the AI's JSON"))
 
     doc_rows = []
     if read and is_id(read):

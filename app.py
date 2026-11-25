@@ -52,7 +52,7 @@ from fincrime.data import recon_book
 from fincrime.data.loader import SEED_VERSION, book_from, index_by_id, load_seed, relabel
 from fincrime.data.seed import analyst as seed_analyst
 from fincrime.data.state_store import StateStore
-from fincrime.documents import id_scan, ocr, samples, svg_cards, uploads
+from fincrime.documents import id_scan, ocr, postprocess, samples, svg_cards, uploads
 from fincrime.engines import (ai_agent, ai_review, ai_screening, case_documents, investigation, qc, recommendation, routing, screening,
                               segregation, sla, sop, worldcheck, workflow)
 from fincrime.engines.errors import WorkflowError
@@ -2253,6 +2253,8 @@ def _new_scan(data, filename, reader, actor, reference="", sample=None):
         record["reference"] = str(reference)[:120]
     if sample:
         record["sample"] = {"id": sample["id"], "title": sample["title"]}
+    if result["read"]:                              # the JSON post-processed: kept as the case had it on the day
+        record["extracted"] = postprocess.process(result["read"])
     if id_screening.is_id(result["read"]):
         _screen_search(record)
         if _idv_wanted():
@@ -2526,6 +2528,7 @@ def _application(rec):
     skip = ("surname", "given_names") if f.get("full_name") else ()
     captured = [{"label": label, "value": f[key], "unsure": key in unsure or label in unsure}
                 for key, label in id_scan.FIELDS if f.get(key) and key not in skip]
+    captured += [{"label": x["label"], "value": x["value"], "unsure": False, "extra": True} for x in read.get("extra_fields") or []]
     ck = id_screening.checklist(rec, SCREEN_SETTINGS)
     summary = id_screening.case_summary(rec, SCREEN_SETTINGS) or {}
     if rec.get("status") == "closed":
@@ -2783,6 +2786,8 @@ def _scan_export(rec):
                                                        differs=[{"field": w, "verification": a, "id": b}
                                                                 for w, a, b in id_screening.idv_differences(rec, SCREEN_SETTINGS)]),
             "reader_fallback": rec.get("fallback", ""), "aadhaar_check": rec.get("aadhaar"),
+            "extracted": (lambda x: x and {"ai": x["ai_json"], "processed": x["json"]})(_extracted(rec)),
+            "fake_report": rec.get("fake_report"),
             "sample": (rec.get("sample") or {}).get("id", "")}
     return body
 
@@ -2839,6 +2844,16 @@ def _context_load():
 
 
 app.jinja_env.globals["context_titles"] = context_layer.titles       # a case's matched entries, by title
+
+
+def _extracted(rec):
+    """The case's post-processed JSON: as kept on the day it was read, or
+    (a case read before post-processing was added) worked out now."""
+    return rec.get("extracted") or postprocess.process(rec.get("read"))
+
+
+app.jinja_env.globals["extracted_of"] = _extracted
+app.jinja_env.filters["pretty_json"] = lambda v: json.dumps(v, indent=2, ensure_ascii=False)
 
 
 def _context_used(entry_id=None):

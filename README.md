@@ -530,6 +530,24 @@ section (the fraud log's *Seen by the team*) as a new version, so the
 context layer's number goes up and the next read or decision gets it. Or
 the QC lead dismisses it with a reason. Nothing reaches the AI before it is
 approved, and approving sends nothing to the AI again (no paid call).
+**Extracted JSON and post-processing** (`fincrime/documents/postprocess.py`,
+the *Extracted JSON* card on the case and the application). The reader
+answers with JSON: the standard fields; `extra_fields`, every other field the
+document prints (label and value as printed), since the list of what a
+document prints, now a `fields` line in each document entry of the context
+layer and given to the reader, is a start, not the whole list; and
+`derived`, the values it works out (age, years valid, ISO codes, a one-line
+name split). Then code, not the AI: dates the AI gave in the document's own
+format become YYYY-MM-DD before the checks run (month first in the US; the
+answer is kept as `as_read`); the code works out again what it can (age,
+days to expiry, years valid, ISO codes, the number without spaces, the
+MRZ's own number, dates, sex and nationality) and holds the AI's values to
+it (agrees, or differs and the code's is kept); and the fields the context
+layer lists that were not read are named (a note, never a failed check:
+often a side the photo does not show). The case keeps both JSONs, the AI's
+answer and the post-processed one (`extracted`, also in *Export JSON* and
+the intake API), and the SOP checklist's read step says what
+post-processing did. Cases read before it are worked out on the page.
 **Rules, not code.** The code only measures (is the ID expired, do the MRZ
 check digits add up, what the AI answered); what each finding does is a rule
 on Settings (*Rules: what each finding does*): for each of the ID

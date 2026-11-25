@@ -5,6 +5,7 @@ countries: IND
 document: PAN card
 used_by: reader, decision, checks
 reader_note: 10 characters, five letters, four digits, one letter (ABCPE1234F); for a person the 4th letter is P and the 5th the first letter of the surname; prints the name, the father's name and the date of birth; no address and no expiry.
+fields: Full name, Father's / spouse's name, Date of birth, Document number
 number_format: [A-Z]{3}P[A-Z][0-9]{4}[A-Z]
 number_note: five letters, four digits, one letter, with P in 4th place for a person (this console screens people)
 ---

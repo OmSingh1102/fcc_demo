@@ -8,6 +8,13 @@ measured): every printed field, the MRZ lines, what spoils the photo. No
 OCR engine of our own runs: reading documents is the model's job (or, later,
 a specialist provider's by its API).
 
+The model answers with JSON: the standard fields, every other field the
+document prints (extra_fields; the context layer's list of what a document
+prints is a guide, not the whole list) and the values it worked out
+(derived). Post-processing (documents/postprocess) is code on that JSON: it
+turns the dates into YYYY-MM-DD, works out again what code can (age,
+validity, ISO codes, the MRZ's own values) and holds the AI's to it.
+
 The checks are code on what was read, not the model's opinion: the check
 digits of the MRZ the model transcribed, the printed fields held to that
 zone, the expiry, the age, the fields an ID must carry.
@@ -23,7 +30,7 @@ from datetime import date
 
 from fincrime import benchmark
 from fincrime import context as ctx
-from fincrime.documents import ocr
+from fincrime.documents import ocr, postprocess
 from fincrime.filebook import llm, similarity
 
 # The models that read an ID when Settings' catalogue starts: the document
@@ -52,6 +59,16 @@ REVIEW_HELP = ("Your overall judgement of the document, as a KYC analyst would g
                "findings: when it is not, at most three short, specific reasons (the most serious first; a blurred photo that leaves "
                "dates unsure, an expiry date already passed, a printed date that differs from the MRZ), else []. "
                "A field the document type does not print (no expiry date on an Aadhaar card, no MRZ on a driving licence) is not a finding.")
+# The rest of the JSON: what the document prints beyond the standard fields, and what the reader works out from it
+# (post-processing then works out again what code can: documents/postprocess).
+EXTRA_HELP = ("every other field the document prints that is not one of the fields above (an Indian passport's place of issue "
+              "and file number, a licence's class, restrictions, height or eye colour): the label as printed (the English one when "
+              "it prints two languages) and the value as printed. The list of what a document prints that you are given is a guide, "
+              "not the whole list: add whatever else is printed. [] when there is nothing more; never the MRZ, never a field twice.")
+DERIVED_HELP = ("values you work out from what is printed rather than read off it, each with the field(s) it comes from: age "
+                "(whole years on today's date), years_valid (issue to expiry), issuing_country_code and nationality_code (ISO 3166 "
+                "alpha-3); when the document prints the name on one line, surname and given_names as you would split them; and any "
+                "other you find useful (the name in its own order, the region in the address), named in snake_case. [] when none.")
 
 SYSTEM = """You read one photo or scan of an identity document for a KYC onboarding team, the way an OCR / ID-document service would. Transcribe what is printed; never guess and never fill a field from what is usual for the document.
 
@@ -60,11 +77,13 @@ SYSTEM = """You read one photo or scan of an identity document for a KYC onboard
 - mrz: the machine-readable lines exactly as printed, one string per line, with every < filler; [] when there is none.
 - uncertain: the names of the fields you read but are not sure of (a character you could not make out, glare over a digit).
 - readable: false when the photo is too poor to read the document's main fields. problems: what spoils the photo, from the list; [] for a good photo. A slight angle or a scan is fine.
-- note: one short sentence on anything an analyst should know (a field crossed out, a handwritten change, a second document in the picture); else empty.""" + "\n- review: " + REVIEW_HELP
+- note: one short sentence on anything an analyst should know (a field crossed out, a handwritten change, a second document in the picture); else empty.
+- extra_fields: """ + EXTRA_HELP + "\n- derived: " + DERIVED_HELP + "\n- review: " + REVIEW_HELP
 
 SCHEMA = {
     "type": "object", "additionalProperties": False,
-    "required": ["document_type", "issuing_country", "readable", "problems", "fields", "mrz", "uncertain", "note", "review"],
+    "required": ["document_type", "issuing_country", "readable", "problems", "fields", "mrz", "uncertain", "note",
+                 "extra_fields", "derived", "review"],
     "properties": {
         "document_type": {"type": "string", "enum": list(DOC_TYPES)},
         "issuing_country": {"type": "string"},
@@ -75,6 +94,12 @@ SCHEMA = {
         "mrz": {"type": "array", "items": {"type": "string"}},
         "uncertain": {"type": "array", "items": {"type": "string"}},
         "note": {"type": "string"},
+        "extra_fields": {"type": "array", "description": EXTRA_HELP,
+                         "items": {"type": "object", "additionalProperties": False, "required": ["label", "value"],
+                                   "properties": {"label": {"type": "string"}, "value": {"type": "string"}}}},
+        "derived": {"type": "array", "description": DERIVED_HELP,
+                    "items": {"type": "object", "additionalProperties": False, "required": ["name", "value", "from"],
+                              "properties": {"name": {"type": "string"}, "value": {"type": "string"}, "from": {"type": "string"}}}},
         # the AI document review: the model's own judgement, a check like the others (RULES "ai_review"; Note only by default)
         "review": {"type": "object", "additionalProperties": False, "required": ["consistent", "findings"],
                    "description": REVIEW_HELP,
@@ -106,6 +131,16 @@ def _model_read(jpeg, model, system=None):
     fields = read.get("fields") or {}
     read["fields"] = {k: str(fields.get(k) or "").strip() for k, _ in FIELDS}
     read["mrz"] = [str(x).replace(" ", "").strip() for x in (read.get("mrz") or []) if str(x).strip()]
+    standard = {postprocess._norm(label) for _, label in FIELDS} | {postprocess._norm(k) for k, _ in FIELDS}
+    read["extra_fields"] = [{"label": str(x.get("label") or "").strip()[:80], "value": str(x.get("value") or "").strip()[:300]}
+                            for x in (read.get("extra_fields") or []) if isinstance(x, dict)
+                            and str(x.get("label") or "").strip() and str(x.get("value") or "").strip()
+                            and postprocess._norm(x.get("label")) not in standard][:30]
+    read["derived"] = [{"name": str(x.get("name") or "").strip()[:60], "value": str(x.get("value") or "").strip()[:300],
+                        "from": str(x.get("from") or "").strip()[:200]}
+                       for x in (read.get("derived") or []) if isinstance(x, dict)
+                       and str(x.get("name") or "").strip() and str(x.get("value") or "").strip()][:20]
+    postprocess.clean(read)                         # the AI's dates in the document's format, as YYYY-MM-DD (as_read keeps them)
     review = read.get("review")
     if isinstance(review, dict) and isinstance(review.get("consistent"), bool):
         read["review"] = {"consistent": review["consistent"],

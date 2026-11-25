@@ -42,7 +42,7 @@ KINDS = (("document", "Documents"), ("names", "Names"), ("addresses", "Addresses
          ("lessons", "Lessons from analysts"))
 USES = (("reader", "the AI reading an ID"), ("decision", "the AI deciding a watchlist hit"), ("checks", "the document checks"))
 CHECKS = ("verhoeff",)
-HEADER_KEYS = ("title", "kind", "countries", "document", "used_by", "reader_note", "number_format", "number_note",
+HEADER_KEYS = ("title", "kind", "countries", "document", "used_by", "reader_note", "fields", "number_format", "number_note",
                "number_check", "valid_years")
 ID_RE = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 MIN_BODY = 40
@@ -169,8 +169,10 @@ def parse(text, entry_id=""):
         raise ValueError("The entry gives rules (number_format, number_check, valid_years): add checks to used_by.")
     if len(body) < MIN_BODY:
         raise ValueError("Write the knowledge itself below the header: a few lines at least.")
+    fields = [x.strip() for x in head.get("fields", "").split(",") if x.strip()]
     return {"id": entry_id, "title": title, "kind": kind, "countries": countries, "documents": documents, "used_by": used_by,
-            "reader_note": head.get("reader_note", ""), "number_format": number_format, "number_note": head.get("number_note", ""),
+            "reader_note": head.get("reader_note", ""), "fields": fields,
+            "number_format": number_format, "number_note": head.get("number_note", ""),
             "number_check": head.get("number_check", ""), "valid_years": valid_years, "body": body, "text": text}
 
 
@@ -178,7 +180,7 @@ def template(kind="document"):
     """A new entry's starting text."""
     if kind == "document":
         return ("---\ntitle: \nkind: document\ncountries: \ndocument: Passport\nused_by: reader, decision, checks\n"
-                "reader_note: \nnumber_format: \nnumber_note: \nvalid_years: \n---\n"
+                "reader_note: \nfields: \nnumber_format: \nnumber_note: \nvalid_years: \n---\n"
                 "## How to recognise it\n- \n\n## What it prints\n- \n\n## Rules\n- \n\n## Signs of a fake\n- \n")
     return (f"---\ntitle: \nkind: {kind}\ncountries: \nused_by: decision\n---\n## What to know\n- \n")
 
@@ -321,13 +323,15 @@ def reader_block():
         if "reader" not in e["used_by"]:
             continue
         if e["reader_note"]:
-            lines.append(f"- {e['title']}: {e['reader_note']}")
+            lines.append(f"- {e['title']}: {e['reader_note']}" + (f" Prints: {', '.join(e['fields'])}." if e.get("fields") else ""))
         else:
             lines.append(f"- {e['title']}:\n" + "\n".join("  " + x for x in e["body"][:3000].splitlines() if x.strip()))
     if not lines:
         return ""
     return (f"\n\n## What the team knows (context layer {version()})\nUse it to read and review the document: the formats each "
-            "type prints and what is normal for it. It never replaces what is printed: transcribe what you see.\n" + "\n".join(lines))
+            "type prints and what is normal for it. It never replaces what is printed: transcribe what you see. A list of what "
+            "a document prints is where to start, not the whole list: put anything else it prints in extra_fields.\n"
+            + "\n".join(lines))
 
 
 def decision_block(found):

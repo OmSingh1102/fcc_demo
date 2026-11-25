@@ -1,0 +1,47 @@
+{# The extracted JSON of a case (documents/postprocess): every value the AI read or worked out, where it came
+   from, what code worked out again and whether the AI's agrees, the fields the context layer lists that were not
+   read, and the two JSONs side by side: the AI's answer and the one after post-processing. #}
+{% macro extracted_card(s, card_id='extracted') %}
+{% set x = extracted_of(s) %}
+{% if x %}{% set c = x.counts %}
+<div class="card pad-0" id="{{ card_id }}">
+    <div class="card-head" style="padding-bottom:10px;flex-wrap:wrap;gap:8px">
+        <div><div class="card-title">Extracted JSON</div>
+            <div class="card-sub">The AI's JSON, then post-processed by code: dates in one format, values worked out again and held to the AI's, the context layer's list of what the document prints held to what was read. No value is the AI's alone.{% if not s.extracted %} <b>Worked out now:</b> this ID was read before post-processing was added.{% endif %}</div></div>
+        <div class="row" style="gap:6px;flex-wrap:wrap">
+            <span class="badge slate">{{ c.fields }} standard field{{ 's' if c.fields != 1 }}</span>
+            {% if c.extra %}<span class="badge blue">{{ c.extra }} more printed</span>{% endif %}
+            <span class="badge slate">{{ c.code }} by code</span>
+            {% if c.agree %}<span class="badge emerald">AI agrees on {{ c.agree }}</span>{% endif %}
+            {% if c.differ %}<span class="badge amber">AI differs on {{ c.differ }}</span>{% endif %}
+            {% if c.missing %}<span class="badge amber">{{ c.missing }} listed, not read</span>{% endif %}
+        </div>
+    </div>
+    <div class="tbl-scroll">
+    <table class="tbl dense" id="{{ card_id }}-table">
+        <thead><tr><th>Field</th><th>Value</th><th>Source</th><th>Post-processing</th></tr></thead>
+        <tbody>
+        {% for r in x.fields %}<tr><td>{{ r.label }}</td><td class="strong">{{ r.value }}</td><td><span class="tag">Printed</span></td>
+            <td class="small muted">{% if r.as_read %}The AI gave "{{ r.as_read }}": turned into YYYY-MM-DD{% else %}-{% endif %}</td></tr>{% endfor %}
+        {% for r in x.extra %}<tr class="x-extra"><td>{{ r.label }}</td><td class="strong">{{ r.value }}</td><td><span class="tag" title="Printed on the document, though not one of the standard fields">Printed · beyond the list</span></td>
+            <td class="small muted">-</td></tr>{% endfor %}
+        {% for d in x.derived %}<tr class="x-derived"><td>{{ d.label }}</td><td class="strong">{{ d.value }}</td><td><span class="tag">{{ 'MRZ, by code' if d.source == 'mrz' else 'Worked out by code' }}</span></td>
+            <td class="small">{{ d.how }}{% if d.ai %} · the AI said {{ d.ai }} {% if d.agrees %}<span class="badge emerald">agrees</span>{% else %}<span class="badge amber">differs: the code's is kept</span>{% endif %}{% endif %}</td></tr>{% endfor %}
+        {% for d in x.ai_only %}<tr class="x-ai"><td>{{ d.name }}</td><td>{{ d.value }}</td><td><span class="tag">Worked out by the AI</span></td>
+            <td class="small muted">{% if d.from %}from {{ d.from }}; {% endif %}code cannot work it out: shown, not used by a check</td></tr>{% endfor %}
+        {% if not x.fields and not x.extra %}<tr><td colspan="4"><div class="no-data">No field was read.</div></td></tr>{% endif %}
+        </tbody>
+    </table>
+    </div>
+    <div class="small" style="padding:10px 16px 14px">
+        {% if x.expected %}<div id="{{ card_id }}-expected">The context layer lists {{ x.expected.listed }} fields for <a href="{{ url_for('context_entry', entry_id=x.expected.entry) }}">{{ x.expected.title }}</a>: {% if x.expected.missing %}<b>not read: {{ x.expected.missing|join(', ') }}</b> (a side the photo does not show, or a field missed: a note, not a failed check){% else %}every one was read{% endif %}.</div>{% endif %}
+        <details class="mt-8" id="{{ card_id }}-json"><summary class="strong">Show the JSON: the AI's answer, and after post-processing</summary>
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:10px;margin-top:8px">
+                <div><div class="tiny muted mb-4">The AI's answer</div><pre class="sop-text" style="max-height:360px;overflow:auto;font-size:11.5px">{{ x.ai_json|pretty_json }}</pre></div>
+                <div><div class="tiny muted mb-4">After post-processing (what the checks and the export use)</div><pre class="sop-text" style="max-height:360px;overflow:auto;font-size:11.5px">{{ x.json|pretty_json }}</pre></div>
+            </div>
+        </details>
+    </div>
+</div>
+{% endif %}
+{% endmacro %}

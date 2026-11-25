@@ -93,7 +93,8 @@
         <div class="lp-flow">
             <div class="lp-step" id="lp-step-read">
                 <div class="lp-step-head"><span class="lp-num">1</span><div><div class="lp-kicker">Extraction</div><h4>Read the ID</h4></div></div>
-                <div class="small">The AI reads every field as printed, the machine-readable zone (MRZ), and judges the photo: blurred, glare, cut off, covered. It is given the <a href="{{ url_for('context_page') }}">context layer</a> ({{ context_version }}): what the team knows of each document type.</div>
+                <div class="small">The AI reads every field as printed, the machine-readable zone (MRZ), and judges the photo: blurred, glare, cut off, covered. It is given the <a href="{{ url_for('context_page') }}">context layer</a> ({{ context_version }}): what the team knows of each document type, and the list of what each prints, as a start, not the whole list. It answers in JSON: the standard fields, every other field printed, and the values it works out (age, validity, ISO codes).
+                    <span id="lp-postprocess">Then code post-processes that JSON: the dates into one format, the values it can work out again (the AI's held to them), the context layer's list held to what was read. No value is the AI's alone.</span></div>
                 <div class="lp-uses">Now: <b>{{ reader_label }}</b><br><span class="tiny muted">or Gemini, GPT, OCR, Azure: see "What plugs in"</span></div>
                 <div class="lp-human">→ <b>A person</b> when the ID cannot be read, or is not an identity document: nobody is screened.</div>
             </div>

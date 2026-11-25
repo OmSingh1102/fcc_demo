@@ -3,6 +3,7 @@
 {% from "_modals.html" import modal_open, modal_close %}
 {% from "_stepper.html" import stepper %}
 {% from "_viewer.html" import viewer_tools %}
+{% from "_extracted.html" import extracted_card with context %}
 {% block title %}{{ (s.read or {}).get('fields', {}).get('full_name') or s.id }} - Screening case{% endblock %}
 
 {% block content %}
@@ -286,6 +287,7 @@
                 {% if s.model %}<div class="small muted mt-8" id="scan-cost">Read: {{ s.model.label }}, {{ s.model.seconds }} s{% if s.model.tokens_in is defined %}, {{ s.model.tokens_in }} tokens in / {{ s.model.tokens_out }} out{% endif %}, {% if s.model.model == 'tesseract-ocr' %}free (on this machine){% else %}${{ '%.4f'|format(s.model.cost) }} at list price{% endif %}.</div>{% endif %}
             </div>
         </div>
+        <div class="mt-12">{{ extracted_card(s) }}</div>
     </div>
 
     {# ── Screening: the World-Check search, as the case's screening result ── #}

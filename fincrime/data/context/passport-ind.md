@@ -5,6 +5,7 @@ countries: IND
 document: Passport
 used_by: reader, decision, checks
 reader_note: number of a letter and 7 digits; dates printed DD/MM/YYYY; the surname may be blank for a holder with one name (not a missing field); the father's, mother's and spouse's names and the address are on the last page, not the data page; runs 10 years for adults, and 5 years or until 18 for minors.
+fields: Surname, Given names, Document number, Nationality, Sex, Date of birth, Place of birth, Place of issue, Date of issue, Date of expiry
 number_format: [A-Z][0-9]{7}
 number_note: a letter and 7 digits
 valid_years: 0-5, 10

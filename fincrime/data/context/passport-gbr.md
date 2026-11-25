@@ -5,6 +5,7 @@ countries: GBR
 document: Passport
 used_by: reader, decision, checks
 reader_note: number of 9 digits; dates printed as day, month in English and French, two-digit year (23 AUG /AOUT 79): take the century from the MRZ and the holder's age; runs 10 years for adults (up to 10 years 9 months on some issued before September 2018) and 5 years under 16; nationality BRITISH CITIZEN for code GBR; no address printed.
+fields: Surname, Given names, Document number, Nationality, Date of birth, Sex, Place of birth, Date of issue, Issuing authority, Date of expiry
 number_format: [0-9]{9}
 number_note: 9 digits
 valid_years: 5-5.75, 10-10.75

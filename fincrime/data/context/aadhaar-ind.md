@@ -5,6 +5,7 @@ countries: IND
 document: Aadhaar card
 used_by: reader, decision, checks
 reader_note: 12-digit number printed in three groups of four, never starting with 0 or 1, its last digit a Verhoeff check digit; a masked copy shows only the last four (XXXX XXXX 1234); no expiry date and no MRZ; issued at any age; the address, with an S/O, D/O, W/O or C/O line naming a relative, is on the back.
+fields: Full name, Date of birth, Sex, Document number
 number_format: [2-9][0-9]{11}|X{8}[0-9]{4}
 number_note: 12 digits not starting with 0 or 1, or XXXX XXXX and the last 4 on a masked copy
 number_check: verhoeff

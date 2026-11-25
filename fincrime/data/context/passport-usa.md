@@ -5,6 +5,7 @@ countries: USA
 document: Passport
 used_by: reader, decision, checks
 reader_note: number of 9 digits, or a letter and 8 digits on the newest books; dates printed as DD Mon YYYY (15 Mar 2034); runs 10 years for holders 16 and over and 5 years under 16; authority United States Department of State; place of birth a US state or a country; no address printed.
+fields: Surname, Given names, Document number, Nationality, Date of birth, Place of birth, Sex, Date of issue, Date of expiry, Issuing authority
 number_format: [0-9]{9}|[A-Z][0-9]{8}
 number_note: 9 digits, or a letter and 8 digits
 valid_years: 5, 10

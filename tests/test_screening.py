@@ -816,7 +816,7 @@ class ScreeningBookPageTests(unittest.TestCase):
                                                             "3 · Screen the name", "4 · Outcome"])
         rules = [[r["rule"] for r in s["rows"]] for s in ck["steps"]]
         self.assertEqual(rules[0], ["It is an identity document", "Photo good enough to read", "Name, date of birth and number read",
-                                    "No field the reader is unsure of"])
+                                    "No field the reader is unsure of", "The AI's JSON post-processed by code"])
         self.assertEqual(rules[1][:3], ["Not expired", "Holder is 18 or over", "MRZ check digits add up"])
         self.assertEqual(rules[1][-1], "Genuine document (ID vendor)")
         self.assertEqual(ck["steps"][1]["rows"][-1]["state"], "na")                # Didit off: not run, and said so
