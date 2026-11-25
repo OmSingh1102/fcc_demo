@@ -117,7 +117,8 @@
             </div>
             <div class="lp-step" id="lp-step-outcome">
                 <div class="lp-step-head"><span class="lp-num">5</span><div><div class="lp-kicker">Human in the loop</div><h4>The outcome</h4></div></div>
-                <div class="small">{% if s.auto_verify %}A case the rules call safe closes by itself (auto-verified). Every other case goes to an analyst, who has the final say on each hit: true positive, potential match or false positive, with a risk and a reason.{% else %}Auto-verify is off: an analyst decides every case, hit by hit, with the AI's suggestion beside each.{% endif %}</div>
+                <div class="small">{% if s.auto_verify %}A case the rules call safe closes by itself (auto-verified). Every other case goes to an analyst, who has the final say on each hit: true positive, potential match or false positive, with a risk and a reason.{% else %}Auto-verify is off: an analyst decides every case, hit by hit, with the AI's suggestion beside each.{% endif %}
+                    <span id="lp-learning">When the analyst decides otherwise than the AI, or reports a fake ID, what they wrote goes to the QC lead as a lesson: approved, it joins the <a href="{{ url_for('context_page') }}#ctx-lessons">context layer</a> the AI reads on the next case.</span></div>
                 <div class="lp-uses">Analysts work the case page and the alert review; L2 / QC on Settings and the SOP</div>
                 <div class="lp-human">{% if s.auto_verify %}→ <b>{{ qc }}%</b> of the cases the AI would close stay with a person anyway, as a spot check of the AI.{% else %}→ <b>A person</b> on every case.{% endif %}</div>
             </div>

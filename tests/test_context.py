@@ -86,9 +86,11 @@ class EntryTests(unittest.TestCase):
 
     def test_a_read_matches_its_document_then_its_names_and_addresses(self):
         us = a_read(country="United States of America", nationality="USA")
-        self.assertEqual([e["id"] for e in ctx.matched(us)], ["passport-usa", "passport-icao", "names-western", "addresses-usa"])
-        self.assertEqual([e["id"] for e in ctx.matched(a_read("Aadhaar card"))], ["aadhaar-ind", "names-indian", "addresses-ind"])
-        self.assertEqual([e["id"] for e in ctx.matched(a_read(country="Sweden", nationality="SWE"))], ["passport-icao"])
+        self.assertEqual([e["id"] for e in ctx.matched(us)], ["passport-usa", "passport-icao", "names-western", "addresses-usa",
+                                                          "lessons-screening"])
+        self.assertEqual([e["id"] for e in ctx.matched(a_read("Aadhaar card"))], ["aadhaar-ind", "names-indian", "addresses-ind",
+                                                                                    "lessons-screening"])
+        self.assertEqual([e["id"] for e in ctx.matched(a_read(country="Sweden", nationality="SWE"))], ["passport-icao", "lessons-screening"])
         self.assertEqual(ctx.matched(a_read("Not an identity document")), [])
         self.assertEqual(ctx.rules_entry(us)["id"], "passport-usa")
         self.assertIsNone(ctx.rules_entry(a_read(country="Sweden", nationality="SWE")))    # the every-country entry gives no rules
@@ -170,7 +172,7 @@ class AiTests(unittest.TestCase):
         self.assertIn("- Fraud patterns log:", seen["system"])                          # no reader note: the log itself
         self.assertTrue(seen["system"].startswith(id_scan.SYSTEM))
         self.assertEqual(result["read"]["context"], {"version": "C1", "entries": ["passport-ind", "passport-icao", "names-indian",
-                                                                                   "addresses-ind"]})
+                                                                                   "addresses-ind", "lessons-screening"]})
         with mock.patch.object(id_scan.benchmark, "call", call), mock.patch.object(id_scan, "model_ready", lambda: True):
             id_scan.scan(b"jpeg", id_scan.models()[0]["id"], instructions="Read it carefully.")
         self.assertTrue(seen["system"].startswith("Read it carefully.\n\n## What the team knows"))   # Settings' own, then the notes

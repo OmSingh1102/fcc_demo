@@ -217,6 +217,9 @@
                 <option value="">Select</option>{% for x in risk_levels %}<option>{{ x }}</option>{% endfor %}</select></div>
         <div class="field inline"><label><span class="req">*</span>Comment</label>
             <div><textarea class="textarea" name="comment" maxlength="2000" required oninput="document.getElementById('ao-count').textContent=this.value.length"></textarea><div class="counter"><span id="ao-count">0</span>/2000</div></div></div>
+        <div class="field inline" id="ao-teach" style="display:none"><label>Teach the AI</label>
+            <div><textarea class="textarea" name="teach" maxlength="1200" rows="2" placeholder="Optional: what the AI should know next time, as a rule for every case"></textarea>
+                <div class="tiny muted">Your outcome differs from the AI's: this goes to the QC lead as a lesson for the context layer (your comment, if you leave it empty).</div></div></div>
         <div class="small muted">The outcome is prefilled with the AI's suggestion when it gave one; the decision is yours. The case closes when every alert has an outcome.</div>
     </div>
     <div class="modal-foot"><span class="spacer"></span>
@@ -301,6 +304,12 @@
         ai.textContent = aiText ? 'AI assessment: ' + aiText : '';
         var sel = document.getElementById('ao-outcome');
         sel.value = (p.every(function (b) { return b.dataset.aiOutcome === first.dataset.aiOutcome; }) && first.dataset.aiOutcome) || '';
+        // "Teach the AI": shown once the outcome chosen differs from the AI's on a ticked alert
+        var teach = document.getElementById('ao-teach');
+        sel.onchange = function () {
+            teach.style.display = sel.value && p.some(function (b) { return b.dataset.aiOutcome && b.dataset.aiOutcome !== sel.value; }) ? '' : 'none';
+        };
+        sel.onchange();
         openModal('alert-outcome');
     };
     paint();

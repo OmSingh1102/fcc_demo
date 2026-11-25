@@ -491,7 +491,8 @@ changes, not as code: a workflow is easy to copy, this knowledge is not.
 One entry per file: a short header between `---` lines (title, kind,
 countries, document type, who uses it, and for a document the rules the
 checks hold it to: `number_format`, `number_check: verhoeff`,
-`valid_years`), then the knowledge. Twenty entries to start: any passport
+`valid_years`), then the knowledge. Twenty entries to start, and the
+analysts' lessons (below): any passport
 (ICAO 9303); the US, UK, Indian and Vietnamese passports; the Vietnamese
 chip ID card; US driving licences and state ID cards; Aadhaar; PAN;
 Vietnamese, Indian, Spanish/Portuguese, Arabic, Chinese and English-speaking
@@ -512,6 +513,23 @@ none is overwritten (StateStore kind `context`), and *Download as one
 markdown file* (`/context.md`) gives the whole layer as one file. The drawn
 sample passports print dates their country issues (ten years, five for the
 French minor and the Swedish holder) so they obey it.
+**Learning loop** (`fincrime/lessons.py`, *Lessons from analysts* on
+`/context`). The context layer learns from the cases, through the QC lead.
+Three things an analyst does become a lesson (StateStore kind `lesson`):
+giving a hit another outcome than the AI suggested (the alert outcome asks
+for an optional *Teach the AI* line once the outcome differs, else the
+comment is used; the World-Check console's comment the same), closing a case
+although the *Context layer rules* check flagged its ID, and *Report as a
+fake ID* on the case or the application (what gave it away, required; kept
+on the case). Each names the entry it most likely belongs in: the new
+*Lessons from analysts: watchlist hits* entry (kind `lessons`, every
+country, given to every hit decision), the document's own entry, or the
+fraud patterns log. The QC lead rewrites it as a rule for every case, picks
+the entry and approves it: it is added to that entry's *Learned from cases*
+section (the fraud log's *Seen by the team*) as a new version, so the
+context layer's number goes up and the next read or decision gets it. Or
+the QC lead dismisses it with a reason. Nothing reaches the AI before it is
+approved, and approving sends nothing to the AI again (no paid call).
 **Rules, not code.** The code only measures (is the ID expired, do the MRZ
 check digits add up, what the AI answered); what each finding does is a rule
 on Settings (*Rules: what each finding does*): for each of the ID

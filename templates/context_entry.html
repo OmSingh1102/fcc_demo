@@ -25,7 +25,7 @@
 
 {% if entry %}
 <div class="page-head">
-    <div><h2>{{ entry.title }} <span class="badge slate">{{ {'document': 'Document', 'names': 'Names', 'addresses': 'Addresses', 'fraud': 'Fraud signs'}[entry.kind] }}</span> <span class="badge primary" id="ctx-entry-version">v{{ entry.n }}</span></h2>
+    <div><h2>{{ entry.title }} <span class="badge slate">{{ kind_names[entry.kind] }}</span> <span class="badge primary" id="ctx-entry-version">v{{ entry.n }}</span></h2>
         <p>{% if entry.countries == ['*'] %}Every country{% else %}{% for c, name in countries %}{{ name }}{% if not loop.last %}, {% endif %}{% endfor %}{% endif %}{% if entry.documents %} · {{ entry.documents|join(', ') }}{% endif %} · used by {% for u in entry.used_by %}{{ uses[u] }}{% if not loop.last %}, {% endif %}{% endfor %} · {{ used }} case{{ 's' if used != 1 }} matched it so far.</p></div>
 </div>
 

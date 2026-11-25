@@ -46,7 +46,7 @@ from fincrime.analytics.queues import QueueConsole
 from fincrime.analytics.routing_console import RoutingConsole
 from fincrime.analytics.trackers import TrackerConsole, to_csv
 from fincrime.analytics.work import WorkConsole
-from fincrime import ai_qa, benchmark, context as context_layer, decision_model, id_screening, upload_eval, watchlist
+from fincrime import ai_qa, benchmark, context as context_layer, decision_model, id_screening, lessons, upload_eval, watchlist
 from fincrime.data import vocab
 from fincrime.data import recon_book
 from fincrime.data.loader import SEED_VERSION, book_from, index_by_id, load_seed, relabel
@@ -1331,10 +1331,12 @@ def wc_resolve(wc_case_id, match_id):
             rec = _screen_update(wc_case_id, apply)
         if err:
             flash(err[0], "error")
-        elif rec.get("status") == "closed":
-            flash(f"Match resolved. Every match is resolved: the case is closed as {rec['closed']['outcome']}.", "success")
+            return back
+        learned = _learn(rec, [match_id], "", comment)
+        if rec.get("status") == "closed":
+            flash(f"Match resolved. Every match is resolved: the case is closed as {rec['closed']['outcome']}.{learned}", "success")
         else:
-            flash("Match resolved; the screening case shows it.", "success")
+            flash(f"Match resolved; the screening case shows it.{learned}", "success")
         return back
     if not ctx["can_resolve"]:
         flash("Handle the screening case first — only its handler can resolve matches.", "error")
@@ -2615,10 +2617,12 @@ def scan_hits_outcome(scan_id):
     rec = _scan(scan_id) if err else _screen_update(scan_id, apply)
     if err:
         flash(err[0], "error")
-    elif rec.get("status") == "closed":
-        flash(f"Alert outcome saved. Every hit is confirmed: case closed as {rec['closed']['outcome']}.", "success")
+        return redirect(url_for("scan_alerts", scan_id=scan_id))
+    learned = _learn(rec, uids, request.form.get("teach", ""), request.form.get("comment", ""))
+    if rec.get("status") == "closed":
+        flash(f"Alert outcome saved. Every hit is confirmed: case closed as {rec['closed']['outcome']}.{learned}", "success")
     else:
-        flash(f"Alert outcome saved on {len(uids)} alert{'s' if len(uids) > 1 else ''}.", "success")
+        flash(f"Alert outcome saved on {len(uids)} alert{'s' if len(uids) > 1 else ''}.{learned}", "success")
     return redirect(url_for("scan_alerts", scan_id=scan_id))
 
 
@@ -2668,8 +2672,73 @@ def scan_close(scan_id):
         except ValueError as exc:
             err.append(str(exc))
     rec = _screen_update(scan_id, apply)
-    flash(err[0] if err else f"Case closed as {rec['closed']['outcome']}.", "error" if err else "success")
+    learned = "" if err else _learn(rec, [], "", request.form.get("note", ""))
+    flash(err[0] if err else f"Case closed as {rec['closed']['outcome']}.{learned}", "error" if err else "success")
     return redirect(url_for("scan_result", scan_id=scan_id) + "#screening")
+
+
+@app.route("/scan/<scan_id>/fake", methods=["POST"])
+def scan_fake(scan_id):
+    """An analyst reports the ID as a fake, saying what gave it away: kept on
+    the case, and sent to the QC lead as a lesson for the fraud patterns log."""
+    rec = _scan(scan_id)
+    back = redirect(request.form.get("back") == "application" and url_for("application_case", scan_id=scan_id)
+                    or url_for("scan_result", scan_id=scan_id))
+    if rec.get("fake_report"):
+        flash("This ID is reported as a fake ID already.", "error")
+        return back
+    with _LESSON_LOCK:
+        known = _lessons()
+        try:
+            lesson = lessons.from_fake(rec, _actor(), dates.now_str(), lessons.next_seq(known), request.form.get("what", ""))
+        except ValueError as exc:
+            flash(str(exc), "error")
+            return back
+        _save(lessons.KIND, lesson)
+    _screen_update(scan_id, lambda r: r.update(fake_report={"by": _actor(), "at": lesson["at"], "what": lesson["words"],
+                                                            "lesson": lesson["id"]}))
+    flash(f"Reported as a fake ID. What gave it away went to the QC lead as lesson {lesson['id']} for the fraud patterns log: "
+          "once approved, the AI reading every ID is told it.", "success")
+    return back
+
+
+# ─── The learning loop: analysts' corrections, to the QC lead (fincrime/lessons) ───
+_LESSON_LOCK = threading.Lock()
+
+
+def _lessons():
+    return StateStore.records(lessons.KIND)
+
+
+def _learn(rec, uids, taught, note):
+    """The lessons an analyst's action leaves: each hit of `uids` given another
+    outcome than the AI's, and the case closed although the context layer's
+    rules flagged its ID. Saved for the QC lead; the flash's words ("" for
+    none)."""
+    if not rec:
+        return ""
+    made = []
+    with _LESSON_LOCK:
+        known = _lessons()
+        for uid in uids:
+            hit = _hit(rec, uid)
+            if hit and not lessons.exists(known, rec["id"], "hit", uid):
+                lesson = lessons.from_hit(rec, hit, _actor(), dates.now_str(), lessons.next_seq(known), taught)
+                if lesson:
+                    _save(lessons.KIND, lesson)
+                    known.append(lesson)
+                    made.append(lesson)
+        closed_by_hand = rec.get("status") == "closed" and not (rec.get("closed") or {}).get("auto")
+        if closed_by_hand and not lessons.exists(known, rec["id"], "rule"):
+            lesson = lessons.from_rule(rec, _actor(), dates.now_str(), lessons.next_seq(known), note)
+            if lesson:
+                _save(lessons.KIND, lesson)
+                made.append(lesson)
+    if not made:
+        return ""
+    ids = ", ".join(m["id"] for m in made)
+    return (f" Your decision differs from what the AI or the context layer said: it went to the QC lead as "
+            f"lesson{'s' if len(made) > 1 else ''} {ids} for the context layer.")
 
 
 @app.route("/scan/<scan_id>/image")
@@ -2814,10 +2883,46 @@ def _context_page_args(**extra):
 def context_page():
     """What the AI knows: the entries by kind, the countries and documents
     they cover, and the latest changes."""
+    waiting, decided = lessons.ordered(_lessons())
     return render_template("context.html", **_context_page_args(
         entries=context_layer.entries(), coverage=context_layer.coverage(), saves=context_layer.saves()[:12],
         reader_words=len(context_layer.reader_block().split()), used=_context_used(),
-        with_rules=sum(1 for e in context_layer.entries("document") if "checks" in e["used_by"])))
+        with_rules=sum(1 for e in context_layer.entries("document") if "checks" in e["used_by"]),
+        waiting=waiting, decided=decided[:10], approved=sum(1 for r in decided if r["status"] == "approved"),
+        lesson_sources=lessons.SOURCES, sections={e["id"]: lessons.section_for(e) for e in context_layer.entries()}))
+
+
+@app.route("/context/lessons/<lesson_id>", methods=["POST"])
+def context_lesson(lesson_id):
+    """The QC lead approves a lesson into an entry (a new version), or dismisses it."""
+    back = redirect(url_for("context_page") + "#ctx-lessons")
+    if "QC" not in _levels():
+        flash("Only the QC lead approves or dismisses a lesson: sign in as the QC lead.", "error")
+        return back
+    with _LESSON_LOCK:
+        lesson = next((r for r in _lessons() if r.get("id") == lesson_id), None) or abort(404)
+        at = dates.now_str()
+        try:
+            if request.form.get("action") == "dismiss":
+                done = lessons.dismiss(lesson, request.form.get("note", ""), _actor(), at)
+                version = None
+            else:
+                version, done = lessons.approve(lesson, request.form.get("entry", ""), request.form.get("text", ""), _actor(), at)
+        except ValueError as exc:
+            flash(f"Lesson {lesson_id}: {exc}", "error")
+            return back
+        if version:
+            _save(context_layer.KIND, version)
+            _context_load()
+            done["review"]["version"] = context_layer.version()
+        _save(lessons.KIND, done)
+    if version:
+        flash(f"Lesson {lesson_id} approved: added to {context_layer.get(version['entry'])['title']}, version {version['n']}. "
+              f"The context layer is now {context_layer.version()}: the AI gets the lesson from the next ID read and the next "
+              "hit it decides.", "success")
+    else:
+        flash(f"Lesson {lesson_id} dismissed.", "success")
+    return back
 
 
 @app.route("/context/new", methods=["GET", "POST"])

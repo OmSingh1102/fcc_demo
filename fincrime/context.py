@@ -19,8 +19,13 @@ in code:
 - The AI reading an ID is given each document entry's one-line reader note
   and the fraud entries; the AI deciding a watchlist hit is given the
   entries that match the person (their document, their country's names and
-  addresses). The checks hold a document to its entry's rules: the number's
-  format, its check digit, how many years it runs from issue to expiry.
+  addresses, and the analysts' lessons). The checks hold a document to its
+  entry's rules: the number's format, its check digit, how many years it runs
+  from issue to expiry.
+- It learns from the cases (fincrime/lessons): an analyst's correction of the
+  AI, a case closed although a rule flagged its ID, a fake ID reported, each
+  comes in as a lesson; the QC lead approves it into an entry (a new version
+  like any other) or dismisses it.
 
 Nothing here calls a model. The state is module-level, loaded from the files
 at import and again by the app with the saved versions (load).
@@ -33,7 +38,8 @@ from markupsafe import Markup, escape
 
 KIND = "context"
 DIR = Path(__file__).parent / "data" / "context"
-KINDS = (("document", "Documents"), ("names", "Names"), ("addresses", "Addresses"), ("fraud", "Fraud signs"))
+KINDS = (("document", "Documents"), ("names", "Names"), ("addresses", "Addresses"), ("fraud", "Fraud signs"),
+         ("lessons", "Lessons from analysts"))
 USES = (("reader", "the AI reading an ID"), ("decision", "the AI deciding a watchlist hit"), ("checks", "the document checks"))
 CHECKS = ("verhoeff",)
 HEADER_KEYS = ("title", "kind", "countries", "document", "used_by", "reader_note", "number_format", "number_note",
@@ -277,7 +283,8 @@ def document_entries(document_type, issuing_country):
 
 def matched(read):
     """The entries that bear on this read: its document's, then the names and
-    addresses of the country that issued it and of the holder's nationality.
+    addresses of the country that issued it and of the holder's nationality,
+    then the analysts' lessons (every country's, and the country's own).
     [] for no read or something that is not an identity document."""
     if not read or read.get("document_type") in (None, "", "Not an identity document"):
         return []
@@ -286,6 +293,7 @@ def matched(read):
     out = document_entries(read.get("document_type"), read.get("issuing_country"))
     for kind in ("names", "addresses"):
         out += [e for e in entries(kind) if e["countries"] != ["*"] and _covers(e, codes)]
+    out += [e for e in entries("lessons") if _covers(e, codes)]
     return out
 
 
@@ -315,7 +323,7 @@ def reader_block():
         if e["reader_note"]:
             lines.append(f"- {e['title']}: {e['reader_note']}")
         else:
-            lines.append(f"- {e['title']}:\n" + "\n".join("  " + x for x in e["body"][:1500].splitlines() if x.strip()))
+            lines.append(f"- {e['title']}:\n" + "\n".join("  " + x for x in e["body"][:3000].splitlines() if x.strip()))
     if not lines:
         return ""
     return (f"\n\n## What the team knows (context layer {version()})\nUse it to read and review the document: the formats each "

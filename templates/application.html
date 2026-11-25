@@ -180,6 +180,7 @@
             {% if hits %}<a class="btn btn-outline" href="{{ url_for('scan_alerts', scan_id=s.id) }}">{{ icon('search') }} Review the hits</a>{% endif %}
             <a class="btn btn-outline" href="{{ url_for('scan_json', scan_id=s.id) }}">{{ icon('download') }} Export JSON</a>
         </div>
+        {% set back = 'application' %}{% include "_fake_report.html" %}
     </aside>
 </div>
 {% endblock %}

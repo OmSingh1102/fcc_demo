@@ -1,0 +1,17 @@
+{# "Report as a fake ID": an analyst says what gave the fake away; it is kept on the case and goes to the
+   QC lead as a lesson for the fraud patterns log (fincrime/lessons). `back`: the page to return to. #}
+{% set rd = s.read or {} %}
+{% if s.fake_report %}
+<div class="note warn small mt-8" id="fake-reported"><b>Reported as a fake ID</b> by {{ s.fake_report.by|who }}, {{ s.fake_report.at[:16] }}: {{ s.fake_report.what }}
+    <div class="tiny muted mt-4">Sent to the QC lead as lesson {{ s.fake_report.lesson }} for the <a href="{{ url_for('context_page') }}#ctx-lessons">fraud patterns log</a>.</div></div>
+{% elif rd and rd.document_type != 'Not an identity document' %}
+<details class="small mt-8" id="fake-report"><summary>{{ icon('alert-triangle') }} Report as a fake ID</summary>
+    <form method="post" action="{{ url_for('scan_fake', scan_id=s.id) }}" class="mt-8">
+        {% if back %}<input type="hidden" name="back" value="{{ back }}">{% endif %}
+        <textarea class="input" name="what" rows="3" required minlength="10" maxlength="1200" style="width:100%"
+                  placeholder="What gave it away? A font that changes between fields, a photo pasted over the pattern, a number in the wrong format …"></textarea>
+        <div class="tiny muted mt-4">Kept on the case, and sent to the QC lead as a lesson: once approved, the AI reading every ID is told it.</div>
+        <button class="btn btn-outline btn-sm mt-8" type="submit">Report and send to the QC lead</button>
+    </form>
+</details>
+{% endif %}
