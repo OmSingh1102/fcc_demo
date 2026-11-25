@@ -548,6 +548,21 @@ often a side the photo does not show). The case keeps both JSONs, the AI's
 answer and the post-processed one (`extracted`, also in *Export JSON* and
 the intake API), and the SOP checklist's read step says what
 post-processing did. Cases read before it are worked out on the page.
+**With and without the context layer** (`fincrime/context_eval.py`, the
+first card of *Model evaluation*). Does the context change what the AI
+decides? Free, from what the cases hold: how many uploaded IDs passed the
+context layer's rules, how many they flagged (what the general checks do not
+test), how many had no entry yet for their document (the gaps), and how many
+hit decisions were made with it. Paid, run by the QC lead only (with the
+cost estimated first and confirmed): each hit the AI has decided, or only
+those an analyst gave an outcome, decided again by the Settings model under
+the current SOP with the same similar cases, once without the context layer
+(`id_screening.decide(..., use_context=False)`) and once with it. The page
+says on how many hits the suggestion changed and, where an analyst gave the
+outcome, how many each got right. A run is a StateStore record (kind
+`context_eval`), saved hit by hit so the page follows it; the cases' own
+decisions are never touched. It runs only on the console's own cases, never
+on the 1,000-case file.
 **Rules, not code.** The code only measures (is the ID expired, do the MRZ
 check digits add up, what the AI answered); what each finding does is a rule
 on Settings (*Rules: what each finding does*): for each of the ID

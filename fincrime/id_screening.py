@@ -287,14 +287,16 @@ def prompt(case_id, who, hit, k):
     return "\n\n".join(parts), [o["kyc_case_id"] for o in rows]
 
 
-def decide(case_id, who, hit, sop, settings):
+def decide(case_id, who, hit, sop, settings, use_context=True):
     """The model's answer on one hit under one SOP version (an "ai" record);
-    status "failed" with the reason when there is no answer."""
+    status "failed" with the reason when there is no answer. Without
+    `use_context` the model is not given the context layer (the Model
+    evaluation page's comparison: the same hit decided both ways)."""
     offered = decision_models(settings)
     model = next((m for m in offered if m["id"] == settings["decision_model"]), offered[0])
-    found = ctx.for_person(who)                    # the context layer's entries for this person's document and country
+    found = ctx.for_person(who) if use_context else []     # the context layer's entries for this person's document and country
     base = {"model": model["id"], "model_label": model["label"], "sop": sop["version"], "at": dates.now_str(),
-            "context": ctx.stamp([e for e in found if "decision" in e["used_by"]])}
+            "context": ctx.stamp([e for e in found if "decision" in e["used_by"]]) if use_context else None}
     if not llm.KEY:
         return dict(base, status="failed", error="No model is configured (LLM_FOUNDRY_KEY): decide this hit yourself.")
     text, used = prompt(case_id, who, hit, int(settings["examples"]))

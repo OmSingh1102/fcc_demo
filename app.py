@@ -46,7 +46,7 @@ from fincrime.analytics.queues import QueueConsole
 from fincrime.analytics.routing_console import RoutingConsole
 from fincrime.analytics.trackers import TrackerConsole, to_csv
 from fincrime.analytics.work import WorkConsole
-from fincrime import ai_qa, benchmark, context as context_layer, decision_model, id_screening, lessons, upload_eval, watchlist
+from fincrime import ai_qa, benchmark, context as context_layer, context_eval, decision_model, id_screening, lessons, upload_eval, watchlist
 from fincrime.data import vocab
 from fincrime.data import recon_book
 from fincrime.data.loader import SEED_VERSION, book_from, index_by_id, load_seed, relabel
@@ -3314,9 +3314,88 @@ def model_evaluation():
     reader, decider = SCREEN_SETTINGS["reader_model"], SCREEN_SETTINGS["decision_model"]
     danger = lambda t, c: t != "False positive" and c == "False positive"      # noqa: E731
     deciding = [dict(m, view=decision_model.matrix_view(m["matrix"], None, danger)) for m in upload_eval.deciding(scans)]
+    model = _ctx_eval_model()
+    runs = [dict(r, summary=context_eval.summary(r), stale=r["status"] == "running" and r["id"] not in _CTX_EVAL_ACTIVE)
+            for r in _ctx_eval_runs()[:5]]
+    scopes = {k: context_eval.candidates(scans, k == "answered") for k in ("decided", "answered")}
     return render_template("model_evaluation.html", reading=upload_eval.reading(scans), deciding=deciding,
                            by_sop=upload_eval.by_sop(scans), totals=upload_eval.totals(scans), reader=reader, decider=decider,
-                           reader_label=labels.get(reader, reader), decider_label=labels.get(decider, decider))
+                           reader_label=labels.get(reader, reader), decider_label=labels.get(decider, decider),
+                           ctx_free=context_eval.free(scans), ctx_runs=runs, ctx_running=bool(_CTX_EVAL_ACTIVE),
+                           ctx_scopes={k: {"n": len(v), "cost": context_eval.estimate(v, model)} for k, v in scopes.items()},
+                           ctx_model=model, ctx_version=context_layer.version(), can_run="QC" in _levels(),
+                           model_ready=id_scan.model_ready())
+
+
+# ─── With and without the context layer: the same hits decided both ways (fincrime/context_eval) ───
+_CTX_EVAL_ACTIVE = set()
+
+
+def _ctx_eval_runs():
+    return sorted(StateStore.records(context_eval.KIND), key=lambda r: r.get("at", ""), reverse=True)
+
+
+def _ctx_eval_model():
+    offered = id_screening.decision_models(SCREEN_SETTINGS)
+    return next((m for m in offered if m["id"] == SCREEN_SETTINGS["decision_model"]), offered[0])
+
+
+def _ctx_eval_job(run_id):
+    """Each hit of the run decided twice, without the context layer and with
+    it; the run saved after each hit, so the page follows it."""
+    run = next(r for r in StateStore.records(context_eval.KIND) if r["id"] == run_id)
+    sop, settings = id_screening.sop_current(_sop_stored()), dict(SCREEN_SETTINGS)
+    try:
+        for row in run["rows"]:
+            rec = _scan_or_none(row["case"])
+            hit = rec and _hit(rec, row["uid"])
+            if not hit:
+                row["without"] = row["with"] = {"status": "failed", "error": "The case or the hit was deleted."}
+            else:
+                for side, use in (("without", False), ("with", True)):
+                    ai = id_screening.decide(row["case"], rec["screening"]["person"], hit, sop, settings, use_context=use)
+                    row[side] = context_eval.keep(ai)
+                    run["cost"] = round(run["cost"] + (ai.get("cost") or 0), 4)
+            _save(context_eval.KIND, run)
+        run.update(status="done", done_at=dates.now_str())
+    except Exception as exc:                        # the page says so; what was decided stays
+        run.update(status="stopped", error=f"{type(exc).__name__}: {str(exc)[:200]}")
+    finally:
+        _save(context_eval.KIND, run)
+        _CTX_EVAL_ACTIVE.discard(run_id)
+
+
+@app.route("/model-evaluation/context", methods=["POST"])
+def context_eval_run():
+    """The QC lead runs the comparison: paid, two model calls a hit."""
+    back = redirect(url_for("model_evaluation") + "#eval-context")
+    if "QC" not in _levels():
+        flash("Only the QC lead runs the comparison: it calls the model twice for every hit.", "error")
+        return back
+    if _CTX_EVAL_ACTIVE:
+        flash("A comparison is running already: this page shows it as it goes.", "error")
+        return back
+    if not id_scan.model_ready():
+        flash("No model is configured (LLM_FOUNDRY_KEY): nothing can be decided.", "error")
+        return back
+    answered = request.form.get("scope") == "answered"
+    pairs = context_eval.candidates(_scans(), answered)
+    if not pairs:
+        flash("No hit to compare: " + ("no analyst has given an outcome to a hit the AI decided yet." if answered
+                                       else "the AI has not decided a hit yet."), "error")
+        return back
+    model, at = _ctx_eval_model(), dates.now_str()
+    run = context_eval.new_run("CE-" + "".join(ch for ch in at if ch.isdigit()), pairs, model, id_screening.sop_current(_sop_stored()),
+                               context_layer.version(), _actor(), at, "answered" if answered else "decided")
+    _save(context_eval.KIND, run)
+    _CTX_EVAL_ACTIVE.add(run["id"])
+    if app.testing:
+        _ctx_eval_job(run["id"])
+    else:
+        threading.Thread(target=_ctx_eval_job, args=(run["id"],), name="context-eval", daemon=True).start()
+    flash(f"Comparison started: {len(pairs)} hit{'s' if len(pairs) != 1 else ''}, each decided without and with the context layer "
+          f"by {model['label']} (about ${context_eval.estimate(pairs, model):.2f}). The page fills as it goes.", "success")
+    return back
 
 
 # ─── AI QA: where people checked the AI, and where it acted alone ───

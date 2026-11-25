@@ -24,6 +24,68 @@
 <div class="card mt-12"><div class="card-body small muted" id="eval-empty">No upload yet. Upload an ID on <a href="{{ url_for('scan_id') }}">Screening cases</a>: this page fills as IDs are read, their hits decided by the AI, and analysts give each hit its outcome.</div></div>
 {% endif %}
 
+{# ── the context layer: does it change what the AI decides? (fincrime/context_eval) ── #}
+{% set f = ctx_free %}{% set run = ctx_runs[0] if ctx_runs else none %}
+<div class="card mt-12" id="eval-context">
+    <div class="card-head" style="padding-bottom:10px"><div><div class="card-title">Does the context layer change what the AI decides?</div>
+        <div class="card-sub">The same hits decided twice by {{ ctx_model.label }}, under the same SOP with the same similar cases: once without the <a href="{{ url_for('context_page') }}">context layer</a> ({{ ctx_version }} now), once with it. Only the context differs, so a difference is the context's. Where an analyst gave a hit its outcome, both answers are scored on it. The cases' own decisions are not touched.</div></div></div>
+    <div class="card-body">
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px" id="eval-context-free">
+            <div class="kpi-mini" style="border:1px solid var(--border);border-radius:var(--radius-md);padding:9px 11px"><b style="font-size:20px;display:block">{{ f.rules.ok }}</b><span class="small muted">uploaded ID{{ 's' if f.rules.ok != 1 }} passed its rules</span></div>
+            <div class="kpi-mini" style="border:1px solid var(--border);border-radius:var(--radius-md);padding:9px 11px"><b style="font-size:20px;display:block">{{ f.rules.flagged }}</b><span class="small muted">flagged by them: a number format, a check digit or a validity the general checks do not test</span></div>
+            <div class="kpi-mini" style="border:1px solid var(--border);border-radius:var(--radius-md);padding:9px 11px"><b style="font-size:20px;display:block">{{ f.rules.na }}</b><span class="small muted">with no entry yet for their document{% if f.gaps %}: {% for g, n in f.gaps[:3] %}{{ g }} ({{ n }}){% if not loop.last %}, {% endif %}{% endfor %}{% endif %}: a gap to fill</span></div>
+            <div class="kpi-mini" style="border:1px solid var(--border);border-radius:var(--radius-md);padding:9px 11px"><b style="font-size:20px;display:block">{{ f.with_context }}</b><span class="small muted">hit decision{{ 's' if f.with_context != 1 }} made with it</span></div>
+        </div>
+        {% if f.rules.before or f.without_context %}<div class="tiny muted mt-8">Before the context layer came in: {{ f.rules.before }} ID{{ 's' if f.rules.before != 1 }} read and {{ f.without_context }} hit{{ 's' if f.without_context != 1 }} decided (not counted above).</div>{% endif %}
+
+        {% if run %}{% set m = run.summary %}
+        <div class="mt-12" id="eval-context-run">
+            <div class="small"><b>Comparison {{ run.id }}</b> · {{ run.at[:16] }} by {{ run.by|who }} · {{ run.model_label }} · SOP {{ run.sop }} · context {{ run.context }} ·
+                {% if run.status == 'running' and not run.stale %}<span class="badge blue"><span class="spin"></span> running: {{ m.done }} of {{ m.rows }} hits</span>
+                {% elif run.stale %}<span class="badge amber">stopped at {{ m.done }} of {{ m.rows }}: the server restarted</span>
+                {% elif run.status == 'stopped' %}<span class="badge amber">stopped: {{ run.error }}</span>
+                {% else %}<span class="badge emerald">done</span>{% endif %} · ${{ '%.2f'|format(run.cost) }} at list price</div>
+            {% if m.both %}
+            <div class="note info small mt-8" id="eval-context-headline">The context layer changed the AI's suggestion on <b>{{ m.changed }} of {{ m.both }}</b> hit{{ 's' if m.both != 1 }}.
+                {% if m.scored %}Where an analyst gave the outcome ({{ m.scored }} hit{{ 's' if m.scored != 1 }}): the AI was right on <b>{{ m.right_without }}</b> without it and <b>{{ m.right_with }}</b> with it.
+                {% else %}No analyst has given one of these hits an outcome yet, so neither answer can be scored: give them their outcomes and run it again.{% endif %}
+                {% if m.failed %}{{ m.failed }} call{{ 's' if m.failed != 1 }} failed (shown below).{% endif %}
+                A model does not always answer the same twice: one change can be chance; a pattern over many hits is the signal.</div>
+            {% endif %}
+            <div class="tbl-scroll mt-8"><table class="tbl dense" id="eval-context-table">
+                <thead><tr><th>Case</th><th>Hit</th><th>Analyst's outcome</th><th>Without the context layer</th><th>With it</th><th>Changed</th></tr></thead>
+                <tbody>{% for r in run.rows %}
+                <tr><td class="small"><a href="{{ url_for('scan_result', scan_id=r.case) }}">{{ r.subject or r.case }}</a></td>
+                    <td class="small">{{ r.name }}<div class="tiny muted">{{ r.category }}</div></td>
+                    <td class="small">{{ r.answer or '—' }}</td>
+                    {% for side in ('without', 'with') %}{% set a = r[side] %}
+                    <td class="small">{% if a is none %}<span class="muted">…</span>{% elif a.status == 'failed' %}<span class="badge amber" title="{{ a.error }}">failed</span>{% else %}<b>{{ a.suggested }}</b> · {{ a.confidence }}%{% if r.answer %} {% if a.suggested == r.answer %}<span class="badge emerald">right</span>{% else %}<span class="badge rose">wrong</span>{% endif %}{% endif %}<div class="tiny muted" title="{{ a.reasons|join('; ') }}">{{ (a.reasons|first or '')|truncate(90) }}</div>{% endif %}</td>
+                    {% endfor %}
+                    <td class="small">{% if r.without and r.with and r.without.status == 'done' and r.with.status == 'done' %}{% if r.without.suggested != r.with.suggested %}<span class="badge amber">changed</span>{% else %}same{% endif %}{% else %}—{% endif %}</td></tr>
+                {% endfor %}</tbody>
+            </table></div>
+        </div>
+        {% endif %}
+
+        <div class="mt-12" id="eval-context-start">
+            {% if can_run %}
+            <form method="post" action="{{ url_for('context_eval_run') }}" class="row" style="gap:8px;flex-wrap:wrap;align-items:center"
+                  onsubmit="var o=this.scope.options[this.scope.selectedIndex];return confirm('This calls ' + '{{ ctx_model.label }}' + ' twice for each of ' + o.dataset.n + ' hits: about $' + o.dataset.cost + '. Run it?');">
+                <select class="input input-sm" name="scope" aria-label="Which hits" style="width:auto;max-width:100%">
+                    <option value="decided" data-n="{{ ctx_scopes.decided.n }}" data-cost="{{ '%.2f'|format(ctx_scopes.decided.cost) }}">Every hit the AI has decided ({{ ctx_scopes.decided.n }}, about ${{ '%.2f'|format(ctx_scopes.decided.cost) }})</option>
+                    <option value="answered" data-n="{{ ctx_scopes.answered.n }}" data-cost="{{ '%.2f'|format(ctx_scopes.answered.cost) }}">Only those an analyst gave an outcome ({{ ctx_scopes.answered.n }}, about ${{ '%.2f'|format(ctx_scopes.answered.cost) }})</option>
+                </select>
+                <button class="btn btn-primary btn-sm" type="submit" {% if ctx_running or not model_ready or not ctx_scopes.decided.n %}disabled title="{{ 'A comparison is running' if ctx_running else 'No model is configured' if not model_ready else 'The AI has not decided a hit yet' }}"{% endif %}>{{ icon('activity') }} Run the comparison</button>
+                <span class="tiny muted">Paid: two model calls a hit, at {{ ctx_model.label }}'s list price. Nothing on the cases changes.</span>
+            </form>
+            {% else %}
+            <div class="small muted">The QC lead runs the comparison: it is paid, two model calls a hit ({{ ctx_scopes.decided.n }} hit{{ 's' if ctx_scopes.decided.n != 1 }} now, about ${{ '%.2f'|format(ctx_scopes.decided.cost) }}).</div>
+            {% endif %}
+            {% if ctx_runs|length > 1 %}<div class="tiny muted mt-8">Earlier: {% for r in ctx_runs[1:] %}{{ r.id }} ({{ r.summary.changed }} of {{ r.summary.both }} changed{% if r.summary.scored %}; right {{ r.summary.right_without }} → {{ r.summary.right_with }} of {{ r.summary.scored }}{% endif %}){% if not loop.last %} · {% endif %}{% endfor %}</div>{% endif %}
+        </div>
+    </div>
+</div>
+
 {# ── reading ── #}
 <div class="card mt-12 pad-0" id="eval-reading">
     <div class="card-head" style="padding-bottom:10px"><div class="card-title">Reading the ID</div>
