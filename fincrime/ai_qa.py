@@ -19,7 +19,7 @@ Built from the "scan" records each time the page is drawn; nothing stored.
 """
 from collections import Counter
 
-from fincrime import id_screening
+from fincrime import id_screening, photo_request
 
 DONE, FAILED = "done", "failed"
 
@@ -140,10 +140,24 @@ def didit(scans):
 
 
 def _where(scan):
-    """Where a case is now: alone, analyst, qc or waiting."""
+    """Where a case is now: alone, analyst, qc, customer (the AI asked for a
+    new photo: with nobody in the team) or waiting (for an analyst)."""
     if scan.get("status") == "closed":
         return "alone" if (scan.get("closed") or {}).get("auto") else "analyst"
+    if photo_request.waiting(scan):
+        return "customer"
     return "qc" if scan.get("qc_sample") else "waiting"
+
+
+def photos_asked(scans):
+    """The AI's requests for a new photo: {asked (cases), waiting, usable
+    (the new photo went on through the workflow), person (a person took
+    over: edited-looking, the Nth bad photo, or an analyst)}."""
+    asked = [s for s in scans if s.get("photos") or s.get("photo_request")]
+    waiting = sum(1 for s in asked if photo_request.waiting(s))
+    person = sum(1 for s in asked if not photo_request.waiting(s) and s.get("photo_handoff"))
+    return {"asked": len(asked), "waiting": waiting, "person": person, "usable": len(asked) - waiting - person,
+            "requests": sum(len(s.get("photos") or []) + (1 if photo_request.waiting(s) else 0) for s in asked)}
 
 
 def flow(scans, rows):
@@ -162,9 +176,11 @@ def flow(scans, rows):
     where = Counter(_where(s) for s in scans)
     answered = len(rows) - keys["failed"] - keys["deciding"] - keys["analyst"]
     to_analyst = len(rows) - keys["auto"]
+    photos = photos_asked(scans)
     steps = [
         {"id": "read", "kicker": "Extraction", "title": "Read the ID", "n": len(scans), "unit": "ID", "lines": [
-            ("ok", "Read by the AI", len(read)), ("warn", "Not read, or not an ID", len(scans) - len(read))],
+            ("ok", "Read by the AI", len(read)), ("warn", "Not read, or not an ID", len(scans) - len(read))]
+            + ([("info", "The AI asked the customer for a new photo", photos["asked"])] if photos["asked"] else []),
          "person": len(scans) - len(read)},
         {"id": "checks", "kicker": "SOP validation & fraud", "title": "Check the document", "n": len(read), "unit": "ID", "lines": [
             ("ok", "Every check passes", verdicts["Pass"]), ("warn", "A check to look at", verdicts["Check"]),
@@ -183,7 +199,8 @@ def flow(scans, rows):
          "person": to_analyst},
         {"id": "outcome", "kicker": "Human in the loop", "title": "Outcome", "n": len(scans), "unit": "case", "lines": [
             ("ok", "Closed by the AI alone", where["alone"]), ("info", "Closed by an analyst", where["analyst"]),
-            ("warn", "QC sample: kept for a person", where["qc"]), ("wait", "Waiting for an analyst", where["waiting"])],
+            ("warn", "QC sample: kept for a person", where["qc"]), ("wait", "Waiting for an analyst", where["waiting"])]
+            + ([("wait", "Waiting on the customer: a new photo", where["customer"])] if where["customer"] else []),
          "person": where["qc"] + where["waiting"]},
     ]
     return steps
@@ -203,7 +220,8 @@ def charts(scans, rows, dd):
     where = Counter(_where(s) for s in scans)
     keys = Counter(r["key"] for r in rows)
     cases = _bar([("alone", "Closed by the AI alone", where["alone"]), ("qc", "QC sample: kept for a person", where["qc"]),
-                  ("analyst", "Closed by an analyst", where["analyst"]), ("waiting", "Waiting for an analyst", where["waiting"])], "case")
+                  ("analyst", "Closed by an analyst", where["analyst"]), ("waiting", "Waiting for an analyst", where["waiting"]),
+                  ("customer", "Waiting on the customer: a new photo", where["customer"])], "case")
     hits = _bar([("agreed", "The analyst agreed", keys["agreed"]), ("overridden", "Overridden by the analyst", keys["overridden"]),
                  ("missed", "Overridden: the AI would have cleared a match", keys["missed"]),
                  ("auto", "Cleared by the AI screening rule", keys["auto"]),
@@ -223,7 +241,9 @@ def page(scans, settings):
     bar = int(settings.get("auto_min_confidence", 90))
     return {"rows": rows, "bands": bands(rows, bar), "bar": bar, "alone": gone, "qc": sample, "didit": dd,
             "flow": flow(scans, rows), "charts": charts(scans, rows, dd),
+            "photos": photos_asked(scans),
             "totals": {"cases": len(scans), "open": sum(s.get("status", "open") == "open" for s in scans),
+                       "customer": sum(photo_request.waiting(s) for s in scans),
                        "closed_auto": len(gone), "closed_analyst": sum(s.get("status") == "closed" and not (s.get("closed") or {}).get("auto")
                                                                        for s in scans),
                        "hits": len(rows), "suggested": sum(r["suggested"] != "" for r in rows), "scored": len(scored),

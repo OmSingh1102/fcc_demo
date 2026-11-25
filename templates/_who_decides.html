@@ -1,0 +1,61 @@
+{# Who handles what: the AI alone, fixed rules in code, a person; and why the AI does not take every case.
+   Every line is Settings' (s), so it says what the console does now. Used on How it works and Today vs our tool.
+   {% from "_who_decides.html" import who_decides, who_css %} · {{ who_css() }} inside the page's <style>. #}
+{% macro who_css() %}
+    .who-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+    .who-col { border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 12px 14px; }
+    .who-col h5 { margin: 0 0 2px; font-size: 14px; display: flex; gap: 8px; align-items: center; }
+    .who-col .tiny { display: block; margin-bottom: 6px; }
+    .who-col ul { margin: 0; padding-left: 18px; font-size: 13px; }
+    .who-col li { margin: 4px 0; }
+    .who-ai { border-color: #93c5fd; background: #eff6ff; }
+    .who-code { background: var(--primary-tint); }
+    .who-person { border-color: #fcd34d; background: #fffbeb; }
+    .who-why { margin-top: 12px; font-size: 13px; }
+    @media (max-width: 900px) { .who-grid { grid-template-columns: 1fr; } }
+{% endmacro %}
+
+{% macro who_decides(s, most, nth, card_id='who-decides') %}
+{% set bar = s.auto_min_confidence %}
+{% set lists = s.auto_person_lists.split(',')|map('trim')|select|list %}
+<div class="card mt-12" id="{{ card_id }}">
+    <div class="card-head"><div><div class="card-title">Who handles what</div>
+        <div class="card-sub">the AI alone, fixed rules in code, and a person: as Settings has them now (the QC lead changes them there)</div></div></div>
+    <div class="card-body">
+        <div class="who-grid">
+            <div class="who-col who-ai" id="who-ai">
+                <h5>{{ icon('zoom-in') }} The AI, alone</h5><span class="tiny muted">no person needed</span>
+                <ul>
+                    <li>Reads every ID and says what spoils the photo</li>
+                    {% if s.photo_request %}<li id="who-ai-photo"><b>Asks the customer for a new photo</b> when the photo is blurred, has glare, is cut off or covered, or the file is not an ID, and reads the new one</li>{% endif %}
+                    {% if s.auto_verify and s.auto_no_hit %}<li>Closes a case when no watchlist record matched and every check passed</li>{% endif %}
+                    {% if s.auto_verify %}<li>Clears a hit it calls a false positive at {{ bar }}% or more{% if s.auto_dob_differs %}, when the record's date of birth differs from the ID's{% endif %}{% if lists %}, and not a {{ lists|join(' or ') }} record{% endif %}</li>{% endif %}
+                    <li>Suggests an outcome on every other hit, with its reasons, for the analyst</li>
+                </ul>
+            </div>
+            <div class="who-col who-code" id="who-code">
+                <h5>{{ icon('sliders') }} Fixed rules, in code</h5><span class="tiny muted">the same answer every time; never the AI's opinion</span>
+                <ul>
+                    <li>The machine-readable zone's check digits, and the printed details against it</li>
+                    <li>Expiry, and the age limit ({{ s.min_age }})</li>
+                    <li>Number format, check digit and years of validity for each document type (the context layer)</li>
+                    <li>What each finding does: Fail, a person looks, or a note (the rules card on Settings)</li>
+                    <li>When a case may close by itself (auto-verify, above)</li>
+                </ul>
+            </div>
+            <div class="who-col who-person" id="who-person">
+                <h5>{{ icon('user') }} A person</h5><span class="tiny muted">the final say</span>
+                <ul>
+                    <li>A check that fails, or asks for a look</li>
+                    {% if s.auto_needs_idv %}<li>Didit does not approve this very document</li>{% endif %}
+                    <li>A hit the AI does not call a false positive, or is under {{ bar }}% sure of{% if lists %}; every {{ lists|join(' and ') }} record{% endif %}</li>
+                    <li id="who-person-photo">An ID that looks edited{% if s.photo_request %}, or the {{ nth(most) }} bad photo{% else %}, or any bad photo (the AI's request is off){% endif %}</li>
+                    {% if s.auto_verify and s.auto_qc_pct %}<li>{{ s.auto_qc_pct }}% of the cases the AI would close: a spot check of the AI</li>{% endif %}
+                    {% if not s.auto_verify %}<li>Every case: auto-verify is off on Settings</li>{% endif %}
+                </ul>
+            </div>
+        </div>
+        <div class="who-why" id="who-why"><b>Why the AI does not take every case.</b> A true match blocks a customer, and a forged ID is a crime to report: decisions with that weight stay with a person, who owns them. The AI takes the work a person does not need to do (the clear cases, the bad photos, the first reading of every hit), and its record against the analysts' decisions is measured on <a href="{{ url_for('quality') }}">AI QA</a>.</div>
+    </div>
+</div>
+{% endmacro %}

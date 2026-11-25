@@ -118,6 +118,7 @@
                     <div class="ap-box-head plain"><span>Watchlist</span><small>{{ a.source }}</small></div>
                     <div class="ap-box-body">
                         {% if a.screen_error %}<div class="rose-text">{{ a.screen_error }}</div>
+                        {% elif not s.screening and (s.photo_request or {}).status == 'waiting' %}<div class="muted">Not screened yet: it waits on the customer's new photo.</div>
                         {% elif not s.screening %}<div class="muted">Not screened: the ID was not read.</div>
                         {% elif not hits %}<div class="ap-big">No match</div><div class="muted">No sanctions, PEP or adverse-media record matches the name.</div>
                         {% else %}<div class="ap-big">{{ hits|length }} hit{{ 's' if hits|length != 1 }}</div>
@@ -165,10 +166,11 @@
     </div>
 
     <aside class="ap-side" id="ap-side">
+        {% set back = 'application' %}{% if (s.photo_request or {}).status == 'waiting' %}<div style="margin-top:-8px">{% include "_photo_request.html" %}</div>{% endif %}
         <div class="card"><div class="card-body">
             <div><h5>Status</h5><div class="mt-4"><span class="badge {{ a.status.tone }}">{{ a.status.label }}</span></div>
                 {% if a.status.by %}<div class="tiny muted mt-4">by {{ a.status.by|who }}{% if a.status.at %} · {{ a.status.at[:16] }}{% endif %}</div>{% endif %}</div>
-            {% if a.reasons %}<div><h5>Why a person</h5><ul class="small" style="margin:4px 0 0;padding-left:16px">{% for r in a.reasons %}<li>{{ r }}</li>{% endfor %}</ul></div>{% endif %}
+            {% if a.reasons %}<div><h5>{{ 'Where it stands' if a.status.label == 'Waiting on the customer' else 'Why a person' }}</h5><ul class="small" style="margin:4px 0 0;padding-left:16px">{% for r in a.reasons %}<li>{{ r }}</li>{% endfor %}</ul></div>{% endif %}
             <div id="ap-flags"><h5>Flags found</h5>
                 {% if a.flags %}<div class="mt-4" style="display:flex;flex-direction:column;gap:6px">{% for r in a.flags %}
                     <div class="ap-flag"><span class="ck-mark {{ r.state }}">{{ MARK[r.state] }}</span><div><b>{{ r.rule }}</b><div class="tiny muted">{{ (r.detail or '')|truncate(110) }}</div></div></div>{% endfor %}</div>

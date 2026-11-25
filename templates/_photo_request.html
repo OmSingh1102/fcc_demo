@@ -1,0 +1,33 @@
+{# The AI's request for a new photo (fincrime/photo_request): what it wrote to the customer, and, in the
+   demo, the customer's answer sent from here (a file, or a sample's retake); or an analyst takes the case
+   over. Once a person has it instead, why. `back`: the page to return to. #}
+{% set pr = s.photo_request or {} %}
+{% if pr.status == 'waiting' and s.status != 'closed' %}
+<div class="note info small mt-8 photo-req" id="photo-request">
+    <div><b>{{ icon('send') }} The AI asked the customer for a new photo</b></div>
+    <div class="tiny muted">photo {{ pr.n }} could not be used · asked {{ pr.at[:16] }}</div>
+    <blockquote class="photo-msg" id="photo-message">{{ pr.message }}</blockquote>
+    <div class="tiny muted">Here the demo sends the customer's reply; a live client's system sends it by the intake API. Reading it is one more AI read.</div>
+    {% set says = retake_words(s) %}
+    {% if says %}
+    <form method="post" action="{{ url_for('scan_photo', scan_id=s.id) }}" class="mt-8 photo-send">
+        {% if back %}<input type="hidden" name="back" value="{{ back }}">{% endif %}
+        <input type="hidden" name="retake" value="1">
+        <button class="btn btn-primary btn-sm btn-block" type="submit" id="photo-retake">{{ icon('upload') }} Send the customer's reply</button>
+        <div class="tiny muted mt-4">the sample's retake: {{ says }}</div>
+    </form>
+    {% endif %}
+    <form method="post" action="{{ url_for('scan_photo', scan_id=s.id) }}" enctype="multipart/form-data" class="mt-8 photo-send" id="photo-upload">
+        {% if back %}<input type="hidden" name="back" value="{{ back }}">{% endif %}
+        <input type="file" name="image" accept="image/*" class="input" required style="width:100%">
+        <button class="btn btn-outline btn-sm btn-block mt-4" type="submit">Send the customer's new photo</button>
+    </form>
+    <form method="post" action="{{ url_for('scan_photo_takeover', scan_id=s.id) }}" class="mt-8" id="photo-takeover"
+          onsubmit="return confirm('Take the case over? The customer\'s new photo is no longer waited for, and the person is screened with this photo.');">
+        {% if back %}<input type="hidden" name="back" value="{{ back }}">{% endif %}
+        <button class="btn btn-outline btn-xs" type="submit">Take it over instead</button>
+    </form>
+</div>
+{% elif s.photo_handoff and s.status != 'closed' %}
+<div class="note warn small mt-8" id="photo-handoff"><b>A person, not another request.</b> {{ s.photo_handoff.why }}.</div>
+{% endif %}

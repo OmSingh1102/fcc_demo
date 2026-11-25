@@ -46,7 +46,8 @@ from fincrime.analytics.queues import QueueConsole
 from fincrime.analytics.routing_console import RoutingConsole
 from fincrime.analytics.trackers import TrackerConsole, to_csv
 from fincrime.analytics.work import WorkConsole
-from fincrime import ai_qa, benchmark, context as context_layer, context_eval, decision_model, id_screening, lessons, upload_eval, watchlist
+from fincrime import (ai_qa, benchmark, context as context_layer, context_eval, decision_model, id_screening, lessons, photo_request,
+                      sop_parts, today_vs_tool, upload_eval, watchlist)
 from fincrime.data import vocab
 from fincrime.data import recon_book
 from fincrime.data.loader import SEED_VERSION, book_from, index_by_id, load_seed, relabel
@@ -129,7 +130,7 @@ CONSOLE_KINDS = ("kyc", "alert", "wc", "analyst", "settings", "upload")
 _SHOW_DEMO_HINT = "STRAIVE_DEMO_PASSWORD" not in os.environ
 
 ROLE_LABEL = {"L1": "L1 Analyst", "L2": "L2 Analyst", "EDD": "EDD Analyst", "QC": "QC Lead"}
-PUBLIC_ENDPOINTS = {"portal", "login", "logout", "static", "api_cases", "api_case"}     # the API checks its own key
+PUBLIC_ENDPOINTS = {"portal", "login", "logout", "static", "api_cases", "api_case", "api_case_photo"}     # the API checks its own key
 
 ANALYSTS = []            # filled by _load_seed
 ANALYST_BY_KEY = {}
@@ -243,7 +244,7 @@ _NAV_OWNER = (("kyc_", "kyc_list"), ("document", "kyc_list"), ("ns_", "ns_queue"
               ("work", "work"), ("pipeline", "pipeline"), ("trackers", "trackers"), ("audit_log", "audit_log"),
               ("ai_", "ai_screening"), ("qc_", "qc_sampling"), ("routing_", "routing_console"), ("sop_", "sop_page"), ("architecture", "architecture"), ("model_evaluation", "model_evaluation"), ("scan", "scan_id"),
               ("screening_sop", "screening_sop"), ("screening_settings", "screening_settings"), ("overview", "overview"), ("quality", "quality"), ("application", "scan_id"),
-              ("context", "context_page"))
+              ("context", "context_page"), ("today_vs_tool", "today_vs_tool_page"))
 
 
 def _nav_owner(endpoint: str) -> str:
@@ -278,8 +279,11 @@ def _side_nav():
             {"title": "Screening", "items": [
                 {"label": "How it works", "title": "The demo's workflow, before the tool", "icon": "home", "endpoint": "overview",
                  "active": owner == "overview"},
+                {"label": "Today vs our tool", "title": "The team's process now, step by step, beside the console's", "icon": "columns",
+                 "endpoint": "today_vs_tool_page", "active": owner == "today_vs_tool_page"},
                 {"label": "Cases", "title": "Upload an ID, screen it on World-Check", "icon": "user-check", "endpoint": "scan_id",
-                 "active": owner == "scan_id", "count": sum(1 for s in _scans() if s.get("status") == "open")}]},
+                 "active": owner == "scan_id",
+                 "count": sum(1 for s in _scans() if s.get("status") == "open" and not photo_request.waiting(s))}]},
             {"title": "Setup", "items": [setup[0], {
                 "label": "Context layer", "title": "What the AI knows: documents, names, addresses and fraud signs, by country",
                 "icon": "database", "endpoint": "context_page", "active": owner == "context_page"}] + setup[1:]},
@@ -1981,7 +1985,35 @@ def overview():
         person_lists=[x.strip() for x in str(s.get("auto_person_lists", "")).split(",") if x.strip()],
         sop=id_screening.sop_current(_sop_stored()), plugins=plugins, totals=t,
         agree_pct=round(100 * t["agreed"] / t["confirmed"]) if t["confirmed"] else None, n_samples=len(samples.SHOWN), context_version=context_layer.version(), n_drawn=sum(1 for x in samples.shown() if not x.get("image")),
-        watchlist_size=len(watchlist.profiles()), llm_ready=ai_review.configured())
+        watchlist_size=len(watchlist.profiles()), llm_ready=ai_review.configured(),
+        most=photo_request.most(s), nth=photo_request.nth)
+
+
+def _workflow_words():
+    """What the SOP's process steps and the comparison name: the reader, the
+    decider, the list screened on, the SOP in force, Didit's check on or off."""
+    s = SCREEN_SETTINGS
+    labels = _model_labels()
+    labels.update({AZURE_READER["id"]: AZURE_READER["label"], OCR_READER["id"]: OCR_READER["label"]})
+    return {"reader": labels.get(s["reader_model"], s["reader_model"]), "decider": labels.get(s["decision_model"], s["decision_model"]),
+            "source": id_screening.source_label(s), "sop_version": id_screening.sop_current(_sop_stored())["version"],
+            "didit_on": _idv_wanted()}
+
+
+# ─── Today vs our tool: the team's process now beside the console's ──────────
+@app.route("/today-vs-tool")
+def today_vs_tool_page():
+    """The review meeting's question, answered step by step: what the team
+    does today, what the console does, who does it, what it costs; on top,
+    what the console's own cases show so far."""
+    scans = _scans()
+    costs = [s["model"]["cost"] for s in scans if isinstance((s.get("model") or {}).get("cost"), (int, float)) and s["model"]["cost"] > 0]
+    read_cost = f"${sum(costs) / len(costs):.2f}" if costs else ""
+    words = _workflow_words()
+    qa = ai_qa.page(scans, SCREEN_SETTINGS)
+    return render_template("today_vs_tool.html", rows=today_vs_tool.rows(SCREEN_SETTINGS, read_cost=read_cost, **words),
+                           T=qa["totals"], photos=qa["photos"], s=SCREEN_SETTINGS, words=words,
+                           most=photo_request.most(SCREEN_SETTINGS), nth=photo_request.nth)
 
 
 # ─── Architecture: what the console is built of, and the models evaluated ───
@@ -2131,13 +2163,13 @@ def scan_id():
     if request.method == "GET":
         scans = _scans()
         status = request.args.get("status", "")
-        kind = lambda s: ("open" if s.get("status", "open") == "open"                       # noqa: E731
+        kind = lambda s: ("customer" if photo_request.waiting(s) else "open" if s.get("status", "open") == "open"   # noqa: E731
                           else "auto" if (s.get("closed") or {}).get("auto") else "closed")
         shown = [s for s in scans if not status or kind(s) == status]
         return render_template("scan.html", models=[m for m in _readers() if m["id"] != OCR_READER["id"]],
                                default_model=SCREEN_SETTINGS["reader_model"], ocr_ready=ocr.available(),
                                model_ready=id_scan.model_ready(), scans=shown, status=status,
-                               counts={k: sum(1 for s in scans if kind(s) == k) for k in ("open", "auto", "closed")} | {"all": len(scans)},
+                               counts={k: sum(1 for s in scans if kind(s) == k) for k in ("open", "customer", "auto", "closed")} | {"all": len(scans)},
                                auto_on=SCREEN_SETTINGS.get("auto_verify"), watched=sum(1 for s in scans if _watched(s)),
                                source=id_screening.source_label(SCREEN_SETTINGS), outcome=id_screening.outcome,
                                samples=samples.shown(), sample_cost=_sample_cost())
@@ -2255,16 +2287,84 @@ def _new_scan(data, filename, reader, actor, reference="", sample=None):
         record["sample"] = {"id": sample["id"], "title": sample["title"]}
     if result["read"]:                              # the JSON post-processed: kept as the case had it on the day
         record["extracted"] = postprocess.process(result["read"])
-    if id_screening.is_id(result["read"]):
-        _screen_search(record)
-        if _idv_wanted():
-            record["idv"] = {"provider": "Didit", "status": "pending", "at": at}
-        id_screening.auto_verify(record, SCREEN_SETTINGS)          # a case with no hit (hits wait for the AI)
+    _after_read(record, at)
     _save("scan", record)
     _screen_queue(sid, why="upload")
     if (record.get("idv") or {}).get("status") == "pending":
         _idv_start(sid)
     return record
+
+
+def _after_read(record, at):
+    """What follows a read (a new case's, or the customer's new photo's): a
+    bad photo is answered by the AI asking the customer for a new one
+    (fincrime/photo_request), and the case waits; otherwise the person is
+    searched, the ID goes to the verification service, and the rule runs on
+    a case with no hit (hits wait for the AI)."""
+    plan = photo_request.plan(record, SCREEN_SETTINGS)
+    if plan["action"] == "ask":
+        photo_request.ask(record, plan["problem"], at)
+        return
+    if plan["action"] == "person":
+        record["photo_handoff"] = {"at": at, "why": plan["why"]}
+    _screen_now(record, at)
+
+
+def _screen_now(record, at):
+    """The person on a read ID searched, the ID sent to the verification
+    service, and the rule run on a case with no hit."""
+    if id_screening.is_id(record.get("read")):
+        _screen_search(record)
+        if _idv_wanted():
+            record["idv"] = {"provider": "Didit", "status": "pending", "at": at}
+        id_screening.auto_verify(record, SCREEN_SETTINGS)
+
+
+def _new_photo(scan_id, data, filename, actor):
+    """The customer's new photo, for a case that waits on one (the case page
+    stands in for the customer in the demo; the client's system sends it by
+    the intake API): read by the reader that read the first, the photo before
+    kept on the case with its read and checks, the new one held to it (the
+    same person?), then the workflow as for a new case. WorkflowError when
+    the image is unusable or the case waits on no photo."""
+    rec = _scan_or_none(scan_id)
+    if not rec or not photo_request.waiting(rec):
+        raise WorkflowError("This case does not wait on a new photo.")
+    jpeg, info = uploads.prepare(data, "The new photo")
+    reader = (rec.get("model") or {}).get("model")
+    result = _read_id(jpeg, reader if reader in {m["id"] for m in _readers()} else SCREEN_SETTINGS["reader_model"])
+    at = dates.now_str()
+    kept = {rec.get("image")} | {p.get("image") for p in rec.get("photos") or []}
+    image = uploads.store("scans", scan_id, jpeg)   # a new file: the photo before keeps its own
+    changed = []
+
+    def apply(r):
+        if not photo_request.waiting(r):            # answered meanwhile (a second click, the API)
+            return
+        before = photo_request.archive(r, at)
+        r.update({k: result[k] for k in ("read", "model", "checks", "error")})
+        if result.get("fallback"):
+            r["fallback"] = result["fallback"]
+        same = photo_request.same_person(before.get("read"), result["read"])
+        if same:
+            r["checks"] = list(r["checks"]) + [same]
+        r.update(image=image, file=(filename or "photo")[:120], info=info, photo_at=at, verdict=id_scan.verdict(r))
+        if r["read"]:
+            r["extracted"] = postprocess.process(r["read"])
+        _after_read(r, at)
+        changed.append(r)
+    rec = _screen_update(scan_id, apply)
+    if not changed:
+        if image not in kept:                       # the same image as a photo before is that photo's file
+            try:
+                os.remove(os.path.join(uploads.base(), image))
+            except OSError:
+                pass
+        raise WorkflowError("The case was answered meanwhile: it no longer waits on a new photo.")
+    _screen_queue(scan_id, why="new photo")
+    if (rec.get("idv") or {}).get("status") == "pending":
+        _idv_start(scan_id)
+    return rec
 
 
 # ─── ID verification by Didit (adapters/didit), in the background ───────────────
@@ -2304,6 +2404,8 @@ def scan_idv(scan_id):
         flash("Enter the Didit API key on Settings first.", "error")
     elif rec.get("status") == "closed":
         flash("The case is closed.", "error")
+    elif photo_request.waiting(rec):                # a paid check on the photo the customer is replacing
+        flash("The case waits on the customer's new photo: Didit checks that one.", "error")
     else:
         _screen_update(scan_id, lambda r: r.update(idv={"provider": "Didit", "status": "pending", "at": dates.now_str()}))
         _idv_start(scan_id)
@@ -2482,6 +2584,38 @@ def api_case(scan_id):
         return _api_error(401, "A valid intake API key is required: the X-API-Key header, or Authorization: Bearer.")
     rec = _scan_or_none(scan_id)
     return jsonify(_scan_export(rec)) if rec else _api_error(404, f"No case {scan_id}.")
+
+
+@app.route("/api/v1/cases/<scan_id>/photo", methods=["POST"])
+def api_case_photo(scan_id):
+    """The customer's new photo, from the client's system, for a case whose
+    photo_request is waiting (its message is what to show the customer):
+    multipart `image`, or JSON `image_base64`. The case as /api/v1/cases/<id>
+    returns it, read and on its way, 200; 409 when it waits on no photo."""
+    key = _intake_key()
+    if not key:
+        return _api_error(401, "A valid intake API key is required: the X-API-Key header, or Authorization: Bearer.")
+    rec = _scan_or_none(scan_id)
+    if not rec:
+        return _api_error(404, f"No case {scan_id}.")
+    if not photo_request.waiting(rec):
+        return _api_error(409, "This case does not wait on a new photo.")
+    if request.files.get("image"):
+        data, name = request.files["image"].read(), request.files["image"].filename or "photo"
+    else:
+        body = request.get_json(silent=True) or {}
+        try:
+            data = base64.b64decode(body.get("image_base64") or "", validate=True)
+        except (binascii.Error, ValueError):
+            return _api_error(400, "image_base64 is not base64.")
+        name = str(body.get("filename") or "photo.jpg")
+    if not data:
+        return _api_error(400, "Send the new photo: a multipart field `image`, or `image_base64` in a JSON body.")
+    try:
+        rec = _new_photo(scan_id, data, name, f"Intake API ({key['name']})")
+    except WorkflowError as exc:
+        return _api_error(400, str(exc))
+    return jsonify(_scan_export(_scan(rec["id"]))), 200
 
 
 @app.route("/scan/<scan_id>")
@@ -2680,6 +2814,77 @@ def scan_close(scan_id):
     return redirect(url_for("scan_result", scan_id=scan_id) + "#screening")
 
 
+def _photo_back(scan_id):
+    return url_for("application_case" if request.form.get("back") == "application" else "scan_result", scan_id=scan_id)
+
+
+def _photo_outcome(rec):
+    """The flash after a new photo: what the console did with it."""
+    if photo_request.waiting(rec):
+        return f"The new photo could not be used either: the AI asked the customer again (photo {rec['photo_request']['n']}).", "error"
+    if rec.get("photo_handoff"):
+        return rec["photo_handoff"]["why"] + ".", "error"
+    sc = rec.get("screening") or {}
+    if not sc:
+        return "The new photo was read, but it is not an identity document with a name: nobody was screened.", "error"
+    hits = len(sc.get("hits") or [])
+    closed = " The case closed by itself (auto-verified)." if (rec.get("closed") or {}).get("auto") else ""
+    return (f"The new photo was read ({rec.get('verdict', '')}) and the case went on: screened on {sc.get('source_label', '')}, "
+            f"{hits} hit{'s' if hits != 1 else ''}.{closed}"), "success"
+
+
+@app.route("/scan/<scan_id>/photo", methods=["POST"])
+def scan_photo(scan_id):
+    """The customer's new photo for a case that waits on one. In the demo the
+    case page stands in for the customer: a file, or a sample's retake."""
+    rec = _scan(scan_id)
+    back = _photo_back(scan_id)
+    if request.form.get("retake"):
+        sample_id = (rec.get("sample") or {}).get("id", "")
+        data, name = samples.retake_png(sample_id), f"sample-{sample_id}-retake.png"
+        if not data:
+            flash("This case has no sample retake: upload the customer's photo.", "error")
+            return redirect(back)
+    else:
+        f = request.files.get("image")
+        if not f or not f.filename:
+            flash("Choose the customer's new photo.", "error")
+            return redirect(back)
+        data, name = f.read(), f.filename
+    ok, rec = _run_action(_new_photo, scan_id, data, name, _actor())
+    if ok:
+        flash(*_photo_outcome(rec))
+        for message in (rec.get("fallback"), rec.get("error"), (rec.get("screening") or {}).get("error")):
+            if message:
+                flash(message, "error")
+    return redirect(back)
+
+
+@app.route("/scan/<scan_id>/photo/takeover", methods=["POST"])
+def scan_photo_takeover(scan_id):
+    """An analyst takes the case from the request for a new photo: it is
+    screened with the photo it has, and stays with a person."""
+    _scan(scan_id)
+    err, at = [], dates.now_str()
+
+    def apply(r):
+        try:
+            photo_request.take_over(r, _actor(), at)
+        except ValueError as exc:
+            err.append(str(exc))
+            return
+        _screen_now(r, at)
+    rec = _screen_update(scan_id, apply)
+    if not err:
+        _screen_queue(scan_id, why="taken over")
+        if (rec.get("idv") or {}).get("status") == "pending":
+            _idv_start(scan_id)
+    flash(err[0] if err else "You took the case over: the customer's new photo is no longer waited for"
+          + (", and the person was screened with this photo." if rec.get("screening") else "; nobody could be screened on this photo."),
+          "error" if err else "success")
+    return redirect(_photo_back(scan_id))
+
+
 @app.route("/scan/<scan_id>/fake", methods=["POST"])
 def scan_fake(scan_id):
     """An analyst reports the ID as a fake, saying what gave it away: kept on
@@ -2746,11 +2951,16 @@ def _learn(rec, uids, taught, note):
 
 @app.route("/scan/<scan_id>/image")
 def scan_image(scan_id):
-    """The scanned image (a real person's ID: never cached)."""
+    """The scanned image (a real person's ID: never cached); ?photo=N, a
+    photo before it that the customer was asked to replace."""
     rec = _scan(scan_id)
+    rel = rec.get("image")
+    n = request.args.get("photo", type=int)
+    if n:
+        rel = next((p.get("image") for p in rec.get("photos") or [] if p.get("n") == n), None)
     try:
-        data = uploads.load(rec["image"])
-    except (OSError, WorkflowError):
+        data = uploads.load(rel or "")
+    except (OSError, WorkflowError, ValueError):
         abort(404)
     return Response(data, mimetype="image/jpeg", headers={"Cache-Control": "no-store, private", "X-Content-Type-Options": "nosniff",
                                                           "Content-Disposition": f'inline; filename="{scan_id}.jpg"'})
@@ -2788,6 +2998,11 @@ def _scan_export(rec):
             "reader_fallback": rec.get("fallback", ""), "aadhaar_check": rec.get("aadhaar"),
             "extracted": (lambda x: x and {"ai": x["ai_json"], "processed": x["json"]})(_extracted(rec)),
             "fake_report": rec.get("fake_report"),
+            # a bad photo: the AI's request to the customer (its message is what to show them), the photos before
+            "waiting_on_customer": photo_request.waiting(rec), "photo_request": rec.get("photo_request"),
+            "photos_before": [{"n": p.get("n"), "at": p.get("at"), "file": p.get("file"), "verdict": p.get("verdict"),
+                               "request": p.get("request")} for p in rec.get("photos") or []],
+            "photo_handoff": rec.get("photo_handoff"),
             "sample": (rec.get("sample") or {}).get("id", "")}
     return body
 
@@ -2801,10 +3016,11 @@ def scan_delete(scan_id):
             unwatched = " Didit was asked to stop watching the person: " + didit.aml_monitoring_off(SCREEN_SETTINGS["didit"], scan_id)[1] + "."
         except didit.DiditError as exc:
             unwatched = f" Didit could not be asked to stop watching the person ({exc}): stop it in Didit's Business Console."
-    try:
-        os.remove(os.path.join(uploads.base(), rec["image"]))
-    except (OSError, KeyError):
-        pass
+    for rel in {rec.get("image")} | {p.get("image") for p in rec.get("photos") or []}:   # the photos before it too
+        try:
+            os.remove(os.path.join(uploads.base(), rel))
+        except (OSError, TypeError):
+            pass
     with _SCREEN_LOCK:
         StateStore.delete("scan", [scan_id])
     _bump_state()
@@ -2834,8 +3050,10 @@ def screening_sop():
               "success")
         return redirect(url_for("screening_sop"))
     versions = id_screening.sop_versions(stored)
+    words = _workflow_words()
     return render_template("screening_sop.html", current=versions[-1], versions=list(reversed(versions)),
-                           can_edit="QC" in _levels())
+                           can_edit="QC" in _levels(), rules=sop_parts.data_rules(SCREEN_SETTINGS, words["didit_on"]),
+                           steps=sop_parts.process(SCREEN_SETTINGS, **words), severity_label=dict(id_scan.SEVERITIES))
 
 
 # ─── The context layer ───────────────────────────────────────────────────────────
@@ -2853,6 +3071,8 @@ def _extracted(rec):
 
 
 app.jinja_env.globals["extracted_of"] = _extracted
+# the demo's stand-in for the customer: what a sample case's retake is ("" for an upload)
+app.jinja_env.globals["retake_words"] = lambda rec: samples.retake_words((rec.get("sample") or {}).get("id", ""))
 app.jinja_env.filters["pretty_json"] = lambda v: json.dumps(v, indent=2, ensure_ascii=False)
 
 
@@ -3026,6 +3246,16 @@ def screening_settings():
             s.update(auto_verify=bool(f.get("auto_verify")), auto_no_hit=bool(f.get("auto_no_hit")),
                      auto_dob_differs=bool(f.get("auto_dob_differs")), auto_min_confidence=confidence, auto_qc_pct=qc_pct,
                      auto_person_lists=", ".join(x.strip() for x in f.get("auto_person_lists", "").split(",") if x.strip()))
+        if f.get("photo_form"):                     # the new-photo card was on the page: an unticked box is off
+            lo, hi = photo_request.MAX_RANGE
+            try:
+                most = int(f.get("photo_request_max", s.get("photo_request_max", lo)))
+            except ValueError:
+                most = -1
+            if not lo <= most <= hi:
+                flash(f"Bad photos before a person looks: {lo} to {hi}.", "error")
+                return redirect(url_for("screening_settings"))
+            s.update(photo_request=bool(f.get("photo_request")), photo_request_max=most)
         s.update(reader_model=f.get("reader_model") if f.get("reader_model") in reader_ids else s["reader_model"],
                  decision_model=f.get("decision_model") if f.get("decision_model") in decision_ids else s["decision_model"],
                  examples=examples, name_threshold=threshold, max_hits=max_hits)

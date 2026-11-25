@@ -82,12 +82,14 @@ SAMPLES = (
      "number": "19FR44821", "address": "8 Rue des Lilas, Lyon, 69003"},
     {"id": "blurred-photo", "title": "Blurred photo", "group": "Needs a person",
      "shows": "The whole card is out of focus, as a shaky phone photo is.",
-     "expect": "The AI reports the blur (or cannot read the fields): an analyst looks.",
+     "expect": "The AI reports the blur and asks the customer for a new photo (with the request off on Settings: an analyst "
+               "looks); on the case, send the sharp retake in the customer's place and it goes through the workflow.",
      "kind": "passport", "name": "Tomas Erik Lindqvist", "nationality": "SE", "gender": "M", "dob": "1992-06-05",
      "number": "91552038", "address": "Storgatan 21, Uppsala, 753 31", "quality": "blurred", "valid_years": 5},
     {"id": "not-an-id", "title": "Not an ID (a utility bill)", "group": "Needs a person",
      "shows": "An electricity bill sent where an ID was asked for.",
-     "expect": "The AI says it is not an identity document: nobody is screened.",
+     "expect": "The AI says it is not an identity document: nobody is screened, and the AI asks the customer for a photo of "
+               "the ID; the retake is the customer's passport.",
      "kind": "utility_bill", "name": "Priya Anjali Raghavan", "nationality": "IN", "gender": "F", "dob": "1993-01-28",
      "number": "", "address": "21 Lake View Apartments, Pune, MH 411001"},
 )
@@ -148,7 +150,34 @@ def svg(sample_id, today=None):
     s = get(sample_id)
     if not s or s.get("image"):
         return None
-    today = today or date.today()
+    return _draw(s, today or date.today())
+
+
+# The customer's answer, for the demo: when the AI asks for a new photo (fincrime/photo_request), the
+# presenter sends this in the customer's place: the same person's ID, sharp, or the ID the bill was sent
+# instead of. Not samples of their own: never on the Cases page, only on a case that asks for one.
+RETAKES = {"blurred-photo": {"quality": "ok", "says": "a sharp photo of the same passport"},
+           "not-an-id": {"kind": "passport", "number": "Z4821937", "valid_years": 10, "says": "a photo of the customer's passport"}}
+
+
+def retake(sample_id):
+    """The sample the customer sends back for `sample_id`, or None."""
+    s, change = get(sample_id), RETAKES.get(sample_id)
+    return dict(s, **change, id=sample_id + "-retake") if s and change else None
+
+
+def retake_words(sample_id):
+    """What the retake is, for the case page's button ("" when the sample has none)."""
+    return (RETAKES.get(sample_id) or {}).get("says", "")
+
+
+def retake_png(sample_id):
+    """The retake as the image an upload would be (PNG); None when the sample has none."""
+    s = retake(sample_id)
+    return raster.svg_to_png(_draw(s, date.today()), zoom=1.5) if s else None
+
+
+def _draw(s, today):
     dob = _dob(s, today)
     case = {"client": {"legal_name": s["name"], "nationality": s["nationality"], "gender": s["gender"], "dob": dob,
                        "id_number": s["number"], "address": s["address"]},

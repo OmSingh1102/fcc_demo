@@ -49,6 +49,10 @@ FIELD_LABEL = dict(FIELDS)
 DOC_TYPES = ("Passport", "National ID card", "Driving licence", "Residence permit", "Aadhaar card", "PAN card",
              "Voter ID", "Other identity document", "Not an identity document")
 PROBLEMS = ("blurred", "glare", "cut off", "covered", "too dark", "low resolution", "not the data page")
+# Deliberate, not accidental: what sends a bad photo to a person rather than back to the customer (fincrime/photo_request).
+ALTERED_HELP = ("true when something on the document looks deliberately changed or hidden: a sticker, tape, paint or a digital "
+                "blur over a field, a portrait pasted over the pattern, digits or letters in another font or out of line; say what in "
+                "note. false for a good document and for accidents of the photo (a finger, glare, a crease, a shadow).")
 
 # The AI document review: what the reader is asked to judge (in SYSTEM, and in SCHEMA for instructions set on Settings).
 REVIEW_HELP = ("Your overall judgement of the document, as a KYC analyst would give it before accepting it. "
@@ -77,18 +81,20 @@ SYSTEM = """You read one photo or scan of an identity document for a KYC onboard
 - mrz: the machine-readable lines exactly as printed, one string per line, with every < filler; [] when there is none.
 - uncertain: the names of the fields you read but are not sure of (a character you could not make out, glare over a digit).
 - readable: false when the photo is too poor to read the document's main fields. problems: what spoils the photo, from the list; [] for a good photo. A slight angle or a scan is fine.
+- altered: """ + ALTERED_HELP + """
 - note: one short sentence on anything an analyst should know (a field crossed out, a handwritten change, a second document in the picture); else empty.
 - extra_fields: """ + EXTRA_HELP + "\n- derived: " + DERIVED_HELP + "\n- review: " + REVIEW_HELP
 
 SCHEMA = {
     "type": "object", "additionalProperties": False,
-    "required": ["document_type", "issuing_country", "readable", "problems", "fields", "mrz", "uncertain", "note",
+    "required": ["document_type", "issuing_country", "readable", "problems", "altered", "fields", "mrz", "uncertain", "note",
                  "extra_fields", "derived", "review"],
     "properties": {
         "document_type": {"type": "string", "enum": list(DOC_TYPES)},
         "issuing_country": {"type": "string"},
         "readable": {"type": "boolean"},
         "problems": {"type": "array", "items": {"type": "string", "enum": list(PROBLEMS)}},
+        "altered": {"type": "boolean", "description": ALTERED_HELP},
         "fields": {"type": "object", "additionalProperties": False, "required": [k for k, _ in FIELDS],
                    "properties": {k: {"type": "string"} for k, _ in FIELDS}},
         "mrz": {"type": "array", "items": {"type": "string"}},
@@ -141,6 +147,7 @@ def _model_read(jpeg, model, system=None):
                        for x in (read.get("derived") or []) if isinstance(x, dict)
                        and str(x.get("name") or "").strip() and str(x.get("value") or "").strip()][:20]
     postprocess.clean(read)                         # the AI's dates in the document's format, as YYYY-MM-DD (as_read keeps them)
+    read["altered"] = read.get("altered") is True
     review = read.get("review")
     if isinstance(review, dict) and isinstance(review.get("consistent"), bool):
         read["review"] = {"consistent": review["consistent"],
@@ -186,6 +193,7 @@ RULES = (
     ("photo_not_judged", "Photo not judged (a reader that returns text only)", "warn"),
     ("photo_unreadable", "Photo too poor to read the main fields", "fail"),
     ("photo_problem", "Photo readable, but blurred, glare, cut off or covered", "warn"),
+    ("altered", "The reader sees signs of editing: a field covered on purpose, a pasted portrait, digits in another font", "warn"),
     ("fields_missing", "Name, date of birth or document number not read", "warn"),
     ("uncertain", "A field the reader is unsure of", "warn"),
     ("expired", "The document has expired", "fail"),
@@ -196,7 +204,7 @@ RULES = (
     ("context", "The document breaks a rule the context layer gives for its type (number format, check digit, validity)", "warn"),
     ("ai_review", "The AI's document review finds it incomplete or inconsistent", "info"),
 )
-AI_RULES = ("ai_review",)            # the model's own judgement; the others are the code's
+AI_RULES = ("ai_review", "altered")  # the model's own judgement; the others are the code's
 CHECK_RULES = {k: state for k, _, state in RULES}
 SEVERITIES = (("fail", "Fail"), ("warn", "Check: an analyst looks"), ("info", "Note only"), ("off", "Off: not checked"))
 OFF = "off"
@@ -295,6 +303,9 @@ def checks(read, today=None, min_age=18, rules=None):
             add("Photo", rule["photo_problem"], f"Readable, but {', '.join(read['problems'])}.")
         else:
             add("Photo", OFF if off("photo_not_judged", "photo_unreadable", "photo_problem") else "ok", "Clear: nothing spoils it.")
+        if read.get("altered") and read.get("document_type") != "Not an identity document":
+            add(ALTERED_CHECK, rule["altered"], (read.get("note") or "The reader sees something changed or hidden on purpose.").rstrip(".")
+                + ": a person looks; the customer is not simply asked for a new photo.")
         f = read["fields"]
         missing = [FIELD_LABEL[k] for k in ("full_name", "date_of_birth", "document_number") if not f.get(k)]
         add("Main fields", rule["fields_missing"] if missing else "ok",
@@ -354,6 +365,7 @@ def checks(read, today=None, min_age=18, rules=None):
 
 
 CONTEXT_CHECK = "Context layer rules"
+ALTERED_CHECK = "Signs of editing"
 
 
 def _context_check(read, rule, add, switched_off):

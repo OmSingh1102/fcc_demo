@@ -844,7 +844,7 @@ class ScreeningBookPageTests(unittest.TestCase):
         nothing = dict(rec, read=None, checks=[], screening={}, idv={}, error="The model could not read the image.")
         ck = id_screening.checklist(nothing, fcc.SCREEN_SETTINGS)
         self.assertEqual(ck["steps"][0]["rows"][0], {"rule": "The ID was read", "state": "fail", "detail": "The model could not read the image.",
-                                                     "by": "Model", "effect": id_screening.RULE_EFFECT["fail"]})
+                                                     "by": "Model", "effect": id_screening.RULE_EFFECT["fail"], "cost": "-"})
         self.assertEqual(ck["steps"][2]["rows"][0]["state"], "na")
 
     def test_didit_must_approve_this_very_document(self):

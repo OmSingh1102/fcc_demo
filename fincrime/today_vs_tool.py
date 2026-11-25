@@ -1,0 +1,64 @@
+"""Today vs our tool: the team's process now, as the review meeting
+described it, step by step beside what the console does, who does it, and
+what it costs. The "today" column is that description (correct it here
+where the client's process differs); the "with the tool" column, the
+person and the cost come from Settings, so they say what the console does
+now.
+"""
+from fincrime import photo_request
+
+TODAY = {
+    "receive": "The customer uploads the ID in the client's app; a case opens in the case system.",
+    "read": "OCR reads the text. On a poor photo it misses fields, and does not say why.",
+    "photo": "A blurred or cut-off photo, or the wrong document, goes to a manual-review queue; an analyst looks at it and "
+             "emails the customer for a new one.",
+    "rules": "Rule-based checks in the current system: format, expiry, age.",
+    "fraud": "A paid vendor check where there is one; otherwise an analyst's eye.",
+    "screen": "The name is screened on World-Check; every hit goes to an analyst.",
+    "decide": "An analyst reads every hit and decides it alone, from the SOP and experience.",
+    "close": "An analyst closes every case, the clear ones too.",
+    "learn": "What the analysts learn stays with them.",
+}
+
+
+def _money(x):
+    return f"${float(x or 0):.2f}"
+
+
+def rows(settings, reader, decider, source, sop_version, didit_on, read_cost):
+    """[{key, step, today, tool, who, cost, new}]: new is True where the tool
+    takes a person's work off them."""
+    s, most = settings, photo_request.most(settings)
+    dd = s.get("didit") or {}
+    bar, qc = s.get("auto_min_confidence", 90), s.get("auto_qc_pct", 0)
+    read = f"about {read_cost} a read" if read_cost else "a few cents a read"
+    out = [
+        ("receive", "Receive the ID", "The same upload, or the client's system sends it by the intake API.", "The customer / the client's system",
+         "Free", False),
+        ("read", "Read the ID", f"The AI ({reader}) reads every field, the MRZ and what spoils the photo, in JSON; code post-processes the "
+         "JSON and holds the AI's values to its own.", "The AI, checked by code", read, True),
+        ("photo", "A blurred or wrong photo", (f"The AI writes to the customer what is wrong (blurred, glare over the date of birth …) and how "
+         f"to take a better photo, and reads the new one. A person only when the ID looks edited, or after the {photo_request.nth(most)} bad photo.")
+         if s.get("photo_request", True) else "Switched off on Settings: an analyst looks, as today.",
+         "The AI" if s.get("photo_request", True) else "An analyst", "Free to ask; one more read for the new photo", s.get("photo_request", True)),
+        ("rules", "Data rules", f"The same kind of rules, in code: MRZ check digits, printed details against the MRZ, expiry, age under "
+         f"{s.get('min_age', 18)}, number format and validity by document type (the context layer). The QC lead sets what each finding "
+         "does on Settings.", "Code", "Free", False),
+        ("fraud", "Is the document genuine?", "Free: code catches data that does not add up (a wrong check digit, a number in the wrong format, "
+         "dates that do not fit), and the AI flags signs of editing. Proving the document genuine needs a paid vendor: "
+         + (f"Didit, on ({_money(dd.get('price_per_call'))} a check)." if didit_on else "Didit, connected but off on Settings."),
+         "Code and the AI (free); Didit (paid)", f"Free + {_money(dd.get('price_per_call'))} with Didit", False),
+        ("screen", "Screen the name", f"{source}. The search only finds candidates.", "The watchlist search (it does not decide)",
+         f"{_money(dd.get('aml_price'))} a screening (Didit AML)" if "Didit" in source else "The screening licence (free in the demo)"
+         if "stand-in" in source.lower() else "The screening licence", False),
+        ("decide", "Decide each hit", f"The AI ({decider}) suggests an outcome on every hit under the SOP ({sop_version}) and the context "
+         "layer, with a confidence and its reasons; the analyst decides with the suggestion beside the hit.", "The AI suggests, an analyst decides",
+         "A few cents a hit", True),
+        ("close", "Close the case", (f"A safe case closes by itself: every check passed, and no hit, or every hit cleared at {bar}% or more. "
+         f"{qc}% of those still go to an analyst as a spot check.") if s.get("auto_verify") else "Auto-verify is off on Settings: an analyst, as today.",
+         "The AI screening rule; an analyst for the rest" if s.get("auto_verify") else "An analyst", "Free", bool(s.get("auto_verify"))),
+        ("learn", "Learn", "When an analyst decides otherwise than the AI, or reports a fake ID, the QC lead approves it as a lesson, and the AI "
+         "reads it on the next case.", "Analysts, approved by the QC lead", "Free", True),
+    ]
+    return [{"key": k, "step": step, "today": TODAY[k], "tool": tool, "who": who, "cost": cost, "new": new}
+            for k, step, tool, who, cost, new in out]

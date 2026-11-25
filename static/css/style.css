@@ -1104,3 +1104,7 @@ table.screen-compare td:last-child { width: 110px; text-align: right; }
 .settings-grid > label, .settings-grid > .field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 600; }
 .settings-grid > label .input { font-weight: 400; }
 @media (max-width: 700px) { table.screen-compare td:first-child { width: auto; } }
+/* the AI's request for a new photo (_photo_request.html): its message as the customer reads it */
+.photo-msg { margin: 8px 0; padding: 8px 10px; border-left: 3px solid var(--primary); background: var(--card); border-radius: var(--radius-md); font-size: 12.5px; line-height: 1.45; color: var(--foreground); }
+.photo-req .photo-send input[type=file] { font-size: 12px; padding: 4px; }
+.doc-card.photo-before { opacity: .85; }

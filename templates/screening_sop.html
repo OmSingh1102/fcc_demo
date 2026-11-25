@@ -1,14 +1,89 @@
 {% extends "base.html" %}
 {% block title %}Screening SOP{% endblock %}
 
+{% block extra_css %}
+<style>
+    .sop-parts { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+    .sop-part-tag { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 50%;
+                    background: var(--primary); color: var(--primary-foreground); font-weight: 700; font-size: 12px; margin-right: 8px; }
+    .sop-tbl td { vertical-align: top; font-size: 13px; }
+    .sop-tbl td.sop-what { color: var(--muted-foreground); }
+    .sop-steps { counter-reset: none; list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+    .sop-step { display: grid; grid-template-columns: 30px minmax(0, 1.1fr) minmax(0, 2.6fr) minmax(0, 1fr) minmax(0, 1.6fr); gap: 12px;
+                border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 10px 12px; font-size: 13px; align-items: start; }
+    .sop-step .n { width: 26px; height: 26px; border-radius: 50%; background: var(--primary-tint); border: 1px solid var(--border);
+                   display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 12px; }
+    .sop-step .l { font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted-foreground); display: block; }
+    .sop-step .else { color: #92400e; }
+    @media (max-width: 1000px) { .sop-step { grid-template-columns: 30px minmax(0, 1fr); } .sop-step > div:not(.n) { grid-column: 2; } }
+</style>
+{% endblock %}
+
 {% block content %}
 <div class="page-head">
     <div><h2>Screening SOP <span class="badge primary">{{ current.version }} in force</span></h2>
-        <p>The procedure the AI decides every World-Check hit by. It is text, not code: change it here and save, and every open case's unconfirmed hits go to the AI again under the new version. The client's variance reference is added to it as the playbook, and with each hit the AI gets the resolved cases of the 1,000 most like it, with what the analysts decided.</p></div>
+        <p>The SOP in three parts. <b>A · Data rules</b>: what every ID is checked against, and what each finding does. <b>B · Process steps</b>: the order a case goes through, who does each step, and what happens when one does not pass. A and B are written from Settings and the context layer, so they are what the console does now; the QC lead changes them there. <b>C · Deciding a hit</b>: the text the AI decides every watchlist hit by; the QC lead edits it here, and every open case's unconfirmed hits go to the AI again under a new version.</p>
+        <div class="sop-parts"><a class="btn btn-outline btn-sm" href="#sop-data-rules">A · Data rules</a><a class="btn btn-outline btn-sm" href="#sop-process">B · Process steps</a><a class="btn btn-outline btn-sm" href="#sop-edit">C · Deciding a hit</a></div></div>
+</div>
+
+<div class="card mt-12 pad-0" id="sop-data-rules">
+    <div class="card-head" style="padding-bottom:10px"><div><div class="card-title"><span class="sop-part-tag">A</span>Data rules</div>
+        <div class="card-sub">every ID, by code and the reader; what each finding does is the rules card on <a href="{{ url_for('screening_settings') }}#settings-rules">Settings</a></div></div></div>
+    <div class="tbl-scroll">
+    <table class="tbl dense sop-tbl" id="sop-rules-id">
+        <thead><tr><th>Rule</th><th>What is checked</th><th>What a finding does</th><th>Checked by</th><th>Cost</th></tr></thead>
+        <tbody>
+        {% for r in rules.id %}
+        <tr id="sop-rule-{{ r.key }}"><td><b>{{ r.rule }}</b></td><td class="sop-what">{{ r.measures }}</td>
+            <td><span class="badge {{ {'fail': 'rose', 'warn': 'amber', 'info': 'slate', 'off': 'slate'}.get(r.severity, 'slate') }}">{{ r.effect }}</span>{% if r.then %}<div class="tiny mt-4">{{ r.then }}</div>{% endif %}</td>
+            <td class="nowrap-ish">{{ r.by }}</td><td class="nowrap">{{ r.cost }}</td></tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    </div>
+    <div class="card-body" style="padding:14px 16px">
+        <div class="strong small">By document type: the context layer's rules</div>
+        <div class="tiny muted mb-8">what each entry adds to the "fits its type's rules" check; a document type with no entry is still held to every rule above</div>
+        <div class="tbl-scroll">
+        <table class="tbl dense sop-tbl" id="sop-rules-docs">
+            <thead><tr><th>Entry</th><th>Countries</th><th>Document</th><th>Number</th><th>Check digit</th><th>Years valid</th></tr></thead>
+            <tbody>
+            {% for d in rules.documents %}
+            <tr><td><a href="{{ url_for('context_entry', entry_id=d.id) }}">{{ d.title }}</a></td><td>{{ d.countries }}</td><td>{{ d.documents }}</td><td>{{ d.number }}</td><td>{{ d.check }}</td><td>{{ d.valid }}</td></tr>
+            {% else %}<tr><td colspan="6" class="muted">No document entry gives rules yet.</td></tr>{% endfor %}
+            </tbody>
+        </table>
+        </div>
+        <div class="strong small mt-12">Is the document genuine: the ID vendor</div>
+        <div class="tbl-scroll">
+        <table class="tbl dense sop-tbl mt-4" id="sop-rules-vendor">
+            <thead><tr><th>Rule</th><th>What is checked</th><th>What a finding does</th><th>Checked by</th><th>Cost</th></tr></thead>
+            <tbody>{% for r in rules.vendor %}<tr><td><b>{{ r.rule }}</b></td><td class="sop-what">{{ r.measures }}</td><td>{{ r.effect }}</td><td>{{ r.by }}</td><td class="nowrap">{{ r.cost }}</td></tr>{% endfor %}</tbody>
+        </table>
+        </div>
+    </div>
+</div>
+
+<div class="card mt-12" id="sop-process">
+    <div class="card-head"><div><div class="card-title"><span class="sop-part-tag">B</span>Process steps</div>
+        <div class="card-sub">the order every case goes through; amber: what happens when a step does not pass</div></div></div>
+    <div class="card-body">
+        <ol class="sop-steps">
+            {% for st in steps %}
+            <li class="sop-step" id="sop-step-{{ st.n }}">
+                <div class="n">{{ st.n }}</div>
+                <div><b>{{ st.step }}</b></div>
+                <div><span class="l">What happens</span>{{ st.does }}</div>
+                <div><span class="l">Who</span>{{ st.who }}</div>
+                <div class="else"><span class="l">If it does not pass</span>{{ st.otherwise }}</div>
+            </li>
+            {% endfor %}
+        </ol>
+    </div>
 </div>
 
 <div class="card mt-12" id="sop-edit">
-    <div class="card-head"><div><div class="card-title">{{ current.version }}{% if current.by %} · saved by {{ current.by|who }} on {{ current.at }}{% else %} · from the files (written on the tuning cases of the Model evaluation){% endif %}</div>
+    <div class="card-head"><div><div class="card-title"><span class="sop-part-tag">C</span>Deciding a hit · {{ current.version }}{% if current.by %} · saved by {{ current.by|who }} on {{ current.at }}{% else %} · from the files (written on the tuning cases of the Model evaluation){% endif %}</div>
         {% if current.changes %}<div class="card-sub">What changed: {{ current.changes|join(' · ') }}</div>{% endif %}</div></div>
     <div class="card-body">
         {% if can_edit %}

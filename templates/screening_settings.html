@@ -229,6 +229,22 @@
     </div>
 </div>
 
+<div class="card mt-12" id="settings-photo">
+    <div class="card-head"><div><div class="card-title">A bad photo: the AI asks the customer for a new one</div>
+        <div class="card-sub">in place of an analyst's manual review: when the photo is blurred, has glare, is cut off, covered, too dark or too small, or the file is not an ID, and the rules card above sends that finding to a person</div></div>
+        <span class="badge {{ 'emerald' if s.photo_request else 'slate' }}">{{ 'On' if s.photo_request else 'Off' }}</span></div>
+    <div class="card-body settings-grid">
+        <input type="hidden" name="photo_form" value="1">
+        <label><span><input type="checkbox" name="photo_request" value="1" id="photo-request-on"{% if s.photo_request %} checked{% endif %}{% if not can_edit %} disabled{% endif %}> The AI asks the customer for a new photo</span>
+            <span class="tiny muted">it says what is wrong and how to take a better photo; the case waits on the customer, unscreened. Off: an analyst looks, as the rules card says</span></label>
+        <label>Bad photos before a person looks
+            <input class="input" type="number" name="photo_request_max" min="2" max="5" value="{{ s.photo_request_max }}"{% if not can_edit %} disabled{% endif %}>
+            <span class="tiny muted">2: the AI asks once; if the new photo cannot be used either, a person takes over</span></label>
+        <div class="field">Always a person, never another request
+            <span class="tiny muted" style="font-weight:400">when the reader sees signs of editing (a field covered on purpose, a pasted portrait: the rules card's "signs of editing" finding), and when an analyst takes the case over from the request. A new photo that names someone else than the one before asks a person to look.</span></div>
+    </div>
+</div>
+
 <div class="card mt-12 pad-0" id="settings-team">
     <input type="hidden" name="team_form" value="1"><input type="hidden" name="t_rows" value="{{ team|length }}">
     <div class="card-head" style="padding-bottom:10px"><div><div class="card-title">Team and sign-in</div>

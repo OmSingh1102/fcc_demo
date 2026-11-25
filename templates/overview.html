@@ -1,9 +1,11 @@
 {% extends "base.html" %}
 {% block title %}How it works{% endblock %}
 {% from "_segbar.html" import segbar, segbar_css, segbar_tip %}
+{% from "_who_decides.html" import who_decides, who_css %}
 
 {% block extra_css %}
 <style>
+    {{ who_css() }}
     .lp-head { display: flex; gap: 16px; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; }
     .lp-head p { max-width: 760px; }
     .lp-flow { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 30px; }
@@ -73,10 +75,10 @@
     <div class="card-body lp-live">
         <div class="lp-stats">
             <div class="lp-stat" id="lp-kpi-cases"><div class="l">IDs uploaded</div><div class="v">{{ T.cases }}</div>
-                <div class="hint">{% if T.cases %}{{ T.open }} open · {{ T.cases - T.open }} closed{% else %}none yet: start with a sample ID{% endif %}</div></div>
+                <div class="hint">{% if T.cases %}{{ T.open }} open · {{ T.cases - T.open }} closed{% if T.customer %} · {{ T.customer }} waiting on the customer's new photo{% endif %}{% else %}none yet: start with a sample ID{% endif %}</div></div>
             <div class="lp-stat" id="lp-kpi-alone"><div class="l">Closed by the AI alone</div><div class="v">{{ T.closed_auto }}</div>
                 <div class="hint">{% if not s.auto_verify %}auto-verify is off on Settings{% elif T.cases %}{{ (100 * T.closed_auto / T.cases)|round|int }}% of the cases, no person needed{% else %}no person needed{% endif %}</div></div>
-            <div class="lp-stat" id="lp-kpi-person"><div class="l">Sent to a person</div><div class="v">{{ T.cases - T.closed_auto }}</div>
+            <div class="lp-stat" id="lp-kpi-person"><div class="l">Sent to a person</div><div class="v">{{ T.cases - T.closed_auto - T.customer }}</div>
                 <div class="hint">{{ n_where('waiting') }} waiting now{% if 'analyst' in where %} · {{ n_where('analyst') }} closed by an analyst{% endif %}{% if 'qc' in where %} · {{ n_where('qc') }} QC sample{% endif %}</div></div>
             <div class="lp-stat" id="lp-kpi-agree"><div class="l">Analysts agree with the AI</div>
                 <div class="v">{% if T.agree_pct is not none %}{{ T.agree_pct }}%{% else %}—{% endif %}</div>
@@ -85,6 +87,8 @@
         {{ segbar('lp-chart-cases', qa.charts.cases, 'Where the cases are', 'Every case, by who closed it or who has it now') }}
     </div>
 </div>
+
+{{ who_decides(s, most, nth, 'lp-who') }}
 
 <div class="card mt-12" id="lp-workflow">
     <div class="card-head"><div><div class="card-title">The workflow</div>
@@ -96,7 +100,7 @@
                 <div class="small">The AI reads every field as printed, the machine-readable zone (MRZ), and judges the photo: blurred, glare, cut off, covered. It is given the <a href="{{ url_for('context_page') }}">context layer</a> ({{ context_version }}): what the team knows of each document type, and the list of what each prints, as a start, not the whole list. It answers in JSON: the standard fields, every other field printed, and the values it works out (age, validity, ISO codes).
                     <span id="lp-postprocess">Then code post-processes that JSON: the dates into one format, the values it can work out again (the AI's held to them), the context layer's list held to what was read. No value is the AI's alone.</span></div>
                 <div class="lp-uses">Now: <b>{{ reader_label }}</b><br><span class="tiny muted">or Gemini, GPT, OCR, Azure: see "What plugs in"</span></div>
-                <div class="lp-human">→ <b>A person</b> when the ID cannot be read, or is not an identity document: nobody is screened.</div>
+                <div class="lp-human" id="lp-read-human">{% if s.photo_request %}→ <b>The AI asks the customer for a new photo</b> when the photo is blurred, has glare, is cut off or covered, or the file is not an ID: it says what is wrong and how to fix it. → <b>A person</b> when the ID looks edited, after the {{ nth(most) }} bad photo, or when it cannot be read at all.{% else %}→ <b>A person</b> when the ID cannot be read, or is not an identity document: nobody is screened.{% endif %}</div>
             </div>
             <div class="lp-step" id="lp-step-checks">
                 <div class="lp-step-head"><span class="lp-num">2</span><div><div class="lp-kicker">SOP validation &amp; fraud</div><h4>Check the document</h4></div></div>
@@ -161,7 +165,13 @@
     <table class="tbl lp-triggers">
         <thead><tr><th>When</th><th>What happens</th></tr></thead>
         <tbody>
+        {% if s.photo_request %}
+        <tr id="lp-photo-row"><td>The photo is blurred, has glare, is cut off or covered, or the file is not an ID</td><td>Not a person: the AI asks the customer for a new photo, and the case waits on the customer, unscreened</td></tr>
+        <tr><td>The ID looks edited, or the {{ nth(most) }} photo cannot be used either</td><td>A person; the customer is not asked again</td></tr>
+        <tr><td>No model could read the ID at all</td><td>Nobody is screened; an analyst looks</td></tr>
+        {% else %}
         <tr><td>The ID cannot be read, or is not an identity document</td><td>Nobody is screened; an analyst asks for a clearer photo</td></tr>
+        {% endif %}
         {% if fails %}<tr><td>A check marked <b>Fail</b>: {{ fails|join('; ') }}</td><td>The case never closes by itself</td></tr>{% endif %}
         {% if looks %}<tr><td>A check marked <b>Check</b>: {{ looks|join('; ') }}</td><td>The case never closes by itself: an analyst looks</td></tr>{% endif %}
         {% if offs %}<tr id="lp-offs"><td>Switched off on Settings: {{ offs|join('; ') }}</td><td>Not checked on any case</td></tr>{% endif %}

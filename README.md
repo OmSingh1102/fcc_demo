@@ -564,6 +564,41 @@ outcome, how many each got right. A run is a StateStore record (kind
 `context_eval`), saved hit by hit so the page follows it; the cases' own
 decisions are never touched. It runs only on the console's own cases, never
 on the 1,000-case file.
+
+**A bad photo: the AI asks the customer** (`fincrime/photo_request.py`).
+When the reader says the photo is blurred, has glare, is cut off, covered,
+too dark or too small, or the file is not an ID, and the rules card would
+send that finding to a person, the console writes to the customer instead:
+what is wrong ("it is blurred and has glare on it, so we could not read the
+date of birth for certain") and how to take a better photo. The words are
+code's, from the reader's findings, so asking costs nothing. The case waits
+on the customer: not screened, not sent to Didit, not on an analyst's list
+(*Waiting on the customer* on Cases, AI QA and How it works). The new photo
+comes from the case page (the demo stands in for the customer; the
+blurred-photo and not-an-ID samples have a retake) or from the client's
+system by `POST /api/v1/cases/<id>/photo`. The photo before is kept on the
+case with its read and checks, and the new one is held to it (*Same person
+as the photo before*). A person takes over, and the customer is not asked
+again, when the reader sees signs of editing (a new reader field,
+`altered`, and its own rule on the rules card), after the Nth bad photo
+(Settings, 2 by default: the AI asks once), or when an analyst presses
+*Take it over instead*. Settings has the switch.
+**Today vs our tool** (`/today-vs-tool`, `fincrime/today_vs_tool.py`). The
+review meeting's question, step by step: what the team does today (as the
+meeting described it; one line each to correct), what the console does,
+who does it and what it costs, with what the console's own cases show so
+far, *Who handles what* (the AI alone, fixed rules in code, a person, and
+why the AI does not take every case; also on How it works), and what is
+free and what is paid in catching fraud.
+**The SOP in three parts** (Screening SOP, `fincrime/sop_parts.py`). A ·
+Data rules: every rule an ID is checked against, what each finding does
+(the rules card), who checks it and what it costs; the context layer's
+rules by document type; the ID vendor's. B · Process steps: the order a
+case goes through, who does each step, and what happens when one does not
+pass. A and B are written from Settings and the context layer each time the
+page is drawn. C · Deciding a hit: the SOP text the AI follows, versioned
+and edited by the QC lead as before. The case's SOP checklist has a Cost
+column too: free (code), in the AI read, or paid (Didit).
 **Rules, not code.** The code only measures (is the ID expired, do the MRZ
 check digits add up, what the AI answered); what each finding does is a rule
 on Settings (*Rules: what each finding does*): for each of the ID

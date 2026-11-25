@@ -23,6 +23,7 @@
         <div class="rail-ids"><span>Case <b class="mono">{{ s.id }}</b></span>{% if f.document_number %}<span>{{ r.document_type or 'Document' }} <b class="mono">{{ f.document_number }}</b></span>{% endif %}</div>
         <div class="rail-chips">
             {% if closed %}<span class="badge {{ {'True match': 'solid-rose', 'Possible match': 'amber'}.get(s.closed.outcome, 'emerald') }}" id="case-status">Closed · {{ s.closed.outcome }}</span>
+            {% elif (s.photo_request or {}).status == 'waiting' %}<span class="badge blue" id="case-status" title="The AI asked the customer for a new photo">Waiting on the customer</span>
             {% else %}<span class="badge blue" id="case-status">Open</span>{% endif %}
             {% if closed and s.closed.auto %}{{ workflow_badge('auto-verified', s.closed.note) }}
             {% elif not closed and ns.open %}{{ workflow_badge('human-in-the-loop', 'An analyst gives the hits the AI screening rule did not clear their outcome') }}{% endif %}
@@ -40,10 +41,11 @@
     </div>
 
     <div class="rail-section rail-actions">
+        {% include "_photo_request.html" %}
         {% if not closed and ns.open %}
         <a class="btn btn-primary btn-sm btn-block" id="review-btn" href="{{ url_for('scan_alerts', scan_id=s.id) }}" title="The {{ wl }} hits: the AI's assessment, and the alert outcome">Review</a>
         {% else %}
-        {% if closed %}{% set why = 'Case is closed' %}{% elif not s.screening %}{% set why = 'Nobody was searched: the ID was not read' %}{% elif sc.error %}{% set why = 'The search failed: use Search again on the Screening tab' %}{% else %}{% set why = 'No hit: confirm no match on the Screening tab' %}{% endif %}
+        {% if closed %}{% set why = 'Case is closed' %}{% elif (s.photo_request or {}).status == 'waiting' %}{% set why = "Waiting on the customer's new photo" %}{% elif not s.screening %}{% set why = 'Nobody was searched: the ID was not read' %}{% elif sc.error %}{% set why = 'The search failed: use Search again on the Screening tab' %}{% else %}{% set why = 'No hit: confirm no match on the Screening tab' %}{% endif %}
         <button type="button" class="btn btn-primary btn-sm btn-block" disabled title="{{ why }}">Review</button>
         <div class="rail-why" id="review-why">{{ why }}</div>
         {% endif %}
@@ -85,7 +87,7 @@
 <section class="case-main">
     <div class="tabs case-tabs" role="tablist" aria-label="Case sections">
         <button type="button" class="tab active" role="tab" data-tab="overview" aria-selected="true">{{ icon('user') }} Overview</button>
-        <button type="button" class="tab" role="tab" data-tab="documents" aria-selected="false">{{ icon('image') }} Documents <span class="n">1</span></button>
+        <button type="button" class="tab" role="tab" data-tab="documents" aria-selected="false">{{ icon('image') }} Documents <span class="n">{{ 1 + (s.photos or [])|length }}</span></button>
         <button type="button" class="tab" role="tab" data-tab="screening" aria-selected="false">{{ icon('shield') }} Screening{% if ns.open %} <span class="tab-dot rose" title="{{ wl }} hits left for review"></span>{% endif %}</button>
         <button type="button" class="tab" role="tab" data-tab="decisions" aria-selected="false">{{ icon('clipboard') }} Decisions</button>
     </div>
@@ -109,15 +111,16 @@
                 </div></summary>
             <div class="tbl-scroll">
             <table class="tbl dense ck-table">
-                <thead><tr><th>Rule</th><th>What was found</th><th>Checked by</th></tr></thead>
+                <thead><tr><th>Rule</th><th>What was found</th><th>Checked by</th><th title="Code is free; the reader's checks come with the one AI read; the ID and screening vendors are paid per call">Cost</th></tr></thead>
                 <tbody>
                 {% for st in ck.steps %}
-                <tr class="ck-step"><td colspan="3">{{ st.step }}</td></tr>
+                <tr class="ck-step"><td colspan="4">{{ st.step }}</td></tr>
                 {% for r in st.rows %}
                 <tr class="ck-{{ r.state }}">
                     <td class="nowrap-ish"><span class="ck-mark {{ r.state }}" title="{{ {'ok': 'Passed', 'fail': 'Failed', 'warn': 'A person looks', 'wait': 'Waiting', 'info': 'Note', 'na': 'Not run'}[r.state] }}">{{ mark[r.state] }}</span> <b>{{ r.rule }}</b></td>
                     <td class="small">{{ r.detail or '-' }}{% if r.effect and r.state != 'ok' %}<div class="tiny muted">{{ r.effect }}</div>{% endif %}</td>
                     <td class="small nowrap">{{ r.by|who }}</td>
+                    <td class="tiny nowrap {{ 'strong' if r.cost.startswith('Paid') else 'muted' }}">{{ r.cost or '-' }}</td>
                 </tr>
                 {% endfor %}
                 {% endfor %}
@@ -186,7 +189,7 @@
                     <div><span class="l">Checked</span><span class="v">{{ v.at }}{% if idv_sandbox %} · free (sandbox){% elif v.cost %} · ${{ '%.2f'|format(v.cost) }}{% endif %}</span></div>
                     {% elif v %}<div><span class="l">Status</span><span class="v">Sent to Didit; this page refreshes when it answers.</span></div>
                     {% else %}<div><span class="l">Status</span><span class="v">Not checked yet.</span></div>{% endif %}
-                    {% if didit_ready and not closed and (not v or v.status != 'pending') %}
+                    {% if didit_ready and not closed and (s.photo_request or {}).status != 'waiting' and (not v or v.status != 'pending') %}
                     <div class="fact-actions"><form method="post" action="{{ url_for('scan_idv', scan_id=s.id) }}" style="margin:0"><button class="btn btn-outline btn-xs" type="submit">{{ 'Verify again' if v else 'Verify with Didit' }}</button></form></div>
                     {% endif %}
                 </div>
@@ -210,7 +213,7 @@
                     {% if a %}<div><span class="l">Checked</span><span class="v">{{ a.at }} by {{ a.by|who }}, with the customer's consent{% if a.cost %} · ${{ '%.2f'|format(a.cost) }}{% endif %}</span></div>
                     {% else %}<div><span class="l">Status</span><span class="v">Not checked yet.</span></div>{% endif %}
                     </div>
-                    {% if didit_ready and not closed %}
+                    {% if didit_ready and not closed and (s.photo_request or {}).status != 'waiting' %}
                     <form method="post" action="{{ url_for('scan_aadhaar', scan_id=s.id) }}" id="aadhaar-form" class="mt-12">
                         <div class="tiny muted mb-8">UIDAI matches the name, the date of birth and the full 12-digit number, and needs the PAN too. ${{ '%.2f'|format(aadhaar_price) }} a check; the case keeps the numbers masked.</div>
                         <div class="settings-grid">
@@ -239,13 +242,27 @@
                 <div class="doc-meta">
                     <div class="doc-name">{{ r.document_type or 'ID document' }}</div>
                     <div class="doc-sub">{{ s.info.width }} × {{ s.info.height }} px as read · uploaded as {{ s.info.format }} · EXIF removed</div>
-                    <div class="doc-sub"><span class="badge blue">Uploaded</span> by {{ s.by|who }} · {{ s.at }}</div>
+                    <div class="doc-sub">{% if s.photos %}<span class="badge blue">Photo {{ s.photos|length + 1 }}</span> the customer's new photo · {{ s.photo_at }}{% else %}<span class="badge blue">Uploaded</span> by {{ s.by|who }} · {{ s.at }}{% endif %}</div>
                 </div>
                 <div class="doc-actions">
                     <button type="button" class="btn btn-primary btn-xs" onclick="docPreview('{{ src }}', 'The uploaded ID')">Preview</button>
                     <a class="btn btn-outline btn-xs" href="{{ src }}" target="_blank" rel="noopener">Open in new tab</a>
                 </div>
             </div>
+            {% for p in (s.photos or [])|reverse %}{% set psrc = url_for('scan_image', scan_id=s.id, photo=p.n) %}{% set req = p.request or {} %}
+            <div class="doc-card photo-before" id="photo-before-{{ p.n }}">
+                <button type="button" class="doc-thumb" onclick="docPreview('{{ psrc }}', 'Photo {{ p.n }}')" title="Preview">
+                    <img src="{{ psrc }}" alt="Photo {{ p.n }}, replaced" loading="lazy"></button>
+                <div class="doc-meta">
+                    <div class="doc-name">Photo {{ p.n }} · replaced</div>
+                    <div class="doc-sub">{{ (req.problems or [])|join(', ') or ('not an identity document' if req.kind == 'not_id' else 'too poor to read') }}{% if p.verdict %} · ID check {{ p.verdict }}{% endif %}</div>
+                    <div class="doc-sub"><span class="badge slate">The AI asked for a new one</span> {{ (req.at or '')[:16] }} · answered {{ (req.answered_at or '')[:16] }}</div>
+                </div>
+                <div class="doc-actions">
+                    <button type="button" class="btn btn-outline btn-xs" onclick="docPreview('{{ psrc }}', 'Photo {{ p.n }}')">Preview</button>
+                </div>
+            </div>
+            {% endfor %}
         </div>
         <div class="fact-cards mt-12">
             <div class="card" id="scan-fields">

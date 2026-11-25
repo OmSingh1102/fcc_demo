@@ -28,7 +28,7 @@ settings (kind "settings", id "screening"), not code.
 import hashlib
 import time
 
-from fincrime import benchmark, context as ctx, decision_model, watchlist
+from fincrime import benchmark, context as ctx, decision_model, photo_request, watchlist
 from fincrime.adapters import azure_docintel, didit, world_check
 from fincrime.data import vocab
 from fincrime.documents import id_scan, postprocess
@@ -66,6 +66,8 @@ def default_settings():
             # auto-verify (auto_verify below): which cases the AI closes without an analyst
             "auto_verify": True, "auto_no_hit": True, "auto_min_confidence": 90, "auto_dob_differs": True,
             "auto_person_lists": "Sanctions, PEP", "auto_qc_pct": 5,
+            # a bad photo (fincrime/photo_request): the AI asks the customer for a new one; a person after this many
+            "photo_request": True, "photo_request_max": 2,
             # the rules: what each ID check finding does, what each AI answer suggests for a hit, whether
             # auto-verify needs the ID verification's approval and what its read must agree on with the ID's
             "check_rules": dict(id_scan.CHECK_RULES), "ai_suggestion": dict(SUGGESTION),
@@ -381,8 +383,10 @@ def progress(case):
     ai = [h.get("ai") or {} for h in hits]
     reviewed = bool(sc) and not sc.get("error") and all(a.get("status") in ("done", "failed") for a in ai)
     closed = case.get("status") == "closed"
+    asked = (case.get("photo_request") or {}).get("status") == "waiting" and not closed
     steps = [("Submitted", case["at"], True),
-             ("ID Verification", case["at"] if case.get("read") else "", bool(case.get("read"))),
+             ("Waiting on a new photo" if asked else "ID Verification", case.get("photo_at") or case["at"] if case.get("read") and not asked else "",
+              bool(case.get("read")) and not asked),
              ("Data Screening", sc.get("at", "") if sc and not sc.get("error") else "", bool(sc) and not sc.get("error")),
              ("AI Review", max([a.get("at", "") for a in ai] or [sc.get("at", "")]) if reviewed else "", reviewed or closed),
              ("Completed", (case.get("closed") or {}).get("at", ""), closed)]
@@ -511,7 +515,15 @@ def case_summary(case, settings):
     if case.get("status") == "closed":
         return None
     settings = settings or {}
+    asked = case.get("photo_request") or {}
+    if asked.get("status") == "waiting":            # not with a person: with the customer (fincrime/photo_request)
+        what = ", ".join(asked.get("problems") or []) or ("not an identity document" if asked.get("kind") == "not_id" else "too poor to read")
+        return {"label": "Waiting on the customer", "tone": "blue", "waiting_on_customer": True,
+                "reasons": [f"The AI asked the customer for a new photo (photo {asked.get('n', 1)}: {what}) on {asked.get('at', '')[:16]}",
+                            "Nobody is screened until it comes; an analyst can take the case over instead"]}
     reasons, waiting, severe = [], [], False
+    if case.get("photo_handoff"):
+        reasons.append(case["photo_handoff"]["why"])
     read = case.get("read")
     if not read:
         reasons.append("The ID was not read: ask for a clearer photo, or upload it again")
@@ -578,8 +590,38 @@ _DOC_CHECKS = {"Expiry": "Not expired", "Printed fields against the MRZ": "Print
 RULE_EFFECT = {"fail": "Fail: the case never closes by itself", "warn": "Check: a person looks", "info": "Note only"}
 
 
-def _row(rule, state, detail="", by="", effect=""):
-    return {"rule": rule, "state": state, "detail": detail, "by": by, "effect": effect or RULE_EFFECT.get(state, "")}
+def _row(rule, state, detail="", by="", effect="", cost=""):
+    return {"rule": rule, "state": state, "detail": detail, "by": by, "effect": effect or RULE_EFFECT.get(state, ""), "cost": cost}
+
+
+def _money(x):
+    return f"${float(x or 0):.2f}"
+
+
+def _costs(steps, case, settings, reader):
+    """What each check costs, for the checklist's Cost column: code's are free,
+    the reader's are part of the one AI read, the ID vendor's and the
+    screening vendor's are paid per call (their prices on Settings)."""
+    dd, sc, model = settings.get("didit") or {}, case.get("screening") or {}, case.get("model") or {}
+    read_cost = model.get("cost")
+    paid_list = {"Didit AML": f"Paid: {_money(dd.get('aml_price'))} a screening (Didit)", "World-Check One": "Paid: the World-Check licence"}
+    for st in steps:
+        for r in st["rows"]:
+            if r["cost"]:
+                continue
+            by = r["by"] or ""
+            if by.startswith("Code"):
+                r["cost"] = "Free"
+            elif r["rule"] == "The ID was read":
+                r["cost"] = "-"
+            elif by == reader:
+                r["cost"] = ("Free (on this machine)" if model.get("model") == "tesseract-ocr" else
+                             f"In the AI read ({'$%.3f' % read_cost})" if isinstance(read_cost, (int, float)) else "In the AI read")
+            elif by in ("Didit", (case.get("idv") or {}).get("provider")) and by:
+                r["cost"] = ("Free (sandbox)" if didit.is_sandbox(case.get("idv") or {}) else
+                             f"Paid: {_money(dd.get('price_per_call'))} a check (Didit)") if case.get("idv") else "Paid when on (Didit)"
+            elif r["rule"].startswith(("Name screened", "No sanctions")):
+                r["cost"] = paid_list.get(list_name(sc), "Free (demo data)" if sc.get("source") == "stand-in" else "-")
 
 
 def checklist(case, settings):
@@ -611,6 +653,22 @@ def checklist(case, settings):
                          else _row(_READ_CHECKS["Fields the model is unsure of"], "ok", "None.", reader))
         state, detail = postprocess.row(case.get("extracted") or postprocess.process(read))
         read_rows.append(_row("The AI's JSON post-processed by code", state, detail, "Code, on the AI's JSON"))
+    for p in case.get("photos") or []:              # the photos before this one: each a request the customer answered
+        req = p.get("request") or {}
+        what = ", ".join(req.get("problems") or []) or ("not an identity document" if req.get("kind") == "not_id" else "too poor to read")
+        read_rows.append(_row(f"Photo {p.get('n', '')}: the AI asked for a new one", "info",
+                              f"{what}; asked {req.get('at', '')[:16]}, the new photo came {req.get('answered_at', '')[:16]}.",
+                              (p.get("model") or {}).get("label") or reader, "", cost="Free: the request is written by code"))
+    asked = case.get("photo_request") or {}
+    if asked.get("status") == "waiting" and case.get("status") != "closed":
+        read_rows.append(_row("New photo asked of the customer", "wait", asked.get("message", ""), reader,
+                              "Nobody is screened until it comes", cost="Free: the request is written by code"))
+    elif asked.get("status") == "taken over":
+        read_rows.append(_row("New photo asked of the customer", "warn", f"Taken over on {asked.get('taken_at', '')[:16]}: "
+                              "the case goes on with this photo.", asked.get("taken_by", ""), "A person decides", cost="-"))
+    elif case.get("photo_handoff"):
+        read_rows.append(_row("Sent to a person, not asked again", "warn", case["photo_handoff"]["why"] + ".", reader,
+                              "A person decides", cost="-"))
 
     doc_rows = []
     if read and is_id(read):
@@ -634,6 +692,16 @@ def checklist(case, settings):
         doc_rows.append(_row("AI document review", c["state"], c["detail"], reader) if c
                         else _row("AI document review", "na", "Not run: this read has no AI review (read before it was added, "
                                                               "or by a reader that returns text only)."))
+        c = found.get(id_scan.ALTERED_CHECK)
+        if c:
+            doc_rows.append(_row("No sign of editing", c["state"], c["detail"], reader))
+        elif "altered" in read:                     # read since the reader was asked; none seen
+            off = (settings.get("check_rules") or {}).get("altered") == id_scan.OFF
+            doc_rows.append(_row("No sign of editing", "na" if off else "ok", id_scan.OFF_NOTE if off
+                                 else "The reader saw nothing covered or changed on purpose.", reader))
+        c = found.get(photo_request.SAME_CHECK)
+        if c:
+            doc_rows.append(_row(photo_request.SAME_CHECK, c["state"], c["detail"], "Code, on both reads"))
     idv = case.get("idv") or {}
     who = idv.get("provider", "Didit")
     if not idv:
@@ -661,7 +729,9 @@ def checklist(case, settings):
     sc = case.get("screening") or {}
     screen_rows = []
     if not sc:
-        screen_rows.append(_row("Name screened on the watchlist", "na", "Not screened: the ID was not read as an identity document."))
+        screen_rows.append(_row("Name screened on the watchlist", "wait" if photo_request.waiting(case) else "na",
+                                "Not screened yet: it waits on the customer's new photo." if photo_request.waiting(case)
+                                else "Not screened: the ID was not read as an identity document."))
     elif sc.get("error"):
         screen_rows.append(_row("Name screened on the watchlist", "fail", sc["error"], list_name(sc)))
     elif not sc.get("hits"):
@@ -674,13 +744,16 @@ def checklist(case, settings):
                     else "AI: reviewing" if ai.get("status") == "pending" else "AI: no answer")
             detail = (f"{h.get('category', '')}; name match {h.get('score')}% ({h.get('strength', '')}); date of birth "
                       f"{(h.get('dob_result') or 'unknown').lower()}; country {(h.get('country_result') or 'unknown').lower()}. {said}.")
+            cost = f"AI decision ({'$%.3f' % ai['cost']})" if isinstance(ai.get("cost"), (int, float)) else "-"
             if res:
                 state = {"False positive": "ok", "True match": "fail", "Possible match": "warn"}.get(res.get("status"), "warn")
                 screen_rows.append(_row(f"Hit: {h['name']} ({h['uid']})", state, detail + f" Outcome: {res['status']}.",
-                                        res.get("by", ""), "Cleared by the AI screening rule" if res.get("auto") else "An analyst's outcome"))
+                                        res.get("by", ""), "Cleared by the AI screening rule" if res.get("auto") else "An analyst's outcome",
+                                        cost=cost))
             else:
                 screen_rows.append(_row(f"Hit: {h['name']} ({h['uid']})", "wait" if ai.get("status") == "pending" else "warn",
-                                        detail + f" Waiting for an analyst: {_hit_reason(h, settings)}.", "AI", "A person gives the outcome"))
+                                        detail + f" Waiting for an analyst: {_hit_reason(h, settings)}.", "AI", "A person gives the outcome",
+                                        cost=cost))
 
     if case.get("status") == "closed":
         c = case.get("closed") or {}
@@ -689,10 +762,13 @@ def checklist(case, settings):
     else:
         summary = case_summary(case, settings) or {}
         reasons = summary.get("reasons") or []
-        outcome_rows = [_row(summary.get("label", "Open"), "wait" if summary.get("label") == "In progress" else "warn",
-                             "; ".join(reasons[:2]) + ("; …" if len(reasons) > 2 else ""), "", "A person decides")]
+        customer = summary.get("label") == "Waiting on the customer"
+        outcome_rows = [_row(summary.get("label", "Open"), "wait" if summary.get("label") in ("In progress", "Waiting on the customer") else "warn",
+                             "; ".join(reasons[:2]) + ("; …" if len(reasons) > 2 else ""), "",
+                             "The customer sends a new photo" if customer else "A person decides", cost="-")]
     steps = [{"step": "1 · Read the ID", "rows": read_rows}, {"step": "2 · Check the document: SOP rules and fraud", "rows": doc_rows},
              {"step": "3 · Screen the name", "rows": screen_rows}, {"step": "4 · Outcome", "rows": outcome_rows}]
+    _costs(steps, case, settings, reader)
     counted = [r["state"] for s in steps[:3] for r in s["rows"]]
     totals = {k: counted.count(k) for k in ("ok", "fail", "warn", "wait", "info", "na")}
     return {"steps": steps, "totals": totals, "rules": len(counted)}
