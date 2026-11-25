@@ -53,13 +53,13 @@ class NumberTests(unittest.TestCase):
     def test_the_free_numbers_and_a_runs_summary(self):
         ctx.load()
         ok, flagged, gap = a_case("SCAN-N1"), a_case("SCAN-N2", document_number="123"), a_case("SCAN-N3")
-        gap["read"]["issuing_country"] = "Sweden"
+        gap["read"]["issuing_country"] = "Japan"
         gap["checks"] = fcc.id_scan.checks(gap["read"])
         old = a_case("SCAN-N4")
         old["checks"] = [c for c in old["checks"] if c["label"] != fcc.id_scan.CONTEXT_CHECK]
         f = context_eval.free([ok, flagged, gap, old])
         self.assertEqual(f["rules"], {"ok": 1, "flagged": 1, "na": 1, "before": 1})
-        self.assertEqual(f["gaps"], [("Passport · Sweden", 1)])
+        self.assertEqual(f["gaps"], [("Passport · Japan", 1)])
         self.assertEqual((f["with_context"], f["without_context"]), (0, 4))
         run = {"rows": [{"answer": "True match", "without": {"status": "done", "suggested": "False positive"},
                          "with": {"status": "done", "suggested": "True match"}},

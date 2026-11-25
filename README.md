@@ -493,7 +493,8 @@ countries, document type, who uses it, and for a document the rules the
 checks hold it to: `number_format`, `number_check: verhoeff`,
 `valid_years`), then the knowledge. Twenty entries to start, and the
 analysts' lessons (below): any passport
-(ICAO 9303); the US, UK, Indian and Vietnamese passports; the Vietnamese
+(ICAO 9303); the US, UK, Indian and Vietnamese passports (and since the
+French, Swedish, German, Canadian and Australian ones); the Vietnamese
 chip ID card; US driving licences and state ID cards; Aadhaar; PAN;
 Vietnamese, Indian, Spanish/Portuguese, Arabic, Chinese and English-speaking
 names; US, Indian and Vietnamese addresses; the signs of a fake; and a fraud

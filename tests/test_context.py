@@ -58,7 +58,7 @@ class EntryTests(unittest.TestCase):
         for e in ctx.entries():
             self.assertTrue(e["title"] and e["kind"] in dict(ctx.KINDS) and e["used_by"], e["id"])
         cov = ctx.coverage()
-        self.assertEqual([r["code"] for r in cov["documents"]], ["IND", "USA", "VNM", "GBR"])
+        self.assertEqual([r["code"] for r in cov["documents"]], ["IND", "USA", "VNM", "AUS", "CAN", "FRA", "DEU", "SWE", "GBR"])
         india = cov["documents"][0]
         self.assertEqual(([d for d, _ in india["documents"]], india["names"]["id"], india["addresses"]["id"]),
                          (["Aadhaar card", "Passport", "PAN card"], "names-indian", "addresses-ind"))
@@ -90,10 +90,10 @@ class EntryTests(unittest.TestCase):
                                                           "lessons-screening"])
         self.assertEqual([e["id"] for e in ctx.matched(a_read("Aadhaar card"))], ["aadhaar-ind", "names-indian", "addresses-ind",
                                                                                     "lessons-screening"])
-        self.assertEqual([e["id"] for e in ctx.matched(a_read(country="Sweden", nationality="SWE"))], ["passport-icao", "lessons-screening"])
+        self.assertEqual([e["id"] for e in ctx.matched(a_read(country="Japan", nationality="JPN"))], ["passport-icao", "lessons-screening"])
         self.assertEqual(ctx.matched(a_read("Not an identity document")), [])
         self.assertEqual(ctx.rules_entry(us)["id"], "passport-usa")
-        self.assertIsNone(ctx.rules_entry(a_read(country="Sweden", nationality="SWE")))    # the every-country entry gives no rules
+        self.assertIsNone(ctx.rules_entry(a_read(country="Japan", nationality="JPN")))    # the every-country entry gives no rules
 
 
 class CheckTests(unittest.TestCase):
@@ -121,9 +121,13 @@ class CheckTests(unittest.TestCase):
         self.assertEqual(rule_row(a_read("PAN card", document_number="ABCCU1234F"))["state"], "warn")           # a company's
         uk = a_read(country="United Kingdom", document_number="548213097", date_of_issue="2017-03-01", date_of_expiry="2027-11-30")
         self.assertEqual(rule_row(uk)["state"], "ok")                                     # 10 years 9 months, before Sept 2018
-        none = rule_row(a_read(country="Sweden", nationality="SWE"))
+        none = rule_row(a_read(country="Japan", nationality="JPN"))
         self.assertEqual(none["state"], "na")
-        self.assertIn("no rules yet for this passport (Sweden)", none["detail"])
+        self.assertIn("no rules yet for this passport (Japan)", none["detail"])
+        for country, number in (("France", "19FR44821"), ("Sweden", "91552038"), ("Germany", "C01X00T47"), ("Canada", "AB123456"),
+                                ("Australia", "PA1234567")):
+            self.assertEqual(rule_row(a_read(country=country, document_number=number))["state"], "ok", country)
+        self.assertEqual(rule_row(a_read(country="Germany", document_number="CA1X00T47"))["state"], "warn")   # a vowel
         self.assertEqual(id_scan.verdict({"read": a_read(), "checks": id_scan.checks(a_read(document_number="123"))}), "Check")
         # a rule like the others on Settings: fail, a note only, or off
         self.assertEqual(rule_row(a_read(document_number="123"), rules={"context": "fail"})["state"], "fail")
