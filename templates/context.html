@@ -169,7 +169,7 @@
         <tr id="ctx-row-{{ e.id }}"><td><a class="strong" href="{{ url_for('context_entry', entry_id=e.id) }}">{{ e.title }}</a>{% if e.documents %}<div class="tiny muted">{{ e.documents|join(', ') }}</div>{% endif %}</td>
             <td class="small">{{ 'Every country' if e.countries == ['*'] else e.countries|join(', ') }}</td>
             <td class="small ctx-uses">{% for u in e.used_by %}<span class="tag" title="{{ uses[u] }}">{{ {'reader': 'Reader', 'decision': 'Hit decision', 'checks': 'Checks'}[u] }}</span>{% endfor %}</td>
-            {% if kind == 'document' %}<td class="small">{% set r = [] %}{% if e.number_format %}{% set _ = r.append('number format') %}{% endif %}{% if e.number_check %}{% set _ = r.append('check digit') %}{% endif %}{% if e.valid_years %}{% set _ = r.append('validity') %}{% endif %}{{ r|join(' · ') or '—' }}</td>{% endif %}
+            {% if kind == 'document' %}<td class="small">{% set r = [] %}{% if e.number_format %}{% set _ = r.append('number format') %}{% endif %}{% if e.number_check %}{% set _ = r.append('check digit' if e.number_check == 'verhoeff' else 'date of birth in the number') %}{% endif %}{% if e.valid_years %}{% set _ = r.append('validity') %}{% endif %}{{ r|join(' · ') or '—' }}</td>{% endif %}
             <td class="small nowrap">v{{ e.n }}{% if e.by %}<div class="tiny muted">{{ e.by|who }}</div>{% endif %}</td></tr>
         {% endfor %}
         </tbody>

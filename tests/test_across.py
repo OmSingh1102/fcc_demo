@@ -136,8 +136,9 @@ class RuleTests(unittest.TestCase):
         aadhaar = next(n for n in india["documents"] if n["id"] == "aadhaar-ind")
         self.assertIn("rules: number format, check digit", aadhaar["facts"])
         self.assertIn("rejects on: a screen capture or a copy", aadhaar["facts"])
-        self.assertEqual(len(countries["FRA"]["gaps"]), 2)                          # no names, no addresses entry yet
-        self.assertIn("no names entry", countries["FRA"]["gaps"][0])
+        self.assertEqual(countries["FRA"]["gaps"], [])                               # names and addresses since F
+        self.assertEqual(len(countries["AUS"]["gaps"]), 1)                          # no addresses entry yet
+        self.assertIn("no addresses entry", countries["AUS"]["gaps"][0])
         every = {n["id"]: n["feeds"] for n in o["every"]}
         self.assertEqual(every["across-applications"], ["across"])
         self.assertIn("reject", every["passport-icao"])
@@ -237,7 +238,7 @@ class FlowTests(unittest.TestCase):
     def test_the_pages_say_it(self):
         c = self.client()
         page = c.get("/context").data.decode("utf-8")
-        for needle in ('id="ctx-ontology"', "How the knowledge connects", 'id="ctx-onto-IND"', 'id="ctx-onto-gaps-FRA"',
+        for needle in ('id="ctx-ontology"', "How the knowledge connects", 'id="ctx-onto-IND"', 'id="ctx-onto-gaps-AUS"',
                        'id="ctx-onto-node-across-applications"', "Comparing applications", 'id="ctx-onto-kind-fraud"'):
             self.assertIn(needle, page)
         self.assertLess(page.index('id="ctx-impact"'), page.index('id="ctx-ontology"'))

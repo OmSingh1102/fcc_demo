@@ -58,7 +58,7 @@ class EntryTests(unittest.TestCase):
         for e in ctx.entries():
             self.assertTrue(e["title"] and e["kind"] in dict(ctx.KINDS) and e["used_by"], e["id"])
         cov = ctx.coverage()
-        self.assertEqual([r["code"] for r in cov["documents"]], ["IND", "USA", "VNM", "AUS", "CAN", "FRA", "DEU", "SWE", "GBR"])
+        self.assertEqual([r["code"] for r in cov["documents"]], ["IND", "USA", "FRA", "DEU", "GBR", "VNM", "AUS", "CAN", "SWE"])
         india = cov["documents"][0]
         self.assertEqual(([d for d, _ in india["documents"]], india["names"]["id"], india["addresses"]["id"]),
                          (["Aadhaar card", "Passport", "PAN card"], "names-indian", "addresses-ind"))
@@ -133,6 +133,26 @@ class CheckTests(unittest.TestCase):
         self.assertEqual(rule_row(a_read(document_number="123"), rules={"context": "fail"})["state"], "fail")
         self.assertEqual(rule_row(a_read(document_number="123"), rules={"context": "off"})["state"], "na")
         self.assertFalse([c for c in id_scan.checks(a_read("Not an identity document")) if c["label"] == id_scan.CONTEXT_CHECK])
+
+    def test_the_new_documents_are_held_to_their_entries(self):
+        # a UK driver number carries the holder's date of birth: 753116 is 11 March 1976 (a woman: the month plus 50)
+        uk = dict(country="United Kingdom", date_of_birth="1976-03-11", date_of_issue="2020-01-10", date_of_expiry="2030-01-09")
+        row = rule_row(a_read("Driving licence", document_number="MORGA 753116 SM9IJ", **uk))
+        self.assertEqual(row["state"], "ok")
+        self.assertIn("Fits a UK driving licence: number format, date of birth in the number, validity period", row["detail"])
+        self.assertTrue(ctx.dvla_ok("MORGA703116SM9IJ", date(1976, 3, 11)))                    # a man's: the month as it is
+        bad = rule_row(a_read("Driving licence", document_number="MORGA753116SM9IJ", **dict(uk, date_of_birth="1976-03-12")))
+        self.assertEqual(bad["state"], "warn")
+        self.assertIn("does not carry the date of birth 1976-03-12", bad["detail"])
+        self.assertIsNone(ctx.dvla_ok("MORGA", date(1976, 3, 11)))
+        # a German ID card: 9 characters, no vowels; 6 or 10 years
+        de = dict(country="Germany", date_of_issue="2021-05-03", date_of_expiry="2031-05-02")
+        self.assertEqual(rule_row(a_read("National ID card", document_number="L01X00T47", **de))["state"], "ok")
+        self.assertEqual(rule_row(a_read("National ID card", document_number="LA1X00T47", **de))["state"], "warn")
+        # a French ID card: the 2021 card's 9 characters or the old card's 12 digits; an old adult card runs 15 years
+        fr = dict(country="France", date_of_issue="2012-04-02", date_of_expiry="2027-04-01")
+        self.assertEqual(rule_row(a_read("National ID card", document_number="120475301234", **fr))["state"], "ok")
+        self.assertEqual(ctx.decision_entry(a_read("National ID card", country="France"))["rejects_on"], ["image_signs"])
 
     def test_the_checklist_shows_the_rule(self):
         case = {"read": a_read(), "checks": id_scan.checks(a_read()), "model": {"label": "Claude Opus 4.8"}}

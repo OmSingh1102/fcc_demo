@@ -47,7 +47,7 @@ DIR = Path(__file__).parent / "data" / "context"
 KINDS = (("document", "Documents"), ("names", "Names"), ("addresses", "Addresses"), ("fraud", "Fraud signs"),
          ("lessons", "Lessons from analysts"))
 USES = (("reader", "the AI reading an ID"), ("decision", "the AI deciding a watchlist hit"), ("checks", "the document checks"))
-CHECKS = ("verhoeff",)
+CHECKS = ("verhoeff", "dvla")
 HEADER_KEYS = ("title", "kind", "countries", "document", "used_by", "reader_note", "fields", "number_format", "number_note",
                "number_check", "valid_years", "rejects_on", "photo_tips", "compares")
 ID_RE = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
@@ -419,6 +419,20 @@ def verhoeff_ok(digits):
     return c == 0
 
 
+def dvla_ok(number, born):
+    """Does a UK driver number carry this date of birth? Characters 6 to 11
+    are the decade digit, the month (plus 50 for a woman), the day and the
+    year digit (DVLA). None when the number is too short to say."""
+    digits = number[5:11]
+    if len(number) < 11:
+        return None
+    if not digits.isdigit():
+        return False
+    month = int(digits[1:3])
+    return (int(digits[0]) == born.year // 10 % 10 and (month if month <= 12 else month - 50) == born.month
+            and int(digits[3:5]) == born.day and int(digits[5]) == born.year % 10)
+
+
 def a(title):
     """The title with its article: an Indian passport, a United States passport."""
     return ("an " if title[:1].upper() in "AEIO" else "a ") + title
@@ -451,6 +465,14 @@ def document_findings(read, parse_date):
                     passed.append("check digit")
                 else:
                     found.append(f"The number {f.get('document_number')} fails its check digit (Verhoeff)")
+            born = parse_date(f.get("date_of_birth"))
+            if entry["number_check"] == "dvla" and born:
+                ok = dvla_ok(number, born)
+                if ok:
+                    passed.append("date of birth in the number")
+                elif ok is False:
+                    found.append(f"The driver number {f.get('document_number')} does not carry the date of birth {born.isoformat()}: "
+                                 "its characters 6 to 11 are the holder's (decade, month, plus 50 for a woman, day, year)")
         else:
             found.append(f"The number {f.get('document_number')} is not in {a(entry['title'])}'s format"
                          + (f": {entry['number_note']}" if entry["number_note"] else ""))
@@ -640,7 +662,9 @@ def _facts(entry):
     """A few words on what the entry gives each decision it feeds."""
     from fincrime import auto_reject
     out = []
-    rules = [w for w, on in (("number format", entry.get("number_format")), ("check digit", entry.get("number_check")),
+    rules = [w for w, on in (("number format", entry.get("number_format")),
+                             ("check digit" if entry.get("number_check") == "verhoeff" else "date of birth in the number",
+                              entry.get("number_check")),
                              ("validity", entry.get("valid_years"))) if on]
     if rules and "checks" in feeds(entry):
         out.append("rules: " + ", ".join(rules))
