@@ -583,6 +583,23 @@ again, when the reader sees signs of editing (a new reader field,
 `altered`, and its own rule on the rules card), after the Nth bad photo
 (Settings, 2 by default: the AI asks once), or when an analyst presses
 *Take it over instead*. Settings has the switch.
+**Reject by itself** (`fincrime/auto_reject.py`). An ID that cannot be
+accepted is rejected without an analyst. Settings (*Reject by itself*)
+chooses which findings reject; by default an expired document, printed
+details that differ from the MRZ, and an image that is not a camera photo of
+the document (a new reader field, `image_signs`: a screen capture, a printed
+copy, a photo of a photo; its own rule, *Image checks*). Didit's decline
+rejects too when ticked (off by default: Didit declines every drawn
+sample). A finding on the image is judged before any new photo is asked
+for, because asking a fraudster again only warns them. The others are
+judged only on a photo good enough to trust: a blurred photo is asked for
+again, never rejected. The case closes as *Rejected* (`closed.rejected`)
+with its reasons and the customer's message: why, for an SOP reason ("it
+expired on …"); for a fraud reason only that their identity could not be
+verified. Nobody is screened. An analyst can *Reopen for a person*, and a
+reopened case is not rejected again. Rejections are counted apart on AI QA,
+How it works and Today vs our tool. A twelfth sample, a screenshot of a
+passport open in a photo viewer, shows the image check.
 **Today vs our tool** (`/today-vs-tool`, `fincrime/today_vs_tool.py`). The
 review meeting's question, step by step: what the team does today (as the
 meeting described it; one line each to correct), what the console does,

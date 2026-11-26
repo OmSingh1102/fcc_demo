@@ -143,7 +143,8 @@ def _where(scan):
     """Where a case is now: alone, analyst, qc, customer (the AI asked for a
     new photo: with nobody in the team) or waiting (for an analyst)."""
     if scan.get("status") == "closed":
-        return "alone" if (scan.get("closed") or {}).get("auto") else "analyst"
+        c = scan.get("closed") or {}
+        return "rejected" if c.get("rejected") else "alone" if c.get("auto") else "analyst"
     if photo_request.waiting(scan):
         return "customer"
     return "qc" if scan.get("qc_sample") else "waiting"
@@ -198,7 +199,8 @@ def flow(scans, rows):
             + [("ok", "Cleared by the AI screening rule", keys["auto"])],
          "person": to_analyst},
         {"id": "outcome", "kicker": "Human in the loop", "title": "Outcome", "n": len(scans), "unit": "case", "lines": [
-            ("ok", "Closed by the AI alone", where["alone"]), ("info", "Closed by an analyst", where["analyst"]),
+            ("ok", "Closed by the AI alone", where["alone"]), ("fail", "Rejected by the AI", where["rejected"]),
+            ("info", "Closed by an analyst", where["analyst"]),
             ("warn", "QC sample: kept for a person", where["qc"]), ("wait", "Waiting for an analyst", where["waiting"])]
             + ([("wait", "Waiting on the customer: a new photo", where["customer"])] if where["customer"] else []),
          "person": where["qc"] + where["waiting"]},
@@ -219,7 +221,8 @@ def _bar(parts, of):
 def charts(scans, rows, dd):
     where = Counter(_where(s) for s in scans)
     keys = Counter(r["key"] for r in rows)
-    cases = _bar([("alone", "Closed by the AI alone", where["alone"]), ("qc", "QC sample: kept for a person", where["qc"]),
+    cases = _bar([("alone", "Closed by the AI alone", where["alone"]), ("rejected", "Rejected by the AI", where["rejected"]),
+                  ("qc", "QC sample: kept for a person", where["qc"]),
                   ("analyst", "Closed by an analyst", where["analyst"]), ("waiting", "Waiting for an analyst", where["waiting"]),
                   ("customer", "Waiting on the customer: a new photo", where["customer"])], "case")
     hits = _bar([("agreed", "The analyst agreed", keys["agreed"]), ("overridden", "Overridden by the analyst", keys["overridden"]),
@@ -244,6 +247,7 @@ def page(scans, settings):
             "photos": photos_asked(scans),
             "totals": {"cases": len(scans), "open": sum(s.get("status", "open") == "open" for s in scans),
                        "customer": sum(photo_request.waiting(s) for s in scans),
+                       "rejected": sum(bool(s.get("status") == "closed" and (s.get("closed") or {}).get("rejected")) for s in scans),
                        "closed_auto": len(gone), "closed_analyst": sum(s.get("status") == "closed" and not (s.get("closed") or {}).get("auto")
                                                                        for s in scans),
                        "hits": len(rows), "suggested": sum(r["suggested"] != "" for r in rows), "scored": len(scored),

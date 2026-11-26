@@ -13,7 +13,7 @@ A and B are written from Settings and the context layer each time the page
 is drawn, so they always say what the console does now; nothing in them is
 a second copy to keep in step.
 """
-from fincrime import context as ctx, photo_request
+from fincrime import auto_reject, context as ctx, photo_request
 from fincrime.documents import id_scan
 
 # What code (or the reader) measures for each rule of id_scan.RULES, in words.
@@ -23,6 +23,7 @@ MEASURES = {
     "photo_unreadable": "The reader cannot read the main fields: the photo is blurred, dark, cut off or covered.",
     "photo_problem": "The fields are read, but the photo is blurred, has glare, or is cut off or covered.",
     "altered": "The reader sees something changed or hidden on purpose: a sticker over a field, a pasted portrait, digits in another font.",
+    "image_signs": "The reader sees the image is not a camera photo of the document: a screen capture, a printed copy, a photo of a photo.",
     "fields_missing": "The name, date of birth and document number must all be read: nobody can be screened without them.",
     "uncertain": "A field the reader could not make out for certain (a character under glare).",
     "expired": "The expiry date is before today.",
@@ -51,13 +52,17 @@ def data_rules(settings, didit_on):
     {rule, measures, effect, severity, by, cost, then}."""
     rules, words = _severity(settings), dict(id_scan.SEVERITIES)
     asks = settings.get("photo_request", True)
+    rejects = auto_reject.chosen(settings)
     rows = []
     for key, label, _default in id_scan.RULES:
         state = rules[key]
         then = ""
-        if key in PHOTO_RULES and asks and state in ("fail", "warn"):
+        if key in rejects and state != id_scan.OFF:
+            then = "Rejects the case by itself" + (" (judged on the image, before any new photo is asked for)" if key in auto_reject.IMAGE
+                                                    else " (on a photo good enough to trust)")
+        elif key in PHOTO_RULES and asks and state in ("fail", "warn"):
             then = "The AI asks the customer for a new photo first (a person after the " + photo_request.nth(photo_request.most(settings)) + " bad one)"
-        elif key == "altered" and state in ("fail", "warn"):
+        elif key in auto_reject.IMAGE and state in ("fail", "warn"):
             then = "A person, never another request for a photo"
         rows.append({"key": key, "rule": label, "measures": MEASURES.get(key, ""), "severity": state,
                      "effect": words.get(state, state) + (" (always on)" if key in id_scan.ALWAYS_ON else ""),
@@ -104,6 +109,11 @@ def process(settings, reader, decider, source, sop_version, didit_on):
         ("Check the data rules", f"Every rule of Part A on what was read: the machine-readable zone, expiry, the age limit ({s.get('min_age', 18)}), "
          "the fields an ID must have, and the rules of the document's type in the context layer.", "Code (and the AI's own review)",
          "A rule set to Fail: the case never closes by itself. Check: a person looks. Note: shown, the case goes on."),
+        ("Reject what cannot be accepted", ("A finding Settings rejects on (" + ", ".join(auto_reject.RULE_LABEL[k].lower() for k in auto_reject.chosen(s))
+         + ") closes the case as Rejected, with its reasons; the customer is told why, or for fraud only that their identity could not be "
+         "verified. One on the image itself is judged before any new photo is asked for.") if auto_reject.chosen(s)
+         else "Switched off on Settings: no case is rejected by itself.", "The AI screening rule" if auto_reject.chosen(s) else "-",
+         "An analyst can reopen a rejected case for a person."),
         ("Is the document genuine?", "Didit checks the document is a real one of its type, not a copy, a capture or an edit."
          if didit_on else "Didit's check is off on Settings: not checked (the free rules of Part A still catch data that does not add up).",
          "Didit (paid)" if didit_on else "-", "Didit does not approve this very document: the case does not close by itself."

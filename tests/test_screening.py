@@ -284,7 +284,7 @@ class ScreeningBookPageTests(unittest.TestCase):
         self.assertTrue(r.headers["Location"].endswith("/overview"))                # signing in opens it
         page = c.get("/overview").data.decode("utf-8")
         for needle in ('id="lp-workflow"', 'id="lp-step-read"', 'id="lp-step-checks"', 'id="lp-step-screen"', 'id="lp-ai-calls"',
-                       'id="lp-human"', 'id="lp-qa"', 'id="lp-plugins"', 'id="lp-demo-data"', "Start the demo", "Try one of 11 sample IDs",
+                       'id="lp-human"', 'id="lp-qa"', 'id="lp-plugins"', 'id="lp-demo-data"', "Start the demo", "Try one of 12 sample IDs",
                        "Auto-verify off", "Stand-in World-Check (demo data)", "World-Check One (LSEG)", "LexisNexis, Dow Jones and others",
                        "Gemini", "Tesseract OCR", "Azure AI Document Intelligence"):
             self.assertIn(needle, page)
@@ -305,7 +305,7 @@ class ScreeningBookPageTests(unittest.TestCase):
 
     def test_sample_ids_are_made_up_and_read_as_an_upload_is(self):
         from fincrime.documents import samples, svg_cards
-        self.assertEqual(len(samples.SAMPLES), 11)
+        self.assertEqual(len(samples.SAMPLES), 12)
         expected_hits = {"adverse-media-dob-differs": "WC-814837", "pep-match": "WC-636638", "sanctions-match": "WC-409909"}
         for x in samples.SAMPLES:
             drawn = samples.svg(x["id"])
@@ -336,7 +336,7 @@ class ScreeningBookPageTests(unittest.TestCase):
         c = self.client()
         page = c.get("/scan").data.decode("utf-8")
         self.assertIn('id="scan-samples"', page)
-        self.assertEqual(page.count('class="sample-tile"'), 11)                        # all eleven, as pictures only
+        self.assertEqual(page.count('class="sample-tile"'), 12)                        # all twelve, as pictures only
         self.assertEqual(re.findall(r'class="sample-tile" id="sample-([a-z-]+)"', page), list(samples.SHOWN))
         for x in samples.shown():                                                   # nothing says what one should do
             self.assertNotIn(x["shows"], page)
@@ -484,7 +484,7 @@ class ScreeningBookPageTests(unittest.TestCase):
                        '<input type="hidden" name="next" value="application">'):
             self.assertIn(needle, page)                                                  # the import, then the list: one page
         self.assertLess(page.index('id="scan-form"'), page.index('id="scan-cases"'))
-        self.assertEqual(page.count('<input type="hidden" name="next" value="application">'), 12)  # the upload and the 11 samples
+        self.assertEqual(page.count('<input type="hidden" name="next" value="application">'), 13)  # the upload and the 12 samples
         self.assertNotIn('href="/application"', page)                                   # no second menu item
         r = c.get("/application")
         self.assertTrue(r.headers["Location"].endswith("/scan#scan-form"))              # the old address: the import on Cases

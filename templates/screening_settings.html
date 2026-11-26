@@ -240,8 +240,24 @@
         <label>Bad photos before a person looks
             <input class="input" type="number" name="photo_request_max" min="2" max="5" value="{{ s.photo_request_max }}"{% if not can_edit %} disabled{% endif %}>
             <span class="tiny muted">2: the AI asks once; if the new photo cannot be used either, a person takes over</span></label>
-        <div class="field">Always a person, never another request
-            <span class="tiny muted" style="font-weight:400">when the reader sees signs of editing (a field covered on purpose, a pasted portrait: the rules card's "signs of editing" finding), and when an analyst takes the case over from the request. A new photo that names someone else than the one before asks a person to look.</span></div>
+        <div class="field" id="photo-always-person">Always a person, never another request
+            <span class="tiny muted" style="font-weight:400">when the reader sees signs of editing (a field covered on purpose, a pasted portrait), or an image that is a screen capture, a printed copy or a photo of a photo (unless the card below rejects it), and when an analyst takes the case over from the request. A new photo that names someone else than the one before asks a person to look.</span></div>
+    </div>
+</div>
+
+<div class="card mt-12" id="settings-reject">
+    <div class="card-head"><div><div class="card-title">Reject by itself: an ID that cannot be accepted</div>
+        <div class="card-sub">the case closes as Rejected with its reasons, and the customer is told (why, for an SOP reason; only that their identity could not be verified, for a fraud one). An analyst can reopen it. A finding switched off on the rules card is not checked, so it never rejects</div></div>
+        <span class="badge {{ 'rose' if s.auto_reject else 'slate' }}">{{ 'On' if s.auto_reject else 'Off' }}</span></div>
+    <div class="card-body settings-grid">
+        <input type="hidden" name="reject_form" value="1">
+        <label><span><input type="checkbox" name="auto_reject" value="1" id="reject-on"{% if s.auto_reject %} checked{% endif %}{% if not can_edit %} disabled{% endif %}> The AI rejects a case by itself</span>
+            <span class="tiny muted">off: each finding does what the rules card says (a person looks)</span></label>
+        <div class="field" style="grid-column:1 / -1">Reject when it finds
+            <span class="reject-opts">{% for key in rejectable %}<span class="reject-opt"><input type="checkbox" name="reject_{{ key }}" value="1" id="reject-{{ key }}"{% if key in s.auto_reject_on %} checked{% endif %}{% if not can_edit %} disabled{% endif %}> <label for="reject-{{ key }}">{{ rule_label[key] }}{% if key in reject_image %} <span class="tag" title="Judged before a new photo is asked for: asking a fraudster again only warns them">on the image</span>{% endif %}</label></span>{% endfor %}</span>
+            <span class="tiny muted" style="font-weight:400">the others are judged only on a photo good enough to trust: a blurred photo is asked for again, never rejected</span></div>
+        <label><span><input type="checkbox" name="auto_reject_didit" value="1" id="reject-didit"{% if s.auto_reject_didit %} checked{% endif %}{% if not can_edit %} disabled{% endif %}> and when Didit declines the document</span>
+            <span class="tiny muted">when Didit's check is on. Didit declines every drawn sample ID: leave this off to rehearse with the samples</span></label>
     </div>
 </div>
 

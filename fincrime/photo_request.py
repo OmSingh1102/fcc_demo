@@ -109,9 +109,10 @@ def plan(case, settings):
     out = {"action": "", "why": "", "problem": found}
     if not found or case.get("status") == "closed" or not (settings or {}).get("photo_request", True):
         return out
-    if (case.get("read") or {}).get("altered"):
-        return dict(out, action="person", why="The reader sees signs of editing on the document: a person looks, "
-                                                "and the customer is not asked for another photo")
+    if (case.get("read") or {}).get("altered") or (case.get("read") or {}).get("image_signs"):
+        what = "signs of editing on the document" if case["read"].get("altered") else "that the image is " + " or ".join(
+            "a " + x for x in case["read"]["image_signs"]) + ", not a photo of the document"
+        return dict(out, action="person", why=f"The reader sees {what}: a person looks, and the customer is not asked for another photo")
     n, limit = bad_photos(case), most(settings)
     if n >= limit:
         return dict(out, action="person", why=f"{n} photos could not be used ({limit} on Settings before a person looks): "

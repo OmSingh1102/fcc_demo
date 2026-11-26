@@ -46,8 +46,8 @@ from fincrime.analytics.queues import QueueConsole
 from fincrime.analytics.routing_console import RoutingConsole
 from fincrime.analytics.trackers import TrackerConsole, to_csv
 from fincrime.analytics.work import WorkConsole
-from fincrime import (ai_qa, benchmark, context as context_layer, context_eval, decision_model, id_screening, lessons, photo_request,
-                      sop_parts, today_vs_tool, upload_eval, watchlist)
+from fincrime import (ai_qa, auto_reject, benchmark, context as context_layer, context_eval, decision_model, id_screening, lessons,
+                      photo_request, sop_parts, today_vs_tool, upload_eval, watchlist)
 from fincrime.data import vocab
 from fincrime.data import recon_book
 from fincrime.data.loader import SEED_VERSION, book_from, index_by_id, load_seed, relabel
@@ -1979,6 +1979,7 @@ def overview():
         decider_label=labels.get(s["decision_model"], s["decision_model"]), source_key=src,
         source_label=id_screening.source_label(s), idv_on=idv_on, dd_ready=dd_ready,
         fails=[label for key, label, _ in id_scan.RULES if rule.get(key) == "fail"],
+        rejects=[auto_reject.RULE_LABEL[k] for k in auto_reject.chosen(s) if rule.get(k) != id_scan.OFF],
         looks=[label for key, label, _ in id_scan.RULES if rule.get(key) == "warn"], n_checks=len(id_scan.RULES) - len(id_scan.AI_RULES),
         review_rule=dict(id_scan.SEVERITIES).get(rule.get("ai_review"), ""),
         offs=[label for key, label, _ in id_scan.RULES if rule.get(key) == id_scan.OFF],
@@ -2164,12 +2165,13 @@ def scan_id():
         scans = _scans()
         status = request.args.get("status", "")
         kind = lambda s: ("customer" if photo_request.waiting(s) else "open" if s.get("status", "open") == "open"   # noqa: E731
+                          else "rejected" if (s.get("closed") or {}).get("rejected")
                           else "auto" if (s.get("closed") or {}).get("auto") else "closed")
         shown = [s for s in scans if not status or kind(s) == status]
         return render_template("scan.html", models=[m for m in _readers() if m["id"] != OCR_READER["id"]],
                                default_model=SCREEN_SETTINGS["reader_model"], ocr_ready=ocr.available(),
                                model_ready=id_scan.model_ready(), scans=shown, status=status,
-                               counts={k: sum(1 for s in scans if kind(s) == k) for k in ("open", "customer", "auto", "closed")} | {"all": len(scans)},
+                               counts={k: sum(1 for s in scans if kind(s) == k) for k in ("open", "customer", "auto", "rejected", "closed")} | {"all": len(scans)},
                                auto_on=SCREEN_SETTINGS.get("auto_verify"), watched=sum(1 for s in scans if _watched(s)),
                                source=id_screening.source_label(SCREEN_SETTINGS), outcome=id_screening.outcome,
                                samples=samples.shown(), sample_cost=_sample_cost())
@@ -2300,13 +2302,25 @@ def _after_read(record, at):
     bad photo is answered by the AI asking the customer for a new one
     (fincrime/photo_request), and the case waits; otherwise the person is
     searched, the ID goes to the verification service, and the rule runs on
-    a case with no hit (hits wait for the AI)."""
-    plan = photo_request.plan(record, SCREEN_SETTINGS)
+    a case with no hit (hits wait for the AI). A finding Settings rejects on
+    (fincrime/auto_reject) closes the case as Rejected instead: one on the
+    image itself before any new photo is asked for, the others only on a
+    photo good enough to trust."""
+    s = SCREEN_SETTINGS
+    reasons = auto_reject.found(record, s, auto_reject.IMAGE)
+    if reasons:
+        auto_reject.reject(record, reasons, s, at)
+        return
+    plan = photo_request.plan(record, s)
     if plan["action"] == "ask":
         photo_request.ask(record, plan["problem"], at)
         return
     if plan["action"] == "person":
         record["photo_handoff"] = {"at": at, "why": plan["why"]}
+    reasons = auto_reject.found(record, s) if plan["problem"] is None else []
+    if reasons:
+        auto_reject.reject(record, reasons, s, at)
+        return
     _screen_now(record, at)
 
 
@@ -2385,7 +2399,11 @@ def _idv_job(scan_id):
 
     def land(r):
         r["idv"] = res
-        id_screening.auto_verify(r, SCREEN_SETTINGS)
+        reasons = auto_reject.didit_found(r, SCREEN_SETTINGS)      # Didit declined it, and Settings rejects on that
+        if reasons:
+            auto_reject.reject(r, reasons, SCREEN_SETTINGS, res["at"])
+        else:
+            id_screening.auto_verify(r, SCREEN_SETTINGS)
     _screen_update(scan_id, land)
 
 
@@ -2667,7 +2685,7 @@ def _application(rec):
     summary = id_screening.case_summary(rec, SCREEN_SETTINGS) or {}
     if rec.get("status") == "closed":
         out = closed.get("outcome") or id_screening.outcome(rec)
-        status = {"label": "Auto-verified" if closed.get("auto") else f"Closed: {out}",
+        status = {"label": "Rejected by the AI" if closed.get("rejected") else "Auto-verified" if closed.get("auto") else f"Closed: {out}",
                   "tone": "emerald" if out in ("No match", "Cleared") else "rose", "by": closed.get("by", ""), "at": closed.get("at", "")}
     elif rec.get("qc_sample"):
         status = {"label": "QC sample: with a person", "tone": "amber", "by": "", "at": ""}
@@ -2820,6 +2838,9 @@ def _photo_back(scan_id):
 
 def _photo_outcome(rec):
     """The flash after a new photo: what the console did with it."""
+    if auto_reject.is_rejected(rec):
+        return ("The new photo was read, and the AI rejected the ID: "
+                + "; ".join(r["label"] for r in rec["rejection"]["reasons"]) + "."), "error"
     if photo_request.waiting(rec):
         return f"The new photo could not be used either: the AI asked the customer again (photo {rec['photo_request']['n']}).", "error"
     if rec.get("photo_handoff"):
@@ -2858,6 +2879,31 @@ def scan_photo(scan_id):
             if message:
                 flash(message, "error")
     return redirect(back)
+
+
+@app.route("/scan/<scan_id>/reopen", methods=["POST"])
+def scan_reopen(scan_id):
+    """An analyst reopens a case the AI rejected: it goes on through the
+    workflow (screened, its hits to the AI) and stays with a person."""
+    _scan(scan_id)
+    err, at = [], dates.now_str()
+
+    def apply(r):
+        try:
+            auto_reject.reopen(r, _actor(), at)
+        except ValueError as exc:
+            err.append(str(exc))
+            return
+        _screen_now(r, at)
+    rec = _screen_update(scan_id, apply)
+    if not err:
+        _screen_queue(scan_id, why="reopened")
+        if (rec.get("idv") or {}).get("status") == "pending":
+            _idv_start(scan_id)
+    flash(err[0] if err else "Reopened: the case is with a person now"
+          + (", and the person was screened." if rec.get("screening") else "; nobody could be screened on this ID."),
+          "error" if err else "success")
+    return redirect(_photo_back(scan_id))
 
 
 @app.route("/scan/<scan_id>/photo/takeover", methods=["POST"])
@@ -2990,7 +3036,8 @@ def _scan_export(rec):
                                                                   "strength", "dob_result", "country_result", "ai", "resolution")}
                                           for h in sc.get("hits") or []]},
             "closed": rec.get("closed"), "reference": rec.get("reference", ""), "uploaded_by": rec.get("by", ""),
-            "auto_verified": bool((rec.get("closed") or {}).get("auto")), "qc_sample": bool(rec.get("qc_sample")),
+            "auto_verified": bool((rec.get("closed") or {}).get("auto")) and not (rec.get("closed") or {}).get("rejected"),
+            "auto_rejected": auto_reject.is_rejected(rec), "rejection": rec.get("rejection"), "qc_sample": bool(rec.get("qc_sample")),
             "id_verification": rec.get("idv") and dict(rec["idv"], sandbox=didit.is_sandbox(rec["idv"]),
                                                        approved=id_screening.idv_approved(rec, SCREEN_SETTINGS)[0],
                                                        differs=[{"field": w, "verification": a, "id": b}
@@ -3256,6 +3303,9 @@ def screening_settings():
                 flash(f"Bad photos before a person looks: {lo} to {hi}.", "error")
                 return redirect(url_for("screening_settings"))
             s.update(photo_request=bool(f.get("photo_request")), photo_request_max=most)
+        if f.get("reject_form"):                    # the reject card was on the page: unticked boxes are off
+            s.update(auto_reject=bool(f.get("auto_reject")), auto_reject_didit=bool(f.get("auto_reject_didit")),
+                     auto_reject_on=[k for k in auto_reject.REJECTABLE if f.get("reject_" + k)])
         s.update(reader_model=f.get("reader_model") if f.get("reader_model") in reader_ids else s["reader_model"],
                  decision_model=f.get("decision_model") if f.get("decision_model") in decision_ids else s["decision_model"],
                  examples=examples, name_threshold=threshold, max_hits=max_hits)
@@ -3298,6 +3348,7 @@ def screening_settings():
                            team=s.get("team") or [{"name": a["name"], "email": a["email"], "roles": a["roles"]} for a in ANALYSTS],
                            team_roles=TEAM_ROLES,
                            check_rules=id_scan.RULES, severities=id_scan.SEVERITIES, severity_label=dict(id_scan.SEVERITIES), always_on=id_scan.ALWAYS_ON,
+                           rejectable=auto_reject.REJECTABLE, reject_image=auto_reject.IMAGE, rule_label=auto_reject.RULE_LABEL,
                            ai_answers=decision_model.OUTCOMES, default_suggestion=id_screening.SUGGESTION,
                            resolutions=id_screening.RESOLUTIONS, idv_fields=id_screening.IDV_FIELDS,
                            source=id_screening.source_label(s), can_edit="QC" in _levels(), model_ready=id_scan.model_ready(),

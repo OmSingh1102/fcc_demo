@@ -79,6 +79,7 @@
         <a class="tab chip {% if status == 'open' %}active{% endif %}" href="{{ url_for('scan_id', status='open') }}">Needs an analyst <span class="n">{{ counts.open }}</span></a>
         {% if counts.customer or status == 'customer' %}<a class="tab chip {% if status == 'customer' %}active{% endif %}" href="{{ url_for('scan_id', status='customer') }}" id="chip-customer" title="The AI asked the customer for a new photo">Waiting on the customer <span class="n">{{ counts.customer }}</span></a>{% endif %}
         <a class="tab chip {% if status == 'auto' %}active{% endif %}" href="{{ url_for('scan_id', status='auto') }}" title="Closed by the AI screening rule ({{ 'on' if auto_on else 'off' }} on Settings)">Auto-verified <span class="n">{{ counts.auto }}</span></a>
+        {% if counts.rejected or status == 'rejected' %}<a class="tab chip {% if status == 'rejected' %}active{% endif %}" href="{{ url_for('scan_id', status='rejected') }}" id="chip-rejected" title="Rejected by the AI screening rule">Rejected <span class="n">{{ counts.rejected }}</span></a>{% endif %}
         <a class="tab chip {% if status == 'closed' %}active{% endif %}" href="{{ url_for('scan_id', status='closed') }}">Closed by an analyst <span class="n">{{ counts.closed }}</span></a>
     </div>
     {% if scans %}
@@ -91,7 +92,8 @@
             <td class="strong">{{ f.full_name or ((f.given_names ~ ' ' ~ f.surname)|trim) or '—' }}{% if s.sample %} <span class="tag" title="Sample ID: {{ s.sample.title }}">sample</span>{% endif %}<div class="tiny muted">{{ f.date_of_birth }}</div></td>
             <td class="small">{{ r.document_type or '—' }}<div class="tiny muted">{{ r.issuing_country }}{% if f.document_number %} · {{ f.document_number }}{% endif %}</div>
                 {% if (s.idv or {}).status == 'Declined' %}<span class="badge rose" title="Didit did not take the document for a genuine one">Didit declined</span>{% endif %}</td>
-            <td class="small">{% if not s.screening and (s.photo_request or {}).status == 'waiting' %}<span class="muted">Not yet: new photo first</span>
+            <td class="small">{% if not s.screening and (s.closed or {}).rejected %}<span class="muted">Not searched: rejected first</span>
+                {% elif not s.screening and (s.photo_request or {}).status == 'waiting' %}<span class="muted">Not yet: new photo first</span>
                 {% elif not s.screening %}<span class="muted">Not searched</span>
                 {% elif sc.error %}<span class="badge rose">Search failed</span>
                 {% elif hits %}<b>{{ hits|length }} hit{{ 's' if hits|length > 1 }}</b><div class="tiny muted">{{ hits[0].name }} · {{ hits[0].strength }}</div>
@@ -102,7 +104,8 @@
                 {% if ns.wait %}<span class="badge blue">Reviewing {{ ns.wait }}</span>{% endif %}
                 {% for d in ns.done|unique %}<span class="badge {{ {'True match': 'rose', 'Possible match': 'amber', 'False positive': 'emerald'}[d] }}">{{ d }}</span> {% endfor %}
                 {% if not hits %}<span class="muted">—</span>{% endif %}</td>
-            <td>{% if s.status == 'closed' and s.closed.auto %}<span class="badge emerald" title="{{ s.closed.note }}">{{ icon('shield-check') }} Auto-verified</span><div class="tiny muted">{{ s.closed.outcome }} · AI screening rule</div>
+            <td>{% if s.status == 'closed' and s.closed.rejected %}<span class="badge rose" title="{{ s.closed.note }}">{{ icon('x') }} Rejected</span><div class="tiny muted">by the AI screening rule</div>
+                {% elif s.status == 'closed' and s.closed.auto %}<span class="badge emerald" title="{{ s.closed.note }}">{{ icon('shield-check') }} Auto-verified</span><div class="tiny muted">{{ s.closed.outcome }} · AI screening rule</div>
                 {% elif s.status == 'closed' %}{% set o = s.closed.outcome %}<span class="badge {{ {'True match': 'solid-rose', 'Possible match': 'amber', 'Cleared': 'emerald', 'No match': 'emerald'}.get(o, 'slate') }}">{{ o }}</span><div class="tiny muted">{{ s.closed.by|who }}</div>
                 {% elif (s.photo_request or {}).status == 'waiting' %}<span class="badge blue" title="{{ s.photo_request.message }}">Waiting on the customer</span><div class="tiny muted">the AI asked for a new photo</div>
                 {% elif s.qc_sample %}<span class="badge amber" title="The AI screening rule would have closed it; kept for an analyst as a QC sample">QC sample</span>

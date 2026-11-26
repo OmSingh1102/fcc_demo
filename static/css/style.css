@@ -1108,3 +1108,9 @@ table.screen-compare td:last-child { width: 110px; text-align: right; }
 .photo-msg { margin: 8px 0; padding: 8px 10px; border-left: 3px solid var(--primary); background: var(--card); border-radius: var(--radius-md); font-size: 12.5px; line-height: 1.45; color: var(--foreground); }
 .photo-req .photo-send input[type=file] { font-size: 12px; padding: 4px; }
 .doc-card.photo-before { opacity: .85; }
+/* the AI's rejection (_rejection.html) */
+.reject-why { margin: 6px 0; padding-left: 18px; }
+.reject-why li { margin: 3px 0; }
+.reject-opts { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 6px 18px; font-weight: 400; }
+.reject-opt { display: flex; gap: 6px; align-items: flex-start; }
+.reject-opt input[type=checkbox] { width: auto; height: auto; margin: 2px 0 0; flex: none; }

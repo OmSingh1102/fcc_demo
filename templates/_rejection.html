@@ -1,0 +1,18 @@
+{# The AI's rejection (fincrime/auto_reject): why, what the customer is told, and Reopen for a person; or, once an
+   analyst reopened it, who did. `back`: the page to return to. #}
+{% set rj = s.rejection %}
+{% if rj and s.status == 'closed' and (s.closed or {}).rejected %}
+<div class="note warn small mt-8 reject-box" id="rejection">
+    <div><b>{{ icon('x') }} Rejected by the AI</b> <span class="tiny muted">{{ rj.at[:16] }} · the AI screening rule</span></div>
+    <ul class="reject-why">{% for r in rj.reasons %}<li><b>{{ r.label }}</b>{% if r.detail %}<div class="tiny muted">{{ r.detail }}</div>{% endif %}</li>{% endfor %}</ul>
+    <div class="tiny muted">What the customer is told{% if rj.fraud %} (a fraud reason: never what gave it away){% endif %}:</div>
+    <blockquote class="photo-msg" id="rejection-message">{{ rj.message }}</blockquote>
+    <form method="post" action="{{ url_for('scan_reopen', scan_id=s.id) }}" id="rejection-reopen"
+          onsubmit="return confirm('Reopen the case for a person? It is screened, its hits go to the AI, and a person decides; it is not rejected again.');">
+        {% if back %}<input type="hidden" name="back" value="{{ back }}">{% endif %}
+        <button class="btn btn-outline btn-xs" type="submit">Reopen for a person</button>
+    </form>
+</div>
+{% elif rj and rj.reopened %}
+<div class="note info small mt-8" id="rejection-reopened">The AI rejected this ID ({{ rj.reasons|map(attribute='label')|join('; ') }}); {{ rj.reopened.by|who }} reopened it on {{ rj.reopened.at[:16] }} for a person.</div>
+{% endif %}

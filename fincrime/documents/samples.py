@@ -5,7 +5,8 @@ real document" printed on it, so nobody has to upload a real person's ID.
 Each sample shows one thing the console does: a clean passport that closes
 by itself, a name on the watchlist (a sanctions record, a PEP, an adverse
 media name with another date of birth), an expired passport, a holder under
-the age limit, a printed date of birth that differs from the MRZ, a blurred
+the age limit, a printed date of birth that differs from the MRZ, a screenshot
+of a passport on a screen (the image check), a blurred
 photo, a US driving licence, and a document that is not an ID. A sample
 goes through the console exactly as an upload does (the AI reads it, the
 checks run, the name is screened, the AI decides each hit): only the image
@@ -22,12 +23,13 @@ publishes (holder SAMPLECARD, JOHN ALEXANDER), kept in sample_images/. It
 has a real photo and a real card design, and Didit approves it (it did on
 2, 3 and 14 November 2026), so it is the one to show Didit's check on; its fields are written below as the card prints them.
 
-The Cases page shows all eleven (SHOWN), as pictures only: no title, no
+The Cases page shows all twelve (SHOWN), as pictures only: no title, no
 group and no "expect" line, so a client watching the demo sees the result
 appear live, not written in advance. The titles and notes below stay for
 the presenter (this file, the README) and the tests. The expired passport
 carries no EXPIRED stamp: like a real one, only its expiry date says so.
 """
+import re
 from datetime import date, timedelta
 from functools import lru_cache
 from pathlib import Path
@@ -65,16 +67,22 @@ SAMPLES = (
      "expect": "The AI weighs every hit; the sanctions record goes to an analyst.",
      "kind": "passport", "name": "Abdul Kareem Khan", "nationality": "IN", "gender": "M", "dob": "1988-12-19",
      "number": "Z4471902", "address": "12 Residency Road, Bengaluru, KA 560025"},
-    {"id": "expired-passport", "title": "Expired passport", "group": "Fails a check",
+    {"id": "expired-passport", "title": "Expired passport", "group": "Rejected by itself",
      "shows": "The passport's expiry date has passed (only its date says so: no stamp).",
-     "expect": "The expiry check fails: the case goes to an analyst.",
+     "expect": "The expiry check finds it: rejected by itself, the customer told it expired (with rejection off on Settings: an analyst).",
      "kind": "passport", "name": "Oliver James Pemberton", "nationality": "GB", "gender": "M", "dob": "1979-08-23",
      "number": "548213097", "address": "14 Elm Grove, Bristol, BS6 6AH", "quality": "expired"},
-    {"id": "mrz-mismatch", "title": "Printed date differs from the MRZ", "group": "Fails a check",
+    {"id": "mrz-mismatch", "title": "Printed date differs from the MRZ", "group": "Rejected by itself",
      "shows": "The printed date of birth is 02 NOV 1984; the machine-readable zone says 20 NOV 1984: a sign of tampering.",
-     "expect": "The MRZ check fails: the case goes to an analyst.",
+     "expect": "The printed details differ from the MRZ: rejected by itself as a fraud reason (with rejection off: an analyst).",
      "kind": "passport", "name": "Hannah Grace Whitfield", "nationality": "US", "gender": "F", "dob": "1984-11-20",
      "printed_dob": "1984-11-02", "number": "X77120534", "address": "48 Willow Bend, Austin, TX 78701"},
+    {"id": "screen-capture", "title": "A screenshot of a passport on a screen", "group": "Rejected by itself",
+     "shows": "A passport open in a photo viewer, captured from the screen: window bar, taskbar, cursor. Not a photo of a document.",
+     "expect": "The AI's image check sees a screen capture: rejected by itself (Settings: Reject by itself), the customer told only "
+               "that their identity could not be verified.",
+     "kind": "passport", "name": "Daniel James Whitford", "nationality": "GB", "gender": "M", "dob": "1987-09-14",
+     "number": "531948276", "address": "14 Harrow Close, Leeds, LS6 2QT", "frame": "screen"},
     {"id": "under-age", "title": "Holder under the age limit", "group": "Needs a person",
      "shows": "The holder is 16; Settings warns under the age limit.",
      "expect": "The age check asks an analyst to look.",
@@ -93,14 +101,14 @@ SAMPLES = (
      "kind": "utility_bill", "name": "Priya Anjali Raghavan", "nationality": "IN", "gender": "F", "dob": "1993-01-28",
      "number": "", "address": "21 Lake View Apartments, Pune, MH 411001"},
 )
-GROUPS = ("Passes", "Watchlist", "Fails a check", "Needs a person")
+GROUPS = ("Passes", "Watchlist", "Rejected by itself", "Needs a person")
 IMAGES = Path(__file__).with_name("sample_images")
 
 
-# All eleven, in the Cases page's order: the three that pass, the three watchlist names, the two that fail
-# a check, and the three a person takes over.
+# All twelve, in the Cases page's order: the three that pass, the three watchlist names, the three the AI
+# rejects by itself, and the three a person or the customer takes over.
 SHOWN = ("clean-passport", "driving-licence", "nebraska-id-card", "adverse-media-dob-differs", "pep-match",
-         "sanctions-match", "expired-passport", "mrz-mismatch", "under-age", "blurred-photo", "not-an-id")
+         "sanctions-match", "expired-passport", "mrz-mismatch", "screen-capture", "under-age", "blurred-photo", "not-an-id")
 
 
 def get(sample_id):
@@ -189,7 +197,46 @@ def _draw(s, today):
     out = svg_cards.render(case, case["documents"][0])
     if s.get("printed_dob"):                          # the printed date changed, the MRZ left as it was
         out = out.replace(svg_cards._long_date(dob), svg_cards._long_date(s["printed_dob"]), 1)
+    if s.get("frame") == "screen":                    # the card as a screenshot of a photo viewer: not a photo of a document
+        out = _on_screen(out, today)
     return out
+
+
+def _on_screen(card, today):
+    """The drawn card inside a desktop screenshot: a photo viewer's window
+    (title bar, toolbar), the taskbar with its clock, and the mouse cursor."""
+    head, rest = card.split(">", 1)
+    head = re.sub(r'\s(?:width|height)="[^"]*"', "", head).replace(
+        '<svg xmlns="http://www.w3.org/2000/svg"', '<svg x="300" y="160" width="680" height="467.5"', 1)
+    inner = head + ">" + rest
+    stamp = today.strftime("%d/%m/%Y")
+    return (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 800" width="1280" height="800" '
+        'font-family="Segoe UI, Arial, sans-serif">'
+        '<defs><linearGradient id="desk" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1f4e79"/>'
+        '<stop offset="1" stop-color="#0b2540"/></linearGradient></defs>'
+        '<rect width="1280" height="800" fill="url(#desk)"/>'
+        '<rect x="150" y="56" width="980" height="652" rx="8" fill="#202020" stroke="#3a3a3a"/>'
+        '<rect x="150" y="56" width="980" height="38" rx="8" fill="#2d2d2d"/><rect x="150" y="80" width="980" height="14" fill="#2d2d2d"/>'
+        '<text x="170" y="80" font-size="14" fill="#e8e8e8">Photos - IMG_4471_passport.jpg</text>'
+        '<text x="1010" y="81" font-size="16" fill="#cfcfcf">–</text><rect x="1050" y="69" width="12" height="12" fill="none" stroke="#cfcfcf"/>'
+        '<text x="1094" y="81" font-size="16" fill="#cfcfcf">×</text>'
+        '<rect x="150" y="94" width="980" height="40" fill="#262626"/>'
+        '<text x="170" y="119" font-size="13" fill="#bdbdbd">See all photos    Edit    Rotate    Delete    Share</text>'
+        '<text x="1010" y="119" font-size="13" fill="#bdbdbd">Zoom 100%</text>'
+        + inner +
+        '<rect x="0" y="752" width="1280" height="48" fill="#111a24"/>'
+        '<rect x="18" y="764" width="10" height="10" fill="#4ea1f3"/><rect x="30" y="764" width="10" height="10" fill="#4ea1f3"/>'
+        '<rect x="18" y="776" width="10" height="10" fill="#4ea1f3"/><rect x="30" y="776" width="10" height="10" fill="#4ea1f3"/>'
+        '<rect x="70" y="762" width="260" height="26" rx="13" fill="#1e2a36"/>'
+        '<text x="88" y="780" font-size="12" fill="#8fa3b5">Type here to search</text>'
+        '<rect x="360" y="764" width="24" height="24" rx="4" fill="#f2b233"/><rect x="396" y="764" width="24" height="24" rx="4" fill="#2f80ed"/>'
+        '<rect x="432" y="764" width="24" height="24" rx="4" fill="#27ae60"/><rect x="468" y="764" width="24" height="24" rx="4" fill="#9b51e0"/>'
+        '<rect x="458" y="790" width="44" height="3" fill="#4ea1f3"/>'
+        f'<text x="1190" y="772" font-size="12" fill="#e8e8e8" text-anchor="middle">14:32</text>'
+        f'<text x="1190" y="789" font-size="11" fill="#e8e8e8" text-anchor="middle">{stamp}</text>'
+        '<path d="M1040 560 L1040 592 L1048 585 L1054 599 L1059 597 L1053 583 L1064 583 Z" fill="#ffffff" stroke="#000000" stroke-width="1.5"/>'
+        '</svg>')
 
 
 @lru_cache(maxsize=32)

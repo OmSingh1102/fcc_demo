@@ -28,7 +28,7 @@ settings (kind "settings", id "screening"), not code.
 import hashlib
 import time
 
-from fincrime import benchmark, context as ctx, decision_model, photo_request, watchlist
+from fincrime import auto_reject, benchmark, context as ctx, decision_model, photo_request, watchlist
 from fincrime.adapters import azure_docintel, didit, world_check
 from fincrime.data import vocab
 from fincrime.documents import id_scan, postprocess
@@ -68,6 +68,8 @@ def default_settings():
             "auto_person_lists": "Sanctions, PEP", "auto_qc_pct": 5,
             # a bad photo (fincrime/photo_request): the AI asks the customer for a new one; a person after this many
             "photo_request": True, "photo_request_max": 2,
+            # reject by itself (fincrime/auto_reject): the switch, the findings that reject, and Didit's decline
+            "auto_reject": True, "auto_reject_on": list(auto_reject.DEFAULT_ON), "auto_reject_didit": False,
             # the rules: what each ID check finding does, what each AI answer suggests for a hit, whether
             # auto-verify needs the ID verification's approval and what its read must agree on with the ID's
             "check_rules": dict(id_scan.CHECK_RULES), "ai_suggestion": dict(SUGGESTION),
@@ -384,6 +386,10 @@ def progress(case):
     reviewed = bool(sc) and not sc.get("error") and all(a.get("status") in ("done", "failed") for a in ai)
     closed = case.get("status") == "closed"
     asked = (case.get("photo_request") or {}).get("status") == "waiting" and not closed
+    if closed and (case.get("closed") or {}).get("rejected"):     # rejected by itself: never screened (fincrime/auto_reject)
+        return [{"label": label, "at": at, "state": "done", "n": n} for n, (label, at) in enumerate(
+            (("Submitted", case["at"]), ("ID Verification", case.get("photo_at") or case["at"]),
+             ("Rejected by the AI", case["closed"].get("at", ""))), 1)]
     steps = [("Submitted", case["at"], True),
              ("Waiting on a new photo" if asked else "ID Verification", case.get("photo_at") or case["at"] if case.get("read") and not asked else "",
               bool(case.get("read")) and not asked),
@@ -522,6 +528,10 @@ def case_summary(case, settings):
                 "reasons": [f"The AI asked the customer for a new photo (photo {asked.get('n', 1)}: {what}) on {asked.get('at', '')[:16]}",
                             "Nobody is screened until it comes; an analyst can take the case over instead"]}
     reasons, waiting, severe = [], [], False
+    reopened = (case.get("rejection") or {}).get("reopened")
+    if reopened:
+        reasons.append("Reopened by an analyst from the AI's rejection ("
+                       + "; ".join(r["label"] for r in case["rejection"].get("reasons") or []) + "): a person decides")
     if case.get("photo_handoff"):
         reasons.append(case["photo_handoff"]["why"])
     read = case.get("read")
@@ -699,6 +709,13 @@ def checklist(case, settings):
             off = (settings.get("check_rules") or {}).get("altered") == id_scan.OFF
             doc_rows.append(_row("No sign of editing", "na" if off else "ok", id_scan.OFF_NOTE if off
                                  else "The reader saw nothing covered or changed on purpose.", reader))
+        c = found.get(id_scan.IMAGE_CHECK)
+        if c:
+            doc_rows.append(_row("A camera photo of the document, not a screen or a copy", c["state"], c["detail"], reader))
+        elif "image_signs" in read:                 # read since the reader was asked; none seen
+            off = (settings.get("check_rules") or {}).get("image_signs") == id_scan.OFF
+            doc_rows.append(_row("A camera photo of the document, not a screen or a copy", "na" if off else "ok", id_scan.OFF_NOTE if off
+                                 else "No screen, print or photo of a photo seen.", reader))
         c = found.get(photo_request.SAME_CHECK)
         if c:
             doc_rows.append(_row(photo_request.SAME_CHECK, c["state"], c["detail"], "Code, on both reads"))
@@ -731,6 +748,7 @@ def checklist(case, settings):
     if not sc:
         screen_rows.append(_row("Name screened on the watchlist", "wait" if photo_request.waiting(case) else "na",
                                 "Not screened yet: it waits on the customer's new photo." if photo_request.waiting(case)
+                                else "Not screened: the AI rejected the ID first." if case.get("rejection")
                                 else "Not screened: the ID was not read as an identity document."))
     elif sc.get("error"):
         screen_rows.append(_row("Name screened on the watchlist", "fail", sc["error"], list_name(sc)))
@@ -757,8 +775,10 @@ def checklist(case, settings):
 
     if case.get("status") == "closed":
         c = case.get("closed") or {}
-        outcome_rows = [_row(f"Closed: {c.get('outcome', '')}", {"True match": "fail", "Possible match": "warn"}.get(c.get("outcome"), "ok"),
-                             c.get("note", ""), c.get("by", ""), "Auto-verified by the AI screening rule" if c.get("auto") else "Closed by an analyst")]
+        outcome_rows = [_row(f"Closed: {c.get('outcome', '')}",
+                             {"True match": "fail", "Possible match": "warn", "Rejected": "fail"}.get(c.get("outcome"), "ok"),
+                             c.get("note", ""), c.get("by", ""), "Rejected by the AI screening rule" if c.get("rejected")
+                             else "Auto-verified by the AI screening rule" if c.get("auto") else "Closed by an analyst")]
     else:
         summary = case_summary(case, settings) or {}
         reasons = summary.get("reasons") or []

@@ -39,7 +39,7 @@
         <div class="tv-stat" id="tv-kpi-cases"><div class="l">IDs uploaded</div><div class="v">{{ T.cases }}</div>
             <div class="hint">{% if T.cases %}{{ T.open }} open · {{ T.cases - T.open }} closed{% else %}none yet: start with a sample ID{% endif %}</div></div>
         <div class="tv-stat" id="tv-kpi-alone"><div class="l">Closed by the AI alone</div><div class="v">{{ T.closed_auto }}</div>
-            <div class="hint">{% if T.cases %}{{ (100 * T.closed_auto / T.cases)|round|int }}% of the cases, no person{% else %}no person needed{% endif %}</div></div>
+            <div class="hint">{% if T.cases %}{{ (100 * T.closed_auto / T.cases)|round|int }}% of the cases, no person{% if T.rejected %} · {{ T.rejected }} rejected{% endif %}{% else %}no person needed{% endif %}</div></div>
         <div class="tv-stat" id="tv-kpi-photos"><div class="l">New photos asked by the AI</div><div class="v">{{ photos.requests }}</div>
             <div class="hint">{% if photos.asked %}on {{ photos.asked }} case{{ 's' if photos.asked != 1 }}: {{ photos.usable }} came back usable{% if photos.waiting %} · {{ photos.waiting }} waiting{% endif %}{% if photos.person %} · {{ photos.person }} to a person{% endif %}{% else %}{% if s.photo_request %}none yet: try the blurred sample{% else %}off on Settings{% endif %}{% endif %}</div></div>
         <div class="tv-stat" id="tv-kpi-person"><div class="l">With a person</div><div class="v">{{ T.cases - T.closed_auto - T.customer }}</div>

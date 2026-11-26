@@ -18,6 +18,11 @@
 {% macro who_decides(s, most, nth, card_id='who-decides') %}
 {% set bar = s.auto_min_confidence %}
 {% set lists = s.auto_person_lists.split(',')|map('trim')|select|list %}
+{% set reject_words = {'expired': 'has expired', 'under_age': 'is under the age limit', 'mrz_digits': "has MRZ digits that don't add up",
+    'mrz_differs': 'prints details that differ from its MRZ', 'context': "breaks its type's rules", 'ai_review': 'fails the AI review',
+    'altered': 'shows signs of editing', 'image_signs': 'is a screen capture, a printed copy or a photo of a photo'} %}
+{% set rj = namespace(words=[]) %}{% if s.auto_reject %}{% for k in s.auto_reject_on or [] %}{% if k in reject_words %}{% set rj.words = rj.words + [reject_words[k]] %}{% endif %}{% endfor %}{% endif %}
+{% set rejects = rj.words %}
 <div class="card mt-12" id="{{ card_id }}">
     <div class="card-head"><div><div class="card-title">Who handles what</div>
         <div class="card-sub">the AI alone, fixed rules in code, and a person: as Settings has them now (the QC lead changes them there)</div></div></div>
@@ -28,6 +33,7 @@
                 <ul>
                     <li>Reads every ID and says what spoils the photo</li>
                     {% if s.photo_request %}<li id="who-ai-photo"><b>Asks the customer for a new photo</b> when the photo is blurred, has glare, is cut off or covered, or the file is not an ID, and reads the new one</li>{% endif %}
+                    {% if rejects %}<li id="who-ai-reject"><b>Rejects an ID</b> that {{ rejects|join('; or ') }}, and tells the customer</li>{% endif %}
                     {% if s.auto_verify and s.auto_no_hit %}<li>Closes a case when no watchlist record matched and every check passed</li>{% endif %}
                     {% if s.auto_verify %}<li>Clears a hit it calls a false positive at {{ bar }}% or more{% if s.auto_dob_differs %}, when the record's date of birth differs from the ID's{% endif %}{% if lists %}, and not a {{ lists|join(' or ') }} record{% endif %}</li>{% endif %}
                     <li>Suggests an outcome on every other hit, with its reasons, for the analyst</li>
@@ -51,6 +57,7 @@
                     <li>A hit the AI does not call a false positive, or is under {{ bar }}% sure of{% if lists %}; every {{ lists|join(' and ') }} record{% endif %}</li>
                     <li id="who-person-photo">An ID that looks edited{% if s.photo_request %}, or the {{ nth(most) }} bad photo{% else %}, or any bad photo (the AI's request is off){% endif %}</li>
                     {% if s.auto_verify and s.auto_qc_pct %}<li>{{ s.auto_qc_pct }}% of the cases the AI would close: a spot check of the AI</li>{% endif %}
+                    {% if rejects %}<li>A rejection an analyst reopens</li>{% endif %}
                     {% if not s.auto_verify %}<li>Every case: auto-verify is off on Settings</li>{% endif %}
                 </ul>
             </div>
