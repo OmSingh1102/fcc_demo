@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% block title %}Context API{% endblock %}
+
+{% block extra_css %}
+<style>
+    .capi-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; align-items: start; }
+    @media (max-width: 1000px) { .capi-grid { grid-template-columns: 1fr; } }
+    .capi-calls { display: grid; gap: 10px; }
+    .capi-call { border: 1px solid var(--border); border-radius: var(--radius-md); padding: 10px 12px; }
+    .capi-call code.verb { font-weight: 700; }
+    .capi-box textarea { width: 100%; height: auto; min-height: 270px; resize: vertical; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; }
+    .capi-answer { max-height: 640px; overflow: auto; white-space: pre; font-size: 12px; }
+    .capi-who { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; }
+    .capi-who > div { border: 1px solid var(--border); border-radius: var(--radius-md); padding: 10px 12px; font-size: 13px; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="page-head">
+    <div><h2>Context API <span class="badge primary">Context layer {{ version }} · {{ n_entries }} entries</span></h2>
+        <p style="max-width:920px"><b>The knowledge, not a workflow.</b> The client keeps the workflow it has (its onboarding portal, its case manager, an AI agent of its own); each step asks the context layer what applies and why, and gets the answer with the entry and the version that give it. No model is called: an answer costs nothing, and the same question gets the same answer under the same version. The console's own Cases and Businesses are one caller, a sandbox to see it at work.</p></div>
+</div>
+
+<div class="capi-who mt-12" id="capi-who">
+    <div><b>An onboarding portal</b><div class="small muted mt-4">asks before it accepts an upload: does this ID pass its type's rules, would it be rejected, what to tell the customer about a bad photo</div></div>
+    <div><b>A case manager</b><div class="small muted mt-4">asks which knowledge applies to a customer's watchlist hit: the names, addresses and lessons for their country</div></div>
+    <div><b>An AI agent</b><div class="small muted mt-4">is given the entries as its context, and cites them in its answer, so a reviewer can see what it went by</div></div>
+    <div><b>Back the other way</b><div class="small muted mt-4">any of them sends a correction as a lesson: the QC lead approves it on <a href="{{ url_for('context_learning') }}">How it learns</a>, and every caller gets the next version</div></div>
+</div>
+
+<div class="capi-grid mt-12">
+    <div class="card" id="capi-calls">
+        <div class="card-head"><div><div class="card-title">The calls</div>
+            <div class="card-sub">{{ api_base }} · the key is an intake key from <a href="{{ url_for('screening_settings') }}#settings-intake">Settings</a>{% if not has_key %} (none issued yet){% endif %}, in the X-API-Key header</div></div></div>
+        <div class="card-body capi-calls">
+            <div class="capi-call"><code class="verb">POST</code> <code>/context/resolve</code>
+                <div class="small mt-4">An ID as the caller read it (its type, country and fields): the entries that match, the document's rules and what they find, what would reject it and which entry says so, the tip for a new photo, what the AI deciding a hit is given, whether applications are compared. With <code>"kind": "company"</code>, a company document: its entry, the checks, and who must be identified.</div></div>
+            <div class="capi-call"><code class="verb">GET</code> <code>/context</code>
+                <div class="small mt-4">The layer in force: every entry, the countries and documents it covers, and the decisions it feeds.</div></div>
+            <div class="capi-call"><code class="verb">GET</code> <code>/context/entries/&lt;id&gt;</code>
+                <div class="small mt-4">One entry: its rules, its knowledge (markdown) and every version, with who changed it and why.</div></div>
+            <div class="capi-call"><code class="verb">POST</code> <code>/context/lessons</code>
+                <div class="small mt-4">A correction from the caller's own workflow (<code>what</code>, and optionally the document and the <code>entry</code> it belongs in): it waits for the QC lead like an analyst's.</div></div>
+            <pre class="sop-text" style="margin:0">curl -X POST {{ api_base }}/context/resolve -H "X-API-Key: &lt;key&gt;" \
+  -H "Content-Type: application/json" -d @id.json</pre>
+        </div>
+    </div>
+
+    <div class="card capi-box" id="capi-try">
+        <div class="card-head"><div><div class="card-title">Ask it here</div>
+            <div class="card-sub">what /context/resolve answers, for the JSON below; the example is an expired UK passport</div></div></div>
+        <div class="card-body">
+            <form method="post">
+                <textarea class="input" name="body" rows="12" spellcheck="false" aria-label="The ID, as JSON">{{ asked }}</textarea>
+                <button class="btn btn-primary btn-sm mt-8" type="submit" id="capi-ask">{{ icon('send') }} Ask the context layer</button>
+            </form>
+            {% if error %}<div class="note warn small mt-8" id="capi-error">{{ error }}</div>{% endif %}
+            {% if answer %}
+            <div class="small mt-12" id="capi-summary">
+                {% set rj = answer.rejection %}{% if rj and rj.would_reject %}<span class="badge rose">would be rejected</span> {{ rj.would_reject|map(attribute='label')|join('; ') }}
+                {% elif rj %}<span class="badge emerald">nothing rejects it</span>{% endif %}
+                {% if answer.document and answer.document.entry %} · under <a href="{{ url_for('context_entry', entry_id=answer.document.entry.entry) }}">{{ answer.document.entry.title }}</a> ({{ answer.context_version }}){% elif answer.entry %} · under <a href="{{ url_for('context_entry', entry_id=answer.entry.entry) }}">{{ answer.entry.title }}</a> ({{ answer.context_version }}){% endif %}
+            </div>
+            <pre class="sop-text capi-answer mt-8" id="capi-answer">{{ answer|pretty_json }}</pre>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %}

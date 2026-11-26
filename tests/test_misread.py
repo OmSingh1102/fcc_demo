@@ -81,7 +81,7 @@ class MisreadTests(unittest.TestCase):
                          ("read", "passport-swe", why, "1992-06-05"))
         self.assertEqual(fcc._scan(sid)["read"]["fields"]["date_of_birth"], "1992-06-05")      # the case's read is not changed
         qc = self.client("leah.fernandez")
-        self.assertIn("The AI misread a field", qc.get("/context").data.decode("utf-8"))
+        self.assertIn("The AI misread a field", qc.get("/context/learning").data.decode("utf-8"))
         qc.post(f"/context/lessons/{lesson['id']}", data={"action": "approve", "entry": "passport-swe", "text": why})
         self.assertEqual(ctx.version(), "C2")
         block = ctx.reader_block()

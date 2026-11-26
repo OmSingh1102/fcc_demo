@@ -255,10 +255,11 @@ class PageTests(unittest.TestCase):
     def test_the_page_shows_what_it_covers_and_the_menu_has_it(self):
         page = self.client().get("/context").data.decode("utf-8")
         for needle in ('id="ctx-version"', "C1 in force", 'id="ctx-cov-IND"', 'id="ctx-cov-other"', 'id="ctx-cov-names-names-arabic"',
-                       'id="ctx-row-aadhaar-ind"', "number format · check digit", 'id="ctx-no-changes"', 'href="/context.md"',
+                       'id="ctx-row-aadhaar-ind"', "number format · check digit", 'href="/context.md"',
                        ">What the AI knows<", 'id="ctx-impact"', "This is the product."):
             self.assertIn(needle, page)
         self.assertNotIn('id="ctx-add"', page)                                           # an analyst reads; the QC lead edits
+        self.assertIn('id="ctx-no-changes"', self.client().get("/context/learning").data.decode("utf-8"))   # the versions: How it learns
         entry = self.client().get("/context/aadhaar-ind").data.decode("utf-8")
         for needle in ("<h4>Rules</h4>", "Verhoeff", 'id="ctx-versions"', "Only the QC lead changes the context layer"):
             self.assertIn(needle, entry)
@@ -287,7 +288,7 @@ class PageTests(unittest.TestCase):
         self.assertIn("The context layer is now C2", page)
         self.assertEqual((ctx.version(), ctx.get("passport-ind")["n"]), ("C2", 2))
         self.assertEqual([v["n"] for v in ctx.history("passport-ind")], [2, 1])
-        self.assertIn("Seven-year books seen in a pilot", qc.get("/context").data.decode("utf-8"))
+        self.assertIn("Seven-year books seen in a pilot", qc.get("/context/learning").data.decode("utf-8"))
         row = rule_row(a_read(date_of_issue="2020-01-01", date_of_expiry="2027-01-01"))
         self.assertEqual(row["state"], "ok")                                              # the next check holds it to v2
         again = qc.post("/context/passport-ind", data={"text": text, "note": "same"}, follow_redirects=True).data.decode("utf-8")

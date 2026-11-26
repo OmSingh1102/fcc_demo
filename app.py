@@ -47,7 +47,7 @@ from fincrime.analytics.queues import QueueConsole
 from fincrime.analytics.routing_console import RoutingConsole
 from fincrime.analytics.trackers import TrackerConsole, to_csv
 from fincrime.analytics.work import WorkConsole
-from fincrime import (across, ai_qa, auto_reject, benchmark, context as context_layer, context_proof, kyb, outbound, context_eval, decision_model, id_screening, lessons,
+from fincrime import (across, ai_qa, auto_reject, benchmark, context as context_layer, context_api, context_proof, kyb, outbound, context_eval, decision_model, id_screening, lessons,
                       photo_request, sop_parts, today_vs_tool, upload_eval, watchlist)
 from fincrime.data import vocab
 from fincrime.data import recon_book
@@ -132,7 +132,7 @@ _SHOW_DEMO_HINT = "STRAIVE_DEMO_PASSWORD" not in os.environ
 
 ROLE_LABEL = {"L1": "L1 Analyst", "L2": "L2 Analyst", "EDD": "EDD Analyst", "QC": "QC Lead"}
 PUBLIC_ENDPOINTS = {"portal", "login", "logout", "static", "api_cases", "api_case", "api_case_photo",
-                    "api_webhook_test"}     # the API checks its own key
+                    "api_webhook_test", "api_context", "api_context_entry", "api_context_resolve", "api_context_lessons"}     # the API checks its own key
 
 ANALYSTS = []            # filled by _load_seed
 ANALYST_BY_KEY = {}
@@ -246,6 +246,7 @@ _NAV_OWNER = (("kyc_", "kyc_list"), ("document", "kyc_list"), ("ns_", "ns_queue"
               ("work", "work"), ("pipeline", "pipeline"), ("trackers", "trackers"), ("audit_log", "audit_log"),
               ("ai_", "ai_screening"), ("qc_", "qc_sampling"), ("routing_", "routing_console"), ("sop_", "sop_page"), ("architecture", "architecture"), ("model_evaluation", "model_evaluation"), ("scan", "scan_id"),
               ("screening_sop", "screening_sop"), ("screening_settings", "screening_settings"), ("overview", "overview"), ("quality", "quality"), ("application", "scan_id"),
+              ("context_learning", "context_learning"), ("context_lesson", "context_learning"), ("context_api", "context_api_page"),
               ("context", "context_page"), ("today_vs_tool", "today_vs_tool_page"), ("kyb", "kyb_list"))
 
 
@@ -276,25 +277,35 @@ def _side_nav():
     insights = [
         {"label": "Architecture", "icon": "layers", "endpoint": "architecture", "active": owner == "architecture"},
         {"label": "Model evaluation", "icon": "activity", "endpoint": "model_evaluation", "active": owner == "model_evaluation"}]
-    if CASE_BOOK == "screening":
+    if CASE_BOOK == "screening":                    # the product is the knowledge; the workflow is a sandbox to see it at work
+        waiting = sum(1 for r in _lessons() if r.get("status") == "open")
         return [
-            {"title": "Screening", "items": [
-                {"label": "What the AI knows", "title": "The context layer: documents, names, addresses and fraud signs, by country, "
-                 "and what that knowledge decided", "icon": "database", "endpoint": "context_page", "active": owner == "context_page"},
-                {"label": "How it works", "title": "The demo's workflow, before the tool", "icon": "home", "endpoint": "overview",
+            {"title": "The knowledge", "items": [
+                {"label": "What the AI knows", "title": "The context layer: documents, names, addresses, fraud signs and companies, by "
+                 "country, how they connect, and what that knowledge decided", "icon": "database", "endpoint": "context_page",
+                 "active": owner == "context_page"},
+                {"label": "How it learns", "title": "Lessons from analysts and the client's systems, approved into new versions",
+                 "icon": "refresh-cw", "endpoint": "context_learning", "active": owner == "context_learning", "count": waiting or None},
+                {"label": "Screening SOP", "title": "The SOP the AI decides watchlist hits by", "icon": "book", "endpoint": "screening_sop",
+                 "active": owner == "screening_sop"},
+                {"label": "Context API", "title": "Any workflow or AI agent asks the knowledge: what applies to this ID, and why",
+                 "icon": "link", "endpoint": "context_api_page", "active": owner == "context_api_page"},
+                {"label": "Does it help?", "title": "The same decisions with and without the knowledge, and the models measured",
+                 "icon": "activity", "endpoint": "model_evaluation", "active": owner == "model_evaluation"}]},
+            {"title": "See it at work", "items": [
+                {"label": "Cases", "title": "A sandbox: upload an ID and watch the knowledge decide", "icon": "user-check",
+                 "endpoint": "scan_id", "active": owner == "scan_id",
+                 "count": sum(1 for s in _scans() if s.get("status") == "open" and not photo_request.waiting(s))},
+                {"label": "Businesses", "title": "A sandbox: a company onboarded on its register extract, its owners identified",
+                 "icon": "briefcase", "endpoint": "kyb_list", "active": owner == "kyb_list",
+                 "count": sum(1 for b in _businesses() if b.get("status") == "open")},
+                {"label": "How it works", "title": "The steps the knowledge drives", "icon": "home", "endpoint": "overview",
                  "active": owner == "overview"},
                 {"label": "Today vs our tool", "title": "The team's process now, step by step, beside the console's", "icon": "columns",
                  "endpoint": "today_vs_tool_page", "active": owner == "today_vs_tool_page"},
-                {"label": "Cases", "title": "Upload an ID, screen it on World-Check", "icon": "user-check", "endpoint": "scan_id",
-                 "active": owner == "scan_id",
-                 "count": sum(1 for s in _scans() if s.get("status") == "open" and not photo_request.waiting(s))},
-                {"label": "Businesses", "title": "KYB: a company onboarded on its register extract, its owners identified",
-                 "icon": "briefcase", "endpoint": "kyb_list", "active": owner == "kyb_list",
-                 "count": sum(1 for b in _businesses() if b.get("status") == "open")}]},
-            {"title": "Setup", "items": setup},
-            {"title": "Insights", "items": [
                 {"label": "AI QA", "title": "Where people checked the AI, and where it acted alone", "icon": "shield-check",
-                 "endpoint": "quality", "active": owner == "quality"}] + insights},
+                 "endpoint": "quality", "active": owner == "quality"}]},
+            {"title": "Setup", "items": [setup[1], insights[0]]},
         ]
     levels = _levels()
     tenant = _tenant()
@@ -3464,10 +3475,89 @@ def context_page():
         lesson_sources=lessons.SOURCES, sections={e["id"]: lessons.section_for(e) for e in context_layer.entries()}))
 
 
+@app.route("/context/learning")
+def context_learning():
+    """How it learns: the lessons waiting for the QC lead and those decided,
+    and the latest versions of the context layer."""
+    waiting, decided = lessons.ordered(_lessons())
+    return render_template("context_learning.html", **_context_page_args(
+        entries=context_layer.entries(), saves=context_layer.saves()[:12], waiting=waiting, decided=decided[:10],
+        lesson_sources=lessons.SOURCES, sections={e["id"]: lessons.section_for(e) for e in context_layer.entries()}))
+
+
+API_EXAMPLE = {"document_type": "Passport", "issuing_country": "United Kingdom",
+               "fields": {"full_name": "OLIVER JAMES PEMBERTON", "date_of_birth": "1979-08-23", "document_number": "548213097",
+                          "date_of_issue": "2014-02-01", "date_of_expiry": "2024-01-31"}}
+
+
+@app.route("/context/api", methods=["GET", "POST"])
+def context_api_page():
+    """The Context API: how any workflow or AI agent asks the knowledge, and
+    a box to ask it here."""
+    asked, answer, error = json.dumps(API_EXAMPLE, indent=2), None, ""
+    if request.method == "POST":
+        asked = request.form.get("body", "")[:20000]
+        try:
+            answer = context_api.resolve(json.loads(asked), SCREEN_SETTINGS)
+        except (ValueError, TypeError, AttributeError) as exc:
+            error = str(exc) if not isinstance(exc, json.JSONDecodeError) else f"Not JSON: {exc}"
+    return render_template("context_api.html", **_context_page_args(
+        asked=asked, answer=answer, error=error, api_base=request.url_root.rstrip("/") + "/api/v1",
+        has_key=bool(SCREEN_SETTINGS.get("intake_keys")), n_entries=len(context_layer.entries())))
+
+
+def _api_context_key():
+    return _intake_key() or None
+
+
+@app.route("/api/v1/context")
+def api_context():
+    """The context layer in force: each entry and what it feeds."""
+    if not _api_context_key():
+        return _api_error(401, "A valid API key is required: the X-API-Key header, or Authorization: Bearer.")
+    return jsonify(context_api.layer())
+
+
+@app.route("/api/v1/context/entries/<entry_id>")
+def api_context_entry(entry_id):
+    if not _api_context_key():
+        return _api_error(401, "A valid API key is required: the X-API-Key header, or Authorization: Bearer.")
+    found = context_api.entry(entry_id)
+    return jsonify(found) if found else _api_error(404, f"There is no entry {entry_id}.")
+
+
+@app.route("/api/v1/context/resolve", methods=["POST"])
+def api_context_resolve():
+    """For an ID (or a company document) as the caller read it: what the
+    knowledge says, with the entries and the version. No model is called."""
+    if not _api_context_key():
+        return _api_error(401, "A valid API key is required: the X-API-Key header, or Authorization: Bearer.")
+    try:
+        return jsonify(context_api.resolve(request.get_json(silent=True) or {}, SCREEN_SETTINGS))
+    except ValueError as exc:
+        return _api_error(400, str(exc))
+
+
+@app.route("/api/v1/context/lessons", methods=["POST"])
+def api_context_lessons():
+    """A correction from the client's own workflow: a lesson for the QC lead."""
+    key = _api_context_key()
+    if not key:
+        return _api_error(401, "A valid API key is required: the X-API-Key header, or Authorization: Bearer.")
+    with _LESSON_LOCK:
+        try:
+            lesson = context_api.lesson_record(request.get_json(silent=True) or {}, f"api:{key.get('name', 'client')}", dates.now_str(),
+                                               lessons.next_seq(_lessons()))
+        except ValueError as exc:
+            return _api_error(400, str(exc))
+        _save(lessons.KIND, lesson)
+    return jsonify({"lesson": lesson["id"], "status": "waiting for the QC lead", "entry": lesson["entry"]}), 201
+
+
 @app.route("/context/lessons/<lesson_id>", methods=["POST"])
 def context_lesson(lesson_id):
     """The QC lead approves a lesson into an entry (a new version), or dismisses it."""
-    back = redirect(url_for("context_page") + "#ctx-lessons")
+    back = redirect(url_for("context_learning"))
     if "QC" not in _levels():
         flash("Only the QC lead approves or dismisses a lesson: sign in as the QC lead.", "error")
         return back

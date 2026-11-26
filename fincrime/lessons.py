@@ -32,7 +32,7 @@ from fincrime import context as ctx
 
 KIND = "lesson"
 SOURCES = {"hit": "Outcome differs from the AI's", "rule": "Case closed although a context rule flagged the ID",
-           "fake": "Reported as a fake ID", "read": "The AI misread a field"}
+           "fake": "Reported as a fake ID", "read": "The AI misread a field", "api": "Sent by the client's system"}
 HIT_ENTRY = "lessons-screening"           # the entry every hit decision is given
 FAKE_ENTRY = "fraud-patterns"
 SECTION = "Learned from cases"

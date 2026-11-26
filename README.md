@@ -514,6 +514,24 @@ none is overwritten (StateStore kind `context`), and *Download as one
 markdown file* (`/context.md`) gives the whole layer as one file. The drawn
 sample passports print dates their country issues (ten years, five for the
 French minor and the Swedish holder) so they obey it.
+**The knowledge, not a workflow: the Context API**
+(`fincrime/context_api.py`, `/context/api`, `/api/v1/context/...`). The L2's
+direction: the product is the knowledge layer, not another case workflow.
+The menu says so: *The knowledge* (What the AI knows, How it learns,
+Screening SOP, Context API, Does it help?) comes first; Cases, Businesses,
+How it works, Today vs our tool and AI QA sit under *See it at work*, a
+sandbox. Any workflow or AI agent the client already has asks the layer with
+an intake key: `POST /api/v1/context/resolve` with an ID as it read it
+answers the entries that match, the document's rules and findings, what
+would reject it and which entry says so, the photo tip, what a hit decision
+is given, and whether applications are compared, each citing its entry and
+version (with `kind: company`, a company's checks and who must be
+identified); `GET /api/v1/context` and `/context/entries/<id>` read the
+layer; `POST /api/v1/context/lessons` sends a correction from the caller's
+own workflow to the QC lead. No model is called: free, and the same answer
+for the same version. The lessons and the versions moved to *How it learns*
+(`/context/learning`).
+
 **The context layer leads, not the workflow.** The demo opens on *What the
 AI knows* (the context page, first in the menu), because the workflow is
 plumbing anyone can copy and the knowledge is the product. Each document

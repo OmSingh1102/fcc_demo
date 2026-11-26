@@ -133,7 +133,7 @@ class PageTests(unittest.TestCase):
         self.assertEqual(r.status_code, 302)
         saved = StateStore.records(lessons.KIND)
         self.assertEqual([(x["id"], x["source"], x["case"]) for x in saved], [("L1", "hit", "SCAN-P1")])
-        page = analyst.get("/context").data.decode("utf-8")
+        page = analyst.get("/context/learning").data.decode("utf-8")
         for needle in ('id="ctx-lesson-L1"', "1 waiting", "Outcome differs from the AI&#39;s", "A PEP record with the same name"):
             self.assertIn(needle, page)
         self.assertNotIn('action="/context/lessons/L1"', page)                              # the analyst cannot approve
@@ -141,7 +141,7 @@ class PageTests(unittest.TestCase):
                                follow_redirects=True).data.decode("utf-8")
         self.assertIn("Only the QC lead approves", refused)
         qc = self.client("leah.fernandez")
-        self.assertIn('action="/context/lessons/L1"', qc.get("/context").data.decode("utf-8"))
+        self.assertIn('action="/context/lessons/L1"', qc.get("/context/learning").data.decode("utf-8"))
         rule = "A PEP record matching the name and birth year: ask for proof of the date of birth before clearing it."
         page = qc.post("/context/lessons/L1", data={"action": "approve", "entry": "lessons-screening", "text": rule},
                        follow_redirects=True).data.decode("utf-8")
@@ -159,7 +159,7 @@ class PageTests(unittest.TestCase):
         again = qc.post("/context/lessons/L1", data={"action": "approve", "entry": "lessons-screening", "text": rule},
                         follow_redirects=True).data.decode("utf-8")
         self.assertIn("approved already", again)
-        self.assertIn('id="ctx-lessons-decided"', qc.get("/context").data.decode("utf-8"))
+        self.assertIn('id="ctx-lessons-decided"', qc.get("/context/learning").data.decode("utf-8"))
 
     def test_a_closed_flagged_case_and_a_fake_go_to_their_entries(self):
         StateStore.save("scan", a_case("SCAN-P2", hits=False, document_number="123456789"))

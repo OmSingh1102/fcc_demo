@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{% block title %}How it learns{% endblock %}
+
+{% block extra_css %}
+<style>
+    .ctx-lesson { border: 1px solid var(--border); border-radius: var(--radius-md); padding: 10px 12px; }
+    .ctx-lesson + .ctx-lesson { margin-top: 10px; }
+    .ctx-lesson-head { font-size: 13px; }
+    .ctx-lesson-facts { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 4px 12px; margin: 8px 0; font-size: 12.5px; }
+    .ctx-lesson-facts dt { color: var(--muted-foreground); }
+    .ctx-lesson-facts dd { margin: 0; overflow-wrap: anywhere; }
+    .ctx-lesson textarea { width: 100%; display: block; }
+    @media (max-width: 640px) { .ctx-lesson-facts { grid-template-columns: 1fr; } }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="page-head">
+    <div><h2>How it learns <span class="badge primary">Context layer {{ version }} in force</span></h2>
+        <p style="max-width:900px">The knowledge is a living document. What an analyst corrects (a hit decided otherwise than the AI, a case closed although a rule flagged it, a fake ID, a field the AI read wrong), and what the client&#39;s own systems send by the <a href="{{ url_for('context_api_page') }}">Context API</a>, comes in as a lesson. The QC lead approves each into an entry, as its next version, kept with who made it and why; nothing reaches the AI until then.</p></div>
+</div>
+
+<div class="card pad-0 mt-12" id="ctx-lessons">
+    <div class="card-head" style="padding-bottom:10px"><div><div class="card-title">Lessons from analysts {% if waiting %}<span class="badge amber" id="ctx-lessons-waiting">{{ waiting|length }} waiting</span>{% endif %}</div>
+        <div class="card-sub">The learning loop. When an analyst gives a hit another outcome than the AI suggested, closes a case although a context rule flagged its ID, reports a fake ID, or reports a field the AI read wrong (its error log), what they wrote comes here. {% if can_edit %}Rewrite it as a rule for every case, pick the entry it belongs in and approve it: it becomes that entry's next version.{% else %}The QC lead approves each into an entry, or dismisses it.{% endif %} Nothing reaches the AI until it is approved.</div></div></div>
+    <div class="card-body">
+        {% for l in waiting %}
+        <div class="ctx-lesson" id="ctx-lesson-{{ l.id }}">
+            <div class="ctx-lesson-head"><b>{{ l.id }}</b> <span class="tag">{{ lesson_sources[l.source] }}</span>
+                · {% if l.external %}<span title="the client's own reference">{{ l.case }}</span>{% else %}<a href="{{ url_for('scan_result', scan_id=l.case) }}">{{ l.subject or l.case }}</a>{% endif %}{% if l.hit_name %} · hit <b>{{ l.hit_name }}</b>{% if l.category %} <span class="muted">({{ l.category }})</span>{% endif %}{% endif %}
+                <span class="muted">· {{ l.by|who }}, {{ l.at[:16] }}</span></div>
+            <dl class="ctx-lesson-facts">
+                {% if l.document %}<dt>Document</dt><dd>{{ l.document }}</dd>{% endif %}
+                {% if l.ai %}<dt>{{ 'The AI said' if l.source == 'hit' else 'The AI read' if l.source == 'read' else 'Flagged' }}</dt><dd>{{ l.ai }}</dd>{% endif %}
+                <dt>The analyst</dt><dd>{{ l.analyst }}</dd>
+                <dt>They wrote</dt><dd>{{ l.words or '—' }}</dd>
+            </dl>
+            {% if can_edit %}
+            <form method="post" action="{{ url_for('context_lesson', lesson_id=l.id) }}">
+                <input type="hidden" name="action" value="approve">
+                <label class="small strong">The lesson, as the AI will read it <span class="muted" style="font-weight:400">(a rule for every case, not this one's facts)</span>
+                    <textarea class="input mt-4" name="text" rows="2" required>{{ l.draft }}</textarea></label>
+                <div class="row mt-8" style="gap:8px;flex-wrap:wrap;align-items:center">
+                    <label class="small">Goes in <select class="input input-sm" name="entry" aria-label="The entry it goes in">{% for e in entries %}<option value="{{ e.id }}"{% if e.id == l.entry %} selected{% endif %}>{{ e.title }} · {{ sections[e.id] }}</option>{% endfor %}</select></label>
+                    <button class="btn btn-primary btn-sm" type="submit">{{ icon('check') }} Approve: a new version</button>
+                </div>
+            </form>
+            <form method="post" action="{{ url_for('context_lesson', lesson_id=l.id) }}" class="row mt-8" style="gap:8px;flex-wrap:wrap">
+                <input type="hidden" name="action" value="dismiss">
+                <input class="input input-sm" name="note" placeholder="Why it is not a lesson for the AI" required style="flex:1;min-width:220px">
+                <button class="btn btn-outline btn-sm" type="submit">Dismiss</button>
+            </form>
+            {% endif %}
+        </div>
+        {% else %}
+        <div class="small muted" id="ctx-no-lessons">No lesson waiting. One comes in when an analyst gives a hit another outcome than the AI suggested, closes a case although a context rule flagged its ID, reports a fake ID, or reports a field the AI read wrong.</div>
+        {% endfor %}
+        {% if decided %}
+        <details class="mt-12" id="ctx-lessons-decided"><summary class="small strong">Decided lessons ({{ decided|length }} latest)</summary>
+            <div class="tbl-scroll"><table class="tbl dense mt-8">
+                <thead><tr><th>Lesson</th><th>From</th><th>Decision</th><th>By</th></tr></thead>
+                <tbody>{% for l in decided %}{% set rv = l.review or {} %}
+                <tr><td class="small"><b>{{ l.id }}</b> {{ rv.text or l.words }}</td>
+                    <td class="small">{% if l.external %}<span title="the client's own reference">{{ l.case }}</span>{% else %}<a href="{{ url_for('scan_result', scan_id=l.case) }}">{{ l.subject or l.case }}</a>{% endif %}<div class="tiny muted">{{ lesson_sources[l.source] }}</div></td>
+                    <td class="small">{% if l.status == 'approved' %}<span class="badge emerald">Approved</span> <a href="{{ url_for('context_entry', entry_id=rv.entry) }}">{{ rv.entry }}</a> v{{ rv.n }}{% if rv.version %} · {{ rv.version }}{% endif %}{% else %}<span class="badge slate">Dismissed</span> {{ rv.note }}{% endif %}</td>
+                    <td class="small nowrap">{{ rv.by|who }}<div class="tiny muted">{{ (rv.at or '')[:16] }}</div></td></tr>
+                {% endfor %}</tbody>
+            </table></div>
+        </details>
+        {% endif %}
+    </div>
+</div>
+
+
+<div class="card pad-0 mt-12" id="ctx-changes">
+    <div class="card-head" style="padding-bottom:10px"><div><div class="card-title">Latest changes</div>
+        <div class="card-sub">The living document: each change the team makes, newest first. None is ever overwritten.</div></div></div>
+    <div class="card-body">
+        {% if saves %}
+        <table class="tbl"><thead><tr><th>When</th><th>Who</th><th>Entry</th><th>Why</th></tr></thead><tbody>
+        {% for v in saves %}<tr><td class="nowrap small">{{ v.at }}</td><td class="small">{{ v.by|who }}</td>
+            <td class="small"><a href="{{ url_for('context_entry', entry_id=v.entry) }}">{{ v.entry }}</a> v{{ v.n }}</td><td class="small">{{ v.note }}</td></tr>{% endfor %}
+        </tbody></table>
+        {% else %}
+        <div class="small muted" id="ctx-no-changes">No change yet: every entry is its file's first version ({{ version }}).</div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}
