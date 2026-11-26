@@ -18,11 +18,14 @@ A new photo that names someone else than the photo before is a check of
 its own (SAME_CHECK): a person looks.
 
 Words, not a model call: the message is written by code from what the
-reader found (the problems, the fields it is unsure of), so asking costs
-nothing. Reading the new photo is one more read. Settings has the switch
+reader found (the problems, the fields it is unsure of) and from what the
+context layer knows of the document (its entry's photo_tips: photograph an
+Indian passport's photo page, not the address page), so asking costs
+nothing; the request keeps which entry and version gave the tips. Reading the new photo is one more read. Settings has the switch
 (photo_request) and the number of bad photos before a person
 (photo_request_max).
 """
+from fincrime import context as ctx
 from fincrime.documents import id_scan
 from fincrime.filebook import similarity
 
@@ -131,14 +134,18 @@ def message(case, found):
     said = f"we could not read it, as it is {what}" if not found["readable"] else f"it is {what}"
     fields = f", so we could not read {_join(['the ' + x for x in found['fields']])} for certain" if found["fields"] and found["readable"] else ""
     tips = "; ".join(TIPS[p] for p in found["problems"]) or GENERAL_TIP
+    entry = ctx.decision_entry(case.get("read"))
+    known = f" Photograph {entry['photo_tips'].rstrip('.')}." if entry and entry.get("photo_tips") else ""
     return (f"Thank you for sending your {doc}. We could not use the photo: {said}{fields}. "
-            f"Please send a new photo of the same {doc}: {tips}.")
+            f"Please send a new photo of the same {doc}: {tips}.{known}")
 
 
 def ask(case, found, at):
     """The request, on the case: it now waits on the customer."""
+    entry = ctx.decision_entry(case.get("read"))
     case["photo_request"] = {"n": bad_photos(case), "at": at, "by": ACTOR, "status": WAITING, "kind": found["kind"],
-                             "problems": found["problems"], "fields": found["fields"], "message": message(case, found)}
+                             "problems": found["problems"], "fields": found["fields"], "message": message(case, found),
+                             "context": ctx.cite(entry) if entry and entry.get("photo_tips") else None}
     return case["photo_request"]
 
 

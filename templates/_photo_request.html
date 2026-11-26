@@ -7,6 +7,7 @@
     <div><b>{{ icon('send') }} The AI asked the customer for a new photo</b></div>
     <div class="tiny muted">photo {{ pr.n }} could not be used · asked {{ pr.at[:16] }}</div>
     <blockquote class="photo-msg" id="photo-message">{{ pr.message }}</blockquote>
+    {% if pr.context %}<div class="tiny mt-4" id="photo-tips-source">The last tip is the context layer's: <a href="{{ url_for('context_entry', entry_id=pr.context.entry) }}">{{ pr.context.title }}</a> ({{ pr.context.version }})</div>{% endif %}
     <div class="tiny muted">Here the demo sends the customer's reply; a live client's system sends it by the intake API. Reading it is one more AI read.</div>
     {% set says = retake_words(s) %}
     {% if says %}

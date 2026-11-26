@@ -9,6 +9,8 @@ fields: Surname, Given names, Document number, Nationality, Date of birth, Sex, 
 number_format: [0-9]{9}
 number_note: 9 digits
 valid_years: 5-5.75, 10-10.75
+rejects_on: expired, mrz_differs, image_signs
+photo_tips: the photo page, laid flat, with the two lines of letters and <<< along the bottom fully in the picture
 ---
 ## How to recognise it
 - Burgundy booklet until 2020, dark blue since; code GBR. Issued by HM Passport Office (HMPO); older books say Identity and Passport Service (IPS).

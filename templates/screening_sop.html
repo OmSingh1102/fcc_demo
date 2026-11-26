@@ -43,14 +43,14 @@
     </div>
     <div class="card-body" style="padding:14px 16px">
         <div class="strong small">By document type: the context layer's rules</div>
-        <div class="tiny muted mb-8">what each entry adds to the "fits its type's rules" check; a document type with no entry is still held to every rule above</div>
+        <div class="tiny muted mb-8">what each entry adds to the "fits its type's rules" check, what rejects that document by itself, and the tip a customer gets when their photo of it could not be used; a document type with no entry is still held to every rule above, and rejected on Settings' general rule</div>
         <div class="tbl-scroll">
         <table class="tbl dense sop-tbl" id="sop-rules-docs">
-            <thead><tr><th>Entry</th><th>Countries</th><th>Document</th><th>Number</th><th>Check digit</th><th>Years valid</th></tr></thead>
+            <thead><tr><th>Entry</th><th>Countries</th><th>Document</th><th>Number</th><th>Check digit</th><th>Years valid</th><th>Rejects on</th></tr></thead>
             <tbody>
             {% for d in rules.documents %}
-            <tr><td><a href="{{ url_for('context_entry', entry_id=d.id) }}">{{ d.title }}</a></td><td>{{ d.countries }}</td><td>{{ d.documents }}</td><td>{{ d.number }}</td><td>{{ d.check }}</td><td>{{ d.valid }}</td></tr>
-            {% else %}<tr><td colspan="6" class="muted">No document entry gives rules yet.</td></tr>{% endfor %}
+            <tr id="sop-doc-{{ d.id }}"><td><a href="{{ url_for('context_entry', entry_id=d.id) }}">{{ d.title }}</a>{% if d.tips %}<div class="tiny muted" title="The tip a customer gets when their photo of it could not be used">Photo tip: {{ d.tips }}</div>{% endif %}</td><td>{{ d.countries }}</td><td>{{ d.documents }}</td><td>{{ d.number }}</td><td>{{ d.check }}</td><td>{{ d.valid }}</td><td class="small">{{ d.rejects }}</td></tr>
+            {% else %}<tr><td colspan="7" class="muted">No document entry gives rules yet.</td></tr>{% endfor %}
             </tbody>
         </table>
         </div>

@@ -6,6 +6,8 @@ document: Passport
 used_by: reader, decision
 reader_note: a data page with a two-line machine-readable zone (MRZ) of 44 characters each. The MRZ carries no diacritics (a printed Ö may be O or OE there) and cuts a long name short: neither is a mismatch. Adults' passports usually run 10 years and children's 5; some countries issue 5 years to everyone.
 fields: Surname, Given names, Document number, Nationality, Date of birth, Sex, Date of expiry
+rejects_on: expired, mrz_differs, image_signs
+photo_tips: the photo page, laid flat, with the two lines of letters and <<< along the bottom fully in the picture
 ---
 ## How to recognise it
 - A booklet; the data page carries the photo, the printed fields and, along the bottom, two lines of 44 characters: the machine-readable zone (MRZ, format TD3).

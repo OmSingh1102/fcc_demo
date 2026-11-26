@@ -22,15 +22,6 @@ TODAY = {
 }
 
 
-WORDS = {"expired": "has expired", "under_age": "is under the age limit", "mrz_digits": "has MRZ check digits that do not add up",
-         "mrz_differs": "prints details that differ from its MRZ", "context": "breaks its type's rules", "ai_review": "fails the AI review",
-         "altered": "shows signs of editing", "image_signs": "is a screen capture, a printed copy or a photo of a photo"}
-
-
-def _reject_words(settings):
-    return photo_request._join([WORDS[k] for k in auto_reject.chosen(settings)])
-
-
 def _money(x):
     return f"${float(x or 0):.2f}"
 
@@ -58,10 +49,12 @@ def rows(settings, reader, decider, source, sop_version, didit_on, read_cost):
          "dates that do not fit), and the AI flags signs of editing. Proving the document genuine needs a paid vendor: "
          + (f"Didit, on ({_money(dd.get('price_per_call'))} a check)." if didit_on else "Didit, connected but off on Settings."),
          "Code and the AI (free); Didit (paid)", f"Free + {_money(dd.get('price_per_call'))} with Didit", False),
-        ("reject", "Reject an ID that cannot be accepted", (f"Rejected by itself when the ID {_reject_words(s)}; the customer is told "
-         "why (for fraud, only that their identity could not be verified), and an analyst can reopen it.") if auto_reject.chosen(s)
-         else "Switched off on Settings: an analyst rejects it, as today.", "The AI screening rule" if auto_reject.chosen(s) else "An analyst",
-         "Free", bool(auto_reject.chosen(s))),
+        ("reject", "Reject an ID that cannot be accepted", ("Rejected by itself on what its document's context entry says (a passport: "
+         "expired, printed details that differ from the MRZ, a screen capture or a copy; an Aadhaar card has no expiry to reject on), "
+         "citing the entry and its version; the customer is told why (for fraud, only that their identity could not be verified), "
+         "and an analyst can reopen it.") if auto_reject.everywhere(s)
+         else "Switched off on Settings: an analyst rejects it, as today.", "The context layer, applied by the AI screening rule"
+         if auto_reject.everywhere(s) else "An analyst", "Free", bool(auto_reject.everywhere(s))),
         ("screen", "Screen the name", f"{source}. The search only finds candidates.", "The watchlist search (it does not decide)",
          f"{_money(dd.get('aml_price'))} a screening (Didit AML)" if "Didit" in source else "The screening licence (free in the demo)"
          if "stand-in" in source.lower() else "The screening licence", False),

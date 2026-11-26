@@ -514,6 +514,24 @@ none is overwritten (StateStore kind `context`), and *Download as one
 markdown file* (`/context.md`) gives the whole layer as one file. The drawn
 sample passports print dates their country issues (ten years, five for the
 French minor and the Swedish holder) so they obey it.
+**The context layer leads, not the workflow.** The demo opens on *What the
+AI knows* (the context page, first in the menu), because the workflow is
+plumbing anyone can copy and the knowledge is the product. Each document
+entry says what rejects that document (`rejects_on`: a passport rejects
+when expired, when its printed details differ from its MRZ, or when the
+image is a screen capture or a copy; an Aadhaar card has no expiry to reject
+on) and what to tell a customer whose photo of it could not be used
+(`photo_tips`: an Indian passport's photo page, not its address page).
+Settings' list is only the general rule for a document type with no entry.
+Every decision keeps the entry and version it was made under
+(`context.cite`): the rejection, the request for a new photo, the checks
+and the hit decisions. The case page and the application open with *What
+the AI knew* (`context.case_use`): each entry behind that case and what it
+did. The context page leads with *What this knowledge decided*
+(`context.impact`): per entry, the IDs read with it, flagged by its rules,
+rejected under it, asked a new photo with its tips, and the watchlist hits
+decided with it. A case read before the context layer says so rather than
+claiming knowledge it was not given.
 **Learning loop** (`fincrime/lessons.py`, *Lessons from analysts* on
 `/context`). The context layer learns from the cases, through the QC lead.
 Three things an analyst does become a lesson (StateStore kind `lesson`):

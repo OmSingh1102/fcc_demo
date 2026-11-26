@@ -1114,3 +1114,8 @@ table.screen-compare td:last-child { width: 110px; text-align: right; }
 .reject-opts { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 6px 18px; font-weight: 400; }
 .reject-opt { display: flex; gap: 6px; align-items: flex-start; }
 .reject-opt input[type=checkbox] { width: auto; height: auto; margin: 2px 0 0; flex: none; }
+/* What the AI knew (_context_knew.html) */
+.ctx-knew { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 10px 18px; }
+.ctx-knew-row { border-left: 3px solid var(--primary); padding: 2px 0 2px 10px; font-size: 13px; }
+.ctx-knew-row ul { margin: 4px 0 0; padding-left: 16px; color: var(--muted-foreground); font-size: 12.5px; }
+.ctx-knew-row li { margin: 2px 0; }

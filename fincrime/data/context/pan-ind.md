@@ -8,6 +8,8 @@ reader_note: 10 characters, five letters, four digits, one letter (ABCPE1234F); 
 fields: Full name, Father's / spouse's name, Date of birth, Document number
 number_format: [A-Z]{3}P[A-Z][0-9]{4}[A-Z]
 number_note: five letters, four digits, one letter, with P in 4th place for a person (this console screens people)
+rejects_on: image_signs
+photo_tips: the front of the PAN card, with your photo, name, date of birth and the 10-character PAN all in the picture
 ---
 ## How to recognise it
 - Permanent Account Number card, issued by the Income Tax Department, Government of India: a PVC card or an e-PAN (a PDF).

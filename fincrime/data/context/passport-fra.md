@@ -9,6 +9,8 @@ fields: Surname, Given names, Document number, Nationality, Date of birth, Place
 number_format: [0-9]{2}[A-Z]{2}[0-9]{5}
 number_note: two digits, two letters and five digits
 valid_years: 5, 10
+rejects_on: expired, mrz_differs, image_signs
+photo_tips: the photo page, laid flat, with the two lines of letters and <<< along the bottom fully in the picture
 ---
 ## How to recognise it
 - Burgundy booklet, RÉPUBLIQUE FRANÇAISE on the cover; code FRA. Issued by a préfecture, which the authority line names.

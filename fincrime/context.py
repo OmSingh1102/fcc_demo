@@ -21,7 +21,10 @@ in code:
   entries that match the person (their document, their country's names and
   addresses, and the analysts' lessons). The checks hold a document to its
   entry's rules: the number's format, its check digit, how many years it runs
-  from issue to expiry.
+  from issue to expiry. A document entry also says what rejects that document
+  by itself (rejects_on: fincrime/auto_reject) and what to tell a customer
+  whose photo of it could not be used (photo_tips: fincrime/photo_request),
+  and the case keeps which entry and version decided.
 - It learns from the cases (fincrime/lessons): an analyst's correction of the
   AI, a case closed although a rule flagged its ID, a fake ID reported, each
   comes in as a lesson; the QC lead approves it into an entry (a new version
@@ -43,7 +46,7 @@ KINDS = (("document", "Documents"), ("names", "Names"), ("addresses", "Addresses
 USES = (("reader", "the AI reading an ID"), ("decision", "the AI deciding a watchlist hit"), ("checks", "the document checks"))
 CHECKS = ("verhoeff",)
 HEADER_KEYS = ("title", "kind", "countries", "document", "used_by", "reader_note", "fields", "number_format", "number_note",
-               "number_check", "valid_years")
+               "number_check", "valid_years", "rejects_on", "photo_tips")
 ID_RE = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 MIN_BODY = 40
 
@@ -170,8 +173,20 @@ def parse(text, entry_id=""):
     if len(body) < MIN_BODY:
         raise ValueError("Write the knowledge itself below the header: a few lines at least.")
     fields = [x.strip() for x in head.get("fields", "").split(",") if x.strip()]
+    rejects_on = None                               # not said: Settings' general rule decides
+    if "rejects_on" in head:
+        from fincrime import auto_reject           # the findings that can reject
+        rejects_on = [x.strip() for x in head["rejects_on"].split(",") if x.strip()]
+        rejects_on = [] if rejects_on == ["none"] else rejects_on
+        bad = [x for x in rejects_on if x not in auto_reject.REJECTABLE]
+        if bad:
+            raise ValueError(f"rejects_on: {', '.join(bad)} is not a finding that can reject ({', '.join(auto_reject.REJECTABLE)}, "
+                             "or none).")
+        if kind != "document":
+            raise ValueError("rejects_on is for a document entry: what rejects that document by itself.")
     return {"id": entry_id, "title": title, "kind": kind, "countries": countries, "documents": documents, "used_by": used_by,
-            "reader_note": head.get("reader_note", ""), "fields": fields,
+            "reader_note": head.get("reader_note", ""), "fields": fields, "rejects_on": rejects_on,
+            "photo_tips": head.get("photo_tips", ""),
             "number_format": number_format, "number_note": head.get("number_note", ""),
             "number_check": head.get("number_check", ""), "valid_years": valid_years, "body": body, "text": text}
 
@@ -180,7 +195,8 @@ def template(kind="document"):
     """A new entry's starting text."""
     if kind == "document":
         return ("---\ntitle: \nkind: document\ncountries: \ndocument: Passport\nused_by: reader, decision, checks\n"
-                "reader_note: \nfields: \nnumber_format: \nnumber_note: \nvalid_years: \n---\n"
+                "reader_note: \nfields: \nnumber_format: \nnumber_note: \nvalid_years: \n"
+                "rejects_on: expired, mrz_differs, image_signs\nphoto_tips: \n---\n"
                 "## How to recognise it\n- \n\n## What it prints\n- \n\n## Rules\n- \n\n## Signs of a fake\n- \n")
     return (f"---\ntitle: \nkind: {kind}\ncountries: \nused_by: decision\n---\n## What to know\n- \n")
 
@@ -315,6 +331,21 @@ def rules_entry(read):
     return None
 
 
+def decision_entry(read):
+    """The entry that speaks for this document's own decisions (what rejects
+    it, the tips for a new photo): its country's entry for the type, else an
+    every-country entry for the type (any passport); None when there is none."""
+    if not read or read.get("document_type") in (None, "", "Not an identity document"):
+        return None
+    found = document_entries(read.get("document_type"), read.get("issuing_country"))
+    return found[0] if found else None
+
+
+def cite(entry):
+    """What a decision keeps of the entry it was made under."""
+    return {"entry": entry["id"], "title": entry["title"], "version": version(), "n": entry.get("n", 1)} if entry else None
+
+
 def reader_block():
     """What the AI reading an ID is given beside its instructions: a line per
     document it knows, and the fraud entries."""
@@ -419,6 +450,119 @@ def document_findings(read, parse_date):
             found.append(f"Issued {issued.isoformat()} and expiring {expires.isoformat()} ({span:.1f} years): {a(entry['title'])} runs "
                          f"{_years_text(entry['valid_years'])} years")
     return entry, found, passed
+
+
+# ── what the knowledge did: on one case, and across the cases ────────────────
+
+CONTEXT_CHECK = "Context layer rules"                  # id_scan.CONTEXT_CHECK (id_scan imports this module)
+
+
+def _requests(case):
+    return [r for r in [case.get("photo_request")] + [p.get("request") for p in case.get("photos") or []] if r]
+
+
+def case_use(case):
+    """What the context layer did on one case: [{id, title, kind, uses}],
+    each use a short line (reading the ID, the checks, the rejection, the
+    tips for a new photo, deciding hits), the document's entry first; and
+    the versions the case was read and decided under."""
+    read = case.get("read") or {}
+    uses, order = {}, []
+
+    def use(eid, what):
+        if not get(eid):
+            return
+        if eid not in uses:
+            uses[eid] = []
+            order.append(eid)
+        if what not in uses[eid]:
+            uses[eid].append(what)
+    rc = read.get("context") or {}
+    for eid in rc.get("entries") or []:
+        if (get(eid) or {}).get("kind") == "document":
+            use(eid, "reading the ID: what it prints and the formats it uses")
+    row = next((c for c in case.get("checks") or [] if c.get("label") == CONTEXT_CHECK), None)
+    rules = rules_entry(read) if read else None
+    if row and rules and row.get("state") != "na":
+        use(rules["id"], "the checks: " + ("flagged it, " + row["detail"][:160] if row["state"] in ("warn", "fail")
+                                         else "the number and validity fit its rules"))
+    rj = case.get("rejection") or {}
+    if (rj.get("context") or {}).get("entry"):
+        use(rj["context"]["entry"], "rejecting the ID: " + "; ".join(r["label"].lower() for r in rj.get("reasons") or []))
+    elif rc and case.get("status") != "closed":     # an open case read under the context layer: what would still reject it
+        from fincrime import auto_reject
+        entry = decision_entry(read)
+        if entry and entry.get("rejects_on") is not None:
+            use(entry["id"], "what would reject it: " + (", ".join(auto_reject.SHORT[k] for k in entry["rejects_on"]) or "nothing")
+                + " (none found)")
+    for req in _requests(case):
+        if (req.get("context") or {}).get("entry"):
+            use(req["context"]["entry"], "the tips in the request for a new photo")
+    if rc:                                          # the fraud entries go to every reader since the context layer came in
+        for e in entries("fraud"):
+            if "reader" in e["used_by"]:
+                use(e["id"], "reading the ID: the signs of a fake to look for")
+    hits = [h for h in (case.get("screening") or {}).get("hits") or [] if ((h.get("ai") or {}).get("context") or {}).get("entries")]
+    counts = {}
+    for h in hits:
+        for eid in h["ai"]["context"]["entries"]:
+            counts[eid] = counts.get(eid, 0) + 1
+    for eid, n in counts.items():
+        use(eid, f"deciding {n} watchlist hit{'s' if n != 1 else ''}")
+    rows = [{"id": eid, "title": get(eid)["title"], "kind": get(eid)["kind"], "uses": uses[eid]} for eid in order]
+    versions = sorted({v for v in [rc.get("version")] + [((h.get("ai") or {}).get("context") or {}).get("version") for h in hits]
+                       + [(rj.get("context") or {}).get("version")] if v})
+    return {"rows": rows, "versions": versions, "general_reject": bool(rj and (rj.get("context") or {}).get("settings")),
+            "before": bool(read) and not rc}
+
+
+def impact(scans):
+    """What the knowledge decided across the cases: per entry, how many
+    cases it was read with, flagged by its rules, rejected under it, asked
+    a new photo with its tips, and watchlist hits decided with it; with the
+    totals the page leads with."""
+    per = {}
+
+    def add(eid, key):
+        if get(eid):
+            per.setdefault(eid, {"read": 0, "flagged": 0, "rejected": 0, "photo": 0, "hits": 0})[key] += 1
+    reads = rejected = rejected_ctx = hits = hits_ctx = covered = before = 0
+    for s in scans:
+        read = s.get("read") or {}
+        if read and read.get("document_type") not in (None, "", "Not an identity document") and not read.get("context"):
+            before += 1                             # read before the context layer came in: not a gap in it
+        elif read and read.get("document_type") not in (None, "", "Not an identity document"):
+            reads += 1
+            docs = [e for e in (read.get("context") or {}).get("entries") or [] if (get(e) or {}).get("kind") == "document"]
+            covered += bool(docs)
+            for eid in docs:
+                add(eid, "read")
+            row = next((c for c in s.get("checks") or [] if c.get("label") == CONTEXT_CHECK), None)
+            rules = rules_entry(read)
+            if row and rules and row.get("state") in ("warn", "fail"):
+                add(rules["id"], "flagged")
+        rj = s.get("rejection") or {}
+        if rj:
+            rejected += 1
+            if (rj.get("context") or {}).get("entry"):
+                rejected_ctx += 1
+                add(rj["context"]["entry"], "rejected")
+        for req in _requests(s):
+            if (req.get("context") or {}).get("entry"):
+                add(req["context"]["entry"], "photo")
+        for h in (s.get("screening") or {}).get("hits") or []:
+            ai = h.get("ai") or {}
+            if ai.get("status") != "done":
+                continue
+            hits += 1
+            if (ai.get("context") or {}).get("version"):
+                hits_ctx += 1
+                for eid in ai["context"].get("entries") or []:
+                    add(eid, "hits")
+    rows = sorted(({"id": eid, "title": get(eid)["title"], "kind": get(eid)["kind"], **n, "total": sum(n.values())}
+                   for eid, n in per.items()), key=lambda r: (-r["total"], r["title"]))
+    return {"rows": rows, "reads": reads, "covered": covered, "before": before, "rejected": rejected, "rejected_ctx": rejected_ctx,
+            "hits": hits, "hits_ctx": hits_ctx}
 
 
 # ── the page and the export ──────────────────────────────────────────────────

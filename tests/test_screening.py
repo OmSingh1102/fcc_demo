@@ -272,7 +272,7 @@ class ScreeningBookPageTests(unittest.TestCase):
     def test_an_empty_start_and_a_screening_menu(self):
         self.assertEqual((len(fcc.KYC_CASES), len(fcc.ALERT_CASES), len(fcc.WC_CASES)), (0, 0, 0))
         c = self.client()
-        self.assertTrue(c.get("/").headers["Location"].endswith("/overview"))       # the landing page first
+        self.assertTrue(c.get("/").headers["Location"].endswith("/context"))        # what the AI knows first: the product
         page = c.get("/scan").data.decode("utf-8")
         for needle in ('id="scan-empty"', "Screening SOP", "Settings", "Stand-in World-Check", "How it works"):
             self.assertIn(needle, page)
@@ -281,7 +281,7 @@ class ScreeningBookPageTests(unittest.TestCase):
     def test_the_landing_page_explains_the_demo_before_the_tool(self):
         c = fcc.app.test_client()
         r = c.post("/login", data={"analyst": "amara.iyer", "password": "1234"})
-        self.assertTrue(r.headers["Location"].endswith("/overview"))                # signing in opens it
+        self.assertTrue(r.headers["Location"].endswith("/context"))                 # signing in opens what the AI knows
         page = c.get("/overview").data.decode("utf-8")
         for needle in ('id="lp-workflow"', 'id="lp-step-read"', 'id="lp-step-checks"', 'id="lp-step-screen"', 'id="lp-ai-calls"',
                        'id="lp-human"', 'id="lp-qa"', 'id="lp-plugins"', 'id="lp-demo-data"', "Start the demo", "Try one of 12 sample IDs",

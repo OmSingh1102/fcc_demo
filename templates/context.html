@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Context layer{% endblock %}
+{% block title %}What the AI knows{% endblock %}
 
 {% block extra_css %}
 <style>
@@ -17,17 +17,48 @@
     .ctx-lesson-facts dd { margin: 0; overflow-wrap: anywhere; }
     .ctx-lesson textarea { width: 100%; display: block; }
     @media (max-width: 640px) { .ctx-lesson-facts { grid-template-columns: 1fr; } }
+    .ctx-impact td.num, .ctx-impact th.num { text-align: right; font-variant-numeric: tabular-nums; }
+    .ctx-impact td.zero { color: var(--muted-foreground); }
+    .ctx-lead { font-size: 15px; max-width: 900px; }
 </style>
 {% endblock %}
 
 {% block content %}
 <div class="page-head">
-    <div><h2>Context layer <span class="badge primary" id="ctx-version">{{ version }} in force</span></h2>
-        <p>What the AI knows about identity documents, names, addresses and fraud, country by country, written as markdown a compliance person reads and changes, not as code. A workflow is easy to copy; this knowledge is not. The AI reading an ID is given each document's notes and the fraud signs ({{ reader_words }} words); the AI deciding a watchlist hit is given the entries that match the customer's document and country; the checks hold each document to its entry's rules. The QC lead changes an entry or adds one (a new country, a new fraud pattern): each change is a new version, kept with who made it and why.</p></div>
+    <div><h2>What the AI knows <span class="badge primary" id="ctx-version">Context layer {{ version }} in force</span></h2>
+        <p class="ctx-lead"><b>This is the product.</b> The workflow (upload, read, check, screen, decide) is plumbing anyone can copy. What decides each case here is the team's knowledge of each country's documents, names, addresses and fraud, written down below. It says what rejects each document, what to tell a customer whose photo could not be used, how a name or an address varies, and what a fake looks like. Every case keeps which entry and version decided it, and the analysts' corrections come back in as new versions.</p>
+        <p class="small muted">How it is used: the AI reading an ID is given each document's notes and the fraud signs ({{ reader_words }} words); the AI deciding a watchlist hit is given the entries that match the customer's document and country; the checks hold each document to its entry's rules; each document's entry says what rejects it and the tip for a new photo. The QC lead changes an entry or adds one (a new country, a new fraud pattern): each change is a new version, kept with who made it and why.</p></div>
     <div class="row" style="gap:8px;flex-wrap:wrap">
         <a class="btn btn-outline" href="{{ url_for('context_export') }}" id="ctx-export">{{ icon('download') }} Download as one markdown file</a>
         {% if can_edit %}<a class="btn btn-primary" href="{{ url_for('context_new') }}" id="ctx-add">{{ icon('plus') }} Add an entry</a>{% endif %}
     </div>
+</div>
+
+{% set I = impact %}
+<div class="card pad-0 mt-12" id="ctx-impact">
+    <div class="card-head" style="padding-bottom:10px"><div><div class="card-title">What this knowledge decided</div>
+        <div class="card-sub">on this console's cases: the entries behind each read, check, rejection, request for a new photo and watchlist decision</div></div></div>
+    <div class="card-body" style="padding-bottom:0">
+        <div class="ctx-kpis" id="ctx-impact-kpis">
+            <div class="ctx-kpi"><b>{{ I.covered }} of {{ I.reads }}</b><span class="small muted">IDs read with an entry for their document{% if I.reads > I.covered %} · {{ I.reads - I.covered }} with none yet: a gap to fill{% endif %}{% if I.before %} · {{ I.before }} read before the context layer came in{% endif %}</span></div>
+            <div class="ctx-kpi"><b>{{ I.rejected_ctx }} of {{ I.rejected }}</b><span class="small muted">rejections decided by a context entry (the rest: Settings' general rule)</span></div>
+            <div class="ctx-kpi"><b>{{ I.hits_ctx }} of {{ I.hits }}</b><span class="small muted">watchlist hits decided with the context layer</span></div>
+            <div class="ctx-kpi"><b>{{ docs_rejecting }}</b><span class="small muted">document types that say what rejects them</span></div>
+        </div>
+    </div>
+    {% if I.rows %}
+    <div class="tbl-scroll mt-12">
+    <table class="tbl dense ctx-impact" id="ctx-impact-table">
+        <thead><tr><th>Entry</th><th class="num">IDs read with it</th><th class="num">Flagged by its rules</th><th class="num">Rejected under it</th><th class="num">New photos asked with its tips</th><th class="num">Hits decided with it</th></tr></thead>
+        <tbody>{% for r in I.rows[:14] %}
+        <tr id="ctx-impact-{{ r.id }}"><td><a class="strong" href="{{ url_for('context_entry', entry_id=r.id) }}">{{ r.title }}</a> <span class="tag">{{ kind_names[r.kind] }}</span></td>
+            {% for k in ('read', 'flagged', 'rejected', 'photo', 'hits') %}<td class="num{{ ' zero' if not r[k] }}">{{ r[k] or '–' }}</td>{% endfor %}</tr>
+        {% endfor %}</tbody>
+    </table>
+    </div>
+    {% else %}
+    <div class="card-body small muted" id="ctx-impact-none">Nothing yet: upload an ID, or try a sample on Cases, and the entries it used show here.</div>
+    {% endif %}
 </div>
 
 <div class="ctx-kpis mt-12" id="ctx-kpis">

@@ -1,0 +1,28 @@
+{# What the context layer did on one case (context.case_use): each entry the case was read and decided under, and
+   what it was used for. The knowledge behind each decision, where the rest of the page is the workflow.
+   {% from "_context_knew.html" import knew_card with context %} · {{ knew_card(knew) }} #}
+{% macro knew_card(knew, card_id='ctx-knew') %}
+{% set kinds = {'document': 'document', 'fraud': 'fraud signs', 'names': 'names', 'addresses': 'addresses', 'lessons': 'lessons'} %}
+<div class="card mb-12 ctx-knew-card" id="{{ card_id }}">
+    <div class="card-head"><div><div class="card-title">{{ icon('database') }} What the AI knew</div>
+        <div class="card-sub">the context layer's entries behind this case's decisions{% if knew.versions %} (context {{ knew.versions|join(', ') }}){% endif %}: the team's knowledge, which a workflow alone does not have</div></div>
+        <a class="btn btn-outline btn-sm" href="{{ url_for('context_page') }}">What the AI knows →</a></div>
+    <div class="card-body">
+        {% if knew.rows %}
+        <div class="ctx-knew">
+            {% for r in knew.rows %}
+            <div class="ctx-knew-row" id="{{ card_id }}-{{ r.id }}">
+                <div><a class="strong" href="{{ url_for('context_entry', entry_id=r.id) }}">{{ r.title }}</a> <span class="tag">{{ kinds.get(r.kind, r.kind) }}</span></div>
+                <ul>{% for u in r.uses %}<li>{{ u }}</li>{% endfor %}</ul>
+            </div>
+            {% endfor %}
+        </div>
+        {% elif knew.before %}
+        <div class="small muted" id="{{ card_id }}-before">This ID was read before the context layer came in, so none of its decisions came from it. Upload it again to see what the AI knows about it now.</div>
+        {% else %}
+        <div class="small muted" id="{{ card_id }}-none">No entry bears on this case: the context layer has nothing for this document yet. <a href="{{ url_for('context_new') }}">Add an entry</a>.</div>
+        {% endif %}
+        {% if knew.general_reject %}<div class="note warn small mt-8" id="{{ card_id }}-gap">Rejected under Settings' general rule: no context entry says what rejects this document yet. A gap to fill: <a href="{{ url_for('context_new') }}">add an entry</a>.</div>{% endif %}
+    </div>
+</div>
+{% endmacro %}

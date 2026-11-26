@@ -9,6 +9,8 @@ fields: Surname, Given names, Document number, Nationality, Date of birth, Sex, 
 number_format: [A-Z]{1,2}[0-9]{7}
 number_note: one or two letters and 7 digits
 valid_years: 5, 10
+rejects_on: expired, mrz_differs, image_signs
+photo_tips: the photo page, laid flat, with the two lines of letters and <<< along the bottom fully in the picture
 ---
 ## How to recognise it
 - Dark blue booklet, AUSTRALIA on the cover; code AUS. Issued by the Australian Passport Office (the authority line says AUSTRALIA).

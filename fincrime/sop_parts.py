@@ -52,14 +52,18 @@ def data_rules(settings, didit_on):
     {rule, measures, effect, severity, by, cost, then}."""
     rules, words = _severity(settings), dict(id_scan.SEVERITIES)
     asks = settings.get("photo_request", True)
-    rejects = auto_reject.chosen(settings)
+    general = auto_reject.chosen(settings)
+    entries = auto_reject.by_entry() if settings.get("auto_reject", True) else []
     rows = []
     for key, label, _default in id_scan.RULES:
         state = rules[key]
         then = ""
-        if key in rejects and state != id_scan.OFF:
-            then = "Rejects the case by itself" + (" (judged on the image, before any new photo is asked for)" if key in auto_reject.IMAGE
-                                                    else " (on a photo good enough to trust)")
+        n = sum(1 for _e, keys in entries if key in keys)
+        if (n or key in general) and state != id_scan.OFF:
+            then = ("Rejects by itself for " + (f"the {n} document type{'s' if n != 1 else ''} whose context entry says" if n else "")
+                    + (" and " if n and key in general else "") + ("a type with no entry (Settings' general rule)" if key in general else "")
+                    + (": judged on the image, before any new photo is asked for" if key in auto_reject.IMAGE else
+                       ": on a photo good enough to trust"))
         elif key in PHOTO_RULES and asks and state in ("fail", "warn"):
             then = "The AI asks the customer for a new photo first (a person after the " + photo_request.nth(photo_request.most(settings)) + " bad one)"
         elif key in auto_reject.IMAGE and state in ("fail", "warn"):
@@ -70,11 +74,14 @@ def data_rules(settings, didit_on):
                      else "Code", "cost": "In the AI read" if key in id_scan.AI_RULES else "Free", "then": then})
     docs = []
     for e in ctx.entries("document"):
-        if not (e["number_format"] or e["valid_years"] or e["number_check"]):
+        if not (e["number_format"] or e["valid_years"] or e["number_check"] or e.get("rejects_on") is not None):
             continue
         docs.append({"id": e["id"], "title": e["title"], "countries": ", ".join(e["countries"]), "documents": ", ".join(e["documents"]),
                      "number": e["number_note"] or (f"pattern {e['number_format']}" if e["number_format"] else "-"),
-                     "check": e["number_check"] or "-", "valid": ctx._years_text(e["valid_years"]) if e["valid_years"] else "-"})
+                     "check": e["number_check"] or "-", "valid": ctx._years_text(e["valid_years"]) if e["valid_years"] else "-",
+                     "rejects": ("Settings' general rule" if e.get("rejects_on") is None else
+                                 ", ".join(auto_reject.RULE_LABEL[k].split(":")[0] for k in e["rejects_on"]) or "nothing"),
+                     "tips": e.get("photo_tips", "")})
     dd = settings.get("didit") or {}
     vendor = [{"rule": "Genuine document (ID vendor: Didit)", "measures": "A screen capture, a printed copy, a replaced portrait, a template "
                "that is not the country's: what only a document-forensics service can tell.",
@@ -109,10 +116,12 @@ def process(settings, reader, decider, source, sop_version, didit_on):
         ("Check the data rules", f"Every rule of Part A on what was read: the machine-readable zone, expiry, the age limit ({s.get('min_age', 18)}), "
          "the fields an ID must have, and the rules of the document's type in the context layer.", "Code (and the AI's own review)",
          "A rule set to Fail: the case never closes by itself. Check: a person looks. Note: shown, the case goes on."),
-        ("Reject what cannot be accepted", ("A finding Settings rejects on (" + ", ".join(auto_reject.RULE_LABEL[k].lower() for k in auto_reject.chosen(s))
-         + ") closes the case as Rejected, with its reasons; the customer is told why, or for fraud only that their identity could not be "
-         "verified. One on the image itself is judged before any new photo is asked for.") if auto_reject.chosen(s)
-         else "Switched off on Settings: no case is rejected by itself.", "The AI screening rule" if auto_reject.chosen(s) else "-",
+        ("Reject what cannot be accepted", ("Each document's context entry says what rejects it (Part A, by document type); a type "
+         "with no entry follows Settings' general rule (" + ", ".join(auto_reject.RULE_LABEL[k].split(":")[0].lower() for k in auto_reject.chosen(s))
+         + "). A finding it rejects on closes the case as Rejected, citing the entry and its version; the customer is told why, or "
+         "for fraud only that their identity could not be verified. One on the image itself is judged before any new photo is "
+         "asked for.") if auto_reject.everywhere(s)
+         else "Switched off on Settings: no case is rejected by itself.", "The context layer, applied by the AI screening rule" if auto_reject.everywhere(s) else "-",
          "An analyst can reopen a rejected case for a person."),
         ("Is the document genuine?", "Didit checks the document is a real one of its type, not a copy, a capture or an edit."
          if didit_on else "Didit's check is off on Settings: not checked (the free rules of Part A still catch data that does not add up).",

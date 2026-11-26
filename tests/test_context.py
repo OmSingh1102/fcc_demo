@@ -236,7 +236,7 @@ class PageTests(unittest.TestCase):
         page = self.client().get("/context").data.decode("utf-8")
         for needle in ('id="ctx-version"', "C1 in force", 'id="ctx-cov-IND"', 'id="ctx-cov-other"', 'id="ctx-cov-names-names-arabic"',
                        'id="ctx-row-aadhaar-ind"', "number format · check digit", 'id="ctx-no-changes"', 'href="/context.md"',
-                       ">Context layer<"):
+                       ">What the AI knows<", 'id="ctx-impact"', "This is the product."):
             self.assertIn(needle, page)
         self.assertNotIn('id="ctx-add"', page)                                           # an analyst reads; the QC lead edits
         entry = self.client().get("/context/aadhaar-ind").data.decode("utf-8")

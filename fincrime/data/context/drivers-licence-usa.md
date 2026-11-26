@@ -6,6 +6,8 @@ document: Driving licence, National ID card
 used_by: reader, decision
 reader_note: issued by a state (name the state); no MRZ, a PDF417 barcode on the back; dates MM/DD/YYYY; the number's format and the validity (often 4 to 8 years, ending on a birthday) are each state's own; a star marks a REAL ID; cards of holders under 21 are often vertical.
 fields: Document number, Surname, Given names, Address, Date of birth, Date of issue, Date of expiry, Sex, Height, Eye colour
+rejects_on: expired, image_signs
+photo_tips: the front of the licence or state ID card, laid flat, with no holder or sleeve over it
 ---
 ## How to recognise it
 - Issued by a state's motor vehicle agency (DMV, BMV, MVA), the state's name across the top. A state ID card looks the same without driving privileges. The US has no national ID card: a "National ID card" read as American is a state ID card.

@@ -9,6 +9,8 @@ fields: Surname, Given names, Document number, Nationality, Sex, Date of birth, 
 number_format: [A-Z][0-9]{7}
 number_note: a letter and 7 digits
 valid_years: 0-5, 10
+rejects_on: expired, mrz_differs, image_signs
+photo_tips: the page with your photo (not the last page, which has your address), laid flat, with the two lines of letters and <<< along the bottom fully in the picture
 ---
 ## How to recognise it
 - Dark blue booklet (ordinary passport); code IND; nationality INDIAN. Issued by a Regional Passport Office, named under Place of issue.

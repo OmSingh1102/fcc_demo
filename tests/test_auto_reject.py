@@ -40,7 +40,7 @@ def a_case(read, **extra):
 
 class RuleTests(unittest.TestCase):
 
-    def test_what_rejects_is_settings(self):
+    def test_what_rejects_is_the_context_layers(self):
         s = id_screening.default_settings()
         self.assertEqual(auto_reject.chosen(s), ["expired", "mrz_differs", "image_signs"])
         reasons = auto_reject.found(a_case(expired()), s)
@@ -48,7 +48,18 @@ class RuleTests(unittest.TestCase):
         self.assertIn("Expired on 2024-01-31", reasons[0]["detail"])
         self.assertEqual(auto_reject.found(a_case(a_read()), s), [])
         self.assertEqual(auto_reject.found(a_case(expired()), dict(s, auto_reject=False)), [])
-        self.assertEqual(auto_reject.found(a_case(expired()), dict(s, auto_reject_on=["under_age"])), [])
+        # the Swedish passport's entry says what rejects it, whatever Settings' general list says
+        keys, source = auto_reject.rules_for(a_case(expired()), dict(s, auto_reject_on=["under_age"]))
+        self.assertEqual((keys, source["entry"], source["title"]), (["expired", "mrz_differs", "image_signs"], "passport-swe",
+                                                                     "Swedish passport"))
+        self.assertEqual(len(auto_reject.found(a_case(expired()), dict(s, auto_reject_on=["under_age"]))), 1)
+        # a type the context layer has no entry for follows Settings' general rule
+        permit = expired(document_type="Residence permit")
+        self.assertEqual(auto_reject.rules_for(a_case(permit), s)[1], {"settings": True})
+        self.assertEqual(auto_reject.found(a_case(permit), dict(s, auto_reject_on=["under_age"])), [])
+        # an Aadhaar card's entry rejects on the image only: it has no expiry to reject on
+        aadhaar = a_case(a_read(document_type="Aadhaar card", issuing_country="India"))
+        self.assertEqual(auto_reject.rules_for(aadhaar, s)[0], ["image_signs"])
         # a rule switched off is not checked, so it never rejects
         off = a_case(expired(), checks=id_scan.checks(expired(), rules={"expired": "off"}))
         self.assertEqual(auto_reject.found(off, s), [])
@@ -64,6 +75,8 @@ class RuleTests(unittest.TestCase):
         case = a_case(expired())
         auto_reject.reject(case, auto_reject.found(case, s), s, "2026-11-26 10:01:00")
         self.assertTrue(auto_reject.is_rejected(case))
+        self.assertEqual(case["rejection"]["context"]["entry"], "passport-swe")              # which entry decided, and its version
+        self.assertIn("under the context layer's Swedish passport entry (C1)", case["closed"]["note"])
         self.assertEqual((case["closed"]["outcome"], case["closed"]["auto"], case["rejection"]["fraud"]), ("Rejected", True, False))
         self.assertIn("We cannot accept the passport you sent: it expired on 2024-01-31", case["rejection"]["message"])
         shot = a_case(a_read(image_signs=["screen capture"]))
@@ -184,9 +197,10 @@ class FlowTests(unittest.TestCase):
     def test_the_pages_say_what_rejects(self):
         c = self.client()
         for url, needles in (("/overview", ('id="lp-reject-row"', 'id="who-ai-reject"', "Rejects an ID")),
-                             ("/today-vs-tool", ('id="tv-reject"', "Rejected by itself when the ID has expired")),
-                             ("/screening/sop", ("Reject what cannot be accepted", "Rejects the case by itself")),
-                             ("/screening/settings", ('id="settings-reject"', 'id="reject-image_signs"'))):
+                             ("/today-vs-tool", ('id="tv-reject"', "Rejected by itself on what its document&#39;s context entry says")),
+                             ("/screening/sop", ("Reject what cannot be accepted", "Rejects by itself for the", 'id="sop-doc-aadhaar-ind"',
+                                                 "Photo tip: the front of the card")),
+                             ("/screening/settings", ('id="settings-reject"', 'id="reject-image_signs"', 'id="reject-by-entry"'))):
             page = c.get(url).data.decode("utf-8")
             for needle in needles:
                 self.assertIn(needle, page, url)

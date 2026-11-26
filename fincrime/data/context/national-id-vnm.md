@@ -8,6 +8,8 @@ reader_note: 12-digit personal identification number (digits 1-3 the province co
 fields: Document number, Full name, Date of birth, Sex, Nationality, Place of origin, Place of residence, Date of expiry
 number_format: [0-9]{12}
 number_note: 12 digits
+rejects_on: expired, image_signs
+photo_tips: the front of the card, with your photo and the 12-digit number; the chip side is not needed
 ---
 ## How to recognise it
 - Card size, with a chip. Căn cước công dân (CCCD); renamed Căn cước from 1 July 2024, when the new card stopped printing the place of residence on its face (it is in the chip). The old paper ID cards (CMND, 9 or 12 digits) are no longer valid.

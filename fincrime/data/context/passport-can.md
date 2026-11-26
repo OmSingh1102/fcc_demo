@@ -9,6 +9,8 @@ fields: Surname, Given names, Document number, Nationality, Date of birth, Sex, 
 number_format: [A-Z]{2}[0-9]{6}
 number_note: 2 letters and 6 digits
 valid_years: 5, 10
+rejects_on: expired, mrz_differs, image_signs
+photo_tips: the photo page, laid flat, with the two lines of letters and <<< along the bottom fully in the picture
 ---
 ## How to recognise it
 - Dark blue booklet, CANADA on the cover; code CAN. Issued by Passport Canada (the authority line names the office, such as GATINEAU or MISSISSAUGA).

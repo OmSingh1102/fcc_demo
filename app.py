@@ -119,10 +119,10 @@ def _home_endpoint():
 
 
 def _landing_url():
-    """Where signing in (and the site's root) opens: the ID screening demo's
-    overview page, which explains the workflow before the tool; the console's
-    home in the other books."""
-    return url_for("overview" if CASE_BOOK == "screening" else _home_endpoint())
+    """Where signing in (and the site's root) opens: in the ID screening
+    demo, what the AI knows (the context layer: the product, where the
+    workflow is plumbing); the console's home in the other books."""
+    return url_for("context_page" if CASE_BOOK == "screening" else _home_endpoint())
 # The records the console owns in the state store; a new seed stamp clears
 # only these.
 CONSOLE_KINDS = ("kyc", "alert", "wc", "analyst", "settings", "upload")
@@ -277,6 +277,8 @@ def _side_nav():
     if CASE_BOOK == "screening":
         return [
             {"title": "Screening", "items": [
+                {"label": "What the AI knows", "title": "The context layer: documents, names, addresses and fraud signs, by country, "
+                 "and what that knowledge decided", "icon": "database", "endpoint": "context_page", "active": owner == "context_page"},
                 {"label": "How it works", "title": "The demo's workflow, before the tool", "icon": "home", "endpoint": "overview",
                  "active": owner == "overview"},
                 {"label": "Today vs our tool", "title": "The team's process now, step by step, beside the console's", "icon": "columns",
@@ -284,9 +286,7 @@ def _side_nav():
                 {"label": "Cases", "title": "Upload an ID, screen it on World-Check", "icon": "user-check", "endpoint": "scan_id",
                  "active": owner == "scan_id",
                  "count": sum(1 for s in _scans() if s.get("status") == "open" and not photo_request.waiting(s))}]},
-            {"title": "Setup", "items": [setup[0], {
-                "label": "Context layer", "title": "What the AI knows: documents, names, addresses and fraud signs, by country",
-                "icon": "database", "endpoint": "context_page", "active": owner == "context_page"}] + setup[1:]},
+            {"title": "Setup", "items": setup},
             {"title": "Insights", "items": [
                 {"label": "AI QA", "title": "Where people checked the AI, and where it acted alone", "icon": "shield-check",
                  "endpoint": "quality", "active": owner == "quality"}] + insights},
@@ -1979,7 +1979,7 @@ def overview():
         decider_label=labels.get(s["decision_model"], s["decision_model"]), source_key=src,
         source_label=id_screening.source_label(s), idv_on=idv_on, dd_ready=dd_ready,
         fails=[label for key, label, _ in id_scan.RULES if rule.get(key) == "fail"],
-        rejects=[auto_reject.RULE_LABEL[k] for k in auto_reject.chosen(s) if rule.get(k) != id_scan.OFF],
+        rejects=[auto_reject.RULE_LABEL[k] for k in auto_reject.everywhere(s) if rule.get(k) != id_scan.OFF],
         looks=[label for key, label, _ in id_scan.RULES if rule.get(key) == "warn"], n_checks=len(id_scan.RULES) - len(id_scan.AI_RULES),
         review_rule=dict(id_scan.SEVERITIES).get(rule.get("ai_review"), ""),
         offs=[label for key, label, _ in id_scan.RULES if rule.get(key) == id_scan.OFF],
@@ -2647,7 +2647,7 @@ def scan_result(scan_id):
                            aadhaar_pre=_aadhaar_prefill(rec), aadhaar_price=SCREEN_SETTINGS["didit"].get("aadhaar_price", 0),
                            aml_monitor_price=SCREEN_SETTINGS["didit"].get("aml_monitoring_price", 0),
                            summary=id_screening.case_summary(rec, SCREEN_SETTINGS),
-                           checklist=id_screening.checklist(rec, SCREEN_SETTINGS))
+                           checklist=id_screening.checklist(rec, SCREEN_SETTINGS), knew=context_layer.case_use(rec))
 
 
 def _aadhaar_prefill(rec):
@@ -2726,7 +2726,8 @@ def application_case(scan_id):
     """One application as one page: the ID and the data captured, the
     verification results by module, the status, the flags and the comments."""
     rec = _scan(scan_id)
-    return render_template("application.html", s=rec, a=_application(rec), sop=id_screening.sop_current(_sop_stored()))
+    return render_template("application.html", s=rec, a=_application(rec), sop=id_screening.sop_current(_sop_stored()),
+                           knew=context_layer.case_use(rec))
 
 
 @app.route("/scan/<scan_id>/screening")
@@ -3168,6 +3169,7 @@ def context_page():
     waiting, decided = lessons.ordered(_lessons())
     return render_template("context.html", **_context_page_args(
         entries=context_layer.entries(), coverage=context_layer.coverage(), saves=context_layer.saves()[:12],
+        impact=context_layer.impact(_scans()), docs_rejecting=sum(1 for e in context_layer.entries("document") if e.get("rejects_on")),
         reader_words=len(context_layer.reader_block().split()), used=_context_used(),
         with_rules=sum(1 for e in context_layer.entries("document") if "checks" in e["used_by"]),
         waiting=waiting, decided=decided[:10], approved=sum(1 for r in decided if r["status"] == "approved"),
@@ -3349,6 +3351,7 @@ def screening_settings():
                            team_roles=TEAM_ROLES,
                            check_rules=id_scan.RULES, severities=id_scan.SEVERITIES, severity_label=dict(id_scan.SEVERITIES), always_on=id_scan.ALWAYS_ON,
                            rejectable=auto_reject.REJECTABLE, reject_image=auto_reject.IMAGE, rule_label=auto_reject.RULE_LABEL,
+                           reject_entries=auto_reject.by_entry(),
                            ai_answers=decision_model.OUTCOMES, default_suggestion=id_screening.SUGGESTION,
                            resolutions=id_screening.RESOLUTIONS, idv_fields=id_screening.IDV_FIELDS,
                            source=id_screening.source_label(s), can_edit="QC" in _levels(), model_ready=id_scan.model_ready(),

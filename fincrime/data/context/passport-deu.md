@@ -9,6 +9,8 @@ fields: Surname, Given names, Document number, Nationality, Date of birth, Sex, 
 number_format: [CFGHJKLMNPRTVWXYZ][CFGHJKLMNPRTVWXYZ0-9]{8}
 number_note: 9 characters, a letter first, from C F G H J K L M N P R T V W X Y Z and the digits
 valid_years: 6, 10
+rejects_on: expired, mrz_differs, image_signs
+photo_tips: the photo page, laid flat, with the two lines of letters and <<< along the bottom fully in the picture
 ---
 ## How to recognise it
 - Burgundy booklet, EUROPÄISCHE UNION / BUNDESREPUBLIK DEUTSCHLAND on the cover. Its code is D (the one country whose code is not three letters), in the MRZ too: D<<, not DEU.

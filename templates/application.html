@@ -4,6 +4,7 @@
    them the status, the flags found and the comments. Display only: the case is read and decided as before. #}
 {% from "_ap.html" import ap_css, ap_steps with context %}
 {% from "_extracted.html" import extracted_card with context %}
+{% from "_context_knew.html" import knew_card with context %}
 {% set f = (s.read or {}).fields or {} %}{% set name = f.full_name or ((f.surname or '') ~ ' ' ~ (f.given_names or ''))|trim or s.id %}
 {% block title %}{{ name }} · Application{% endblock %}
 {% set MARK = {'ok': '✓', 'fail': '✕', 'warn': '!', 'wait': '…', 'info': 'i', 'na': '–'} %}
@@ -133,6 +134,7 @@
             </div>
         </div>
 
+        {{ knew_card(knew, 'ap-knew') }}
         <div class="card pad-0" id="ap-results">
             {% set T = a.totals %}
             <div class="card-head"><div class="ap-title">{{ icon('activity') }} Verification results</div>

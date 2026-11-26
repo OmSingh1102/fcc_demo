@@ -9,6 +9,8 @@ fields: Surname, Given names, Document number, Nationality, Date of birth, Perso
 number_format: [0-9]{8}
 number_note: 8 digits
 valid_years: 5
+rejects_on: expired, mrz_differs, image_signs
+photo_tips: the photo page, laid flat, with the two lines of letters and <<< along the bottom fully in the picture
 ---
 ## How to recognise it
 - Burgundy booklet, SVERIGE on the cover; code SWE. Issued by the Swedish Police Authority (Polismyndigheten).

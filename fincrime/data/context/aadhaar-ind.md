@@ -9,6 +9,8 @@ fields: Full name, Date of birth, Sex, Document number
 number_format: [2-9][0-9]{11}|X{8}[0-9]{4}
 number_note: 12 digits not starting with 0 or 1, or XXXX XXXX and the last 4 on a masked copy
 number_check: verhoeff
+rejects_on: image_signs
+photo_tips: the front of the card, with your photo and the 12-digit number; a masked Aadhaar (only the last four digits showing) is fine, and so is a clear photo of the printed e-Aadhaar letter
 ---
 ## How to recognise it
 - Issued by UIDAI (Unique Identification Authority of India): a paper letter, a PVC card or e-Aadhaar (a PDF). Newer ones carry a digitally signed secure QR code.

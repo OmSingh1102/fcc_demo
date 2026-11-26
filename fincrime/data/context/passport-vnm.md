@@ -7,6 +7,8 @@ used_by: reader, decision, checks
 reader_note: the name prints family name first with diacritics (NGUYỄN VĂN AN) and without them in the MRZ; the holder's 12-digit personal identification number is printed on the data page; dates DD/MM/YYYY; runs 10 years for holders 14 and over and 5 years under 14.
 fields: Full name, Document number, Nationality, Date of birth, Place of birth, Sex, Personal / national number, Date of issue, Date of expiry, Issuing authority
 valid_years: 5, 10
+rejects_on: expired, mrz_differs, image_signs
+photo_tips: the photo page, laid flat, with the two lines of letters and <<< along the bottom fully in the picture
 ---
 ## How to recognise it
 - Code VNM; data page in Vietnamese and English; issued by the Immigration Department.

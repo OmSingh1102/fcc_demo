@@ -9,6 +9,8 @@ fields: Surname, Given names, Document number, Nationality, Date of birth, Place
 number_format: [0-9]{9}|[A-Z][0-9]{8}
 number_note: 9 digits, or a letter and 8 digits
 valid_years: 5, 10
+rejects_on: expired, mrz_differs, image_signs
+photo_tips: the photo page, laid flat, with the two lines of letters and <<< along the bottom fully in the picture
 ---
 ## How to recognise it
 - Blue booklet; code USA; nationality printed as UNITED STATES OF AMERICA. Books issued since 2021 (Next Generation Passport) have a polycarbonate data page and a number that starts with a letter.
