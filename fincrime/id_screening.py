@@ -28,7 +28,7 @@ settings (kind "settings", id "screening"), not code.
 import hashlib
 import time
 
-from fincrime import across, auto_reject, benchmark, context as ctx, decision_model, photo_request, watchlist
+from fincrime import across, auto_reject, benchmark, context as ctx, decision_model, outbound, photo_request, watchlist
 from fincrime.adapters import azure_docintel, didit, world_check
 from fincrime.data import vocab
 from fincrime.documents import id_scan, postprocess
@@ -75,7 +75,7 @@ def default_settings():
             "check_rules": dict(id_scan.CHECK_RULES), "ai_suggestion": dict(SUGGESTION),
             "auto_needs_idv": True, "idv_must_agree": [w for w, _ in IDV_FIELDS],
             # the services connected by API (adapters/): reading the ID, verifying it; the client's system sending IDs
-            "azure": dict(azure_docintel.DEFAULTS), "didit": dict(didit.DEFAULTS), "intake_keys": [],
+            "azure": dict(azure_docintel.DEFAULTS), "didit": dict(didit.DEFAULTS), "webhook": dict(outbound.DEFAULTS), "intake_keys": [],
             # the models the gateway serves, which read and which decide, their prices; the reader's instructions
             # (empty: id_scan.SYSTEM); tries after a busy answer and the first wait; the threads deciding hits
             "models": default_models(), "reader_instructions": "", "llm_retries": 3, "llm_retry_wait": 10,
@@ -97,8 +97,8 @@ def settings_from(stored):
     """The defaults with the stored record laid on top."""
     s = default_settings()
     stored = stored or {}
-    s.update({k: v for k, v in stored.items() if k not in ("world_check", "azure", "didit")})
-    for service in ("world_check", "azure", "didit"):
+    s.update({k: v for k, v in stored.items() if k not in ("world_check", "azure", "didit", "webhook")})
+    for service in ("world_check", "azure", "didit", "webhook"):
         s[service].update(stored.get(service) or {})
     for rules in ("check_rules", "ai_suggestion"):  # a rule added since keeps its default
         s[rules] = dict(default_settings()[rules], **(stored.get(rules) or {}))
@@ -794,6 +794,14 @@ def checklist(case, settings):
                              {"True match": "fail", "Possible match": "warn", "Rejected": "fail"}.get(c.get("outcome"), "ok"),
                              c.get("note", ""), c.get("by", ""), "Rejected by the AI screening rule" if c.get("rejected")
                              else "Auto-verified by the AI screening rule" if c.get("auto") else "Closed by an analyst")]
+        d = outbound.last(case)
+        if d and d.get("for") == c.get("at"):          # the decision sent to the client's systems
+            t = (d.get("tries") or [{}])[-1]
+            outcome_rows.append(_row("Decision sent to the client's systems", {"sent": "ok", "failed": "fail"}.get(d["status"], "wait"),
+                                     {"sent": f"Delivered to {d['host']} ({t.get('status')}) on {t.get('at', '')[:16]}, event {d['event']}.",
+                                      "failed": f"Not delivered to {d['host']} after {len(d['tries'])} tries: {t.get('error') or t.get('status')}.",
+                                      "retrying": f"Try {len(d['tries'])} to {d['host']} failed ({t.get('error') or t.get('status')}): trying again.",
+                                      }.get(d["status"], f"Queued for {d['host']}."), "Code (webhook)", "", cost="Free"))
     else:
         summary = case_summary(case, settings) or {}
         reasons = summary.get("reasons") or []

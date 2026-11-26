@@ -337,4 +337,51 @@ curl "{{ api_base }}/cases?reference=CUST-1042" -H "X-API-Key: &lt;key&gt;"</pre
         <div class="tiny muted">The case carries the read, the World-Check hits with the AI's suggestion and each outcome, <code>auto_verified</code>, the ID verification, and <code>outcome</code> once closed. A wrong or revoked key is refused (401).</div>
     </div>
 </div>
+
+<div class="card mt-12 pad-0" id="settings-webhook">
+    <div class="card-head" style="padding-bottom:10px"><div><div class="card-title">Send decisions out: the client's systems are told</div>
+        <div class="card-sub">when a case is decided (by an analyst, by the auto-verify rule, or rejected by itself) or a business is decided, the decision is posted to this address: JSON, signed, tried up to 3 times. The account system opens or blocks the account without anyone keying it in, and each case keeps whether its decision arrived</div></div>
+        <span class="badge {{ 'emerald' if wh_live else 'slate' }}" id="webhook-state">{{ 'On' if wh_live else 'Off' }}</span></div>
+    <div class="card-body">
+        <form method="post" action="{{ url_for('screening_webhook') }}" class="settings-grid" id="webhook-form">
+            <input type="hidden" name="action" value="save">
+            <label><span><input type="checkbox" name="on" value="1"{% if wh.on %} checked{% endif %}{% if not can_edit %} disabled{% endif %}> Send each decision</span>
+                <span class="tiny muted">off: the client's system reads the case back by the intake API instead</span></label>
+            <label class="field">Address (the client's receiver)
+                <input class="input" name="url" value="{{ wh.url }}" placeholder="https://accounts.client.example/kyc-decisions"{% if not can_edit %} disabled{% endif %}></label>
+            <label class="field">Shared secret {% if wh.secret %}<span class="tiny muted mono">{{ wh_secret_shown }}</span>{% endif %}
+                <input class="input" type="password" name="secret" autocomplete="new-password" placeholder="{{ 'blank keeps the one saved' if wh.secret else 'agreed with the client' }}"{% if not can_edit %} disabled{% endif %}>
+                {% if wh.secret and can_edit %}<span class="tiny"><input type="checkbox" name="forget_secret" value="1"> forget it</span>{% endif %}</label>
+            {% if can_edit %}<div class="row" style="gap:8px;flex-wrap:wrap;grid-column:1 / -1">
+                <button class="btn btn-primary btn-sm" type="submit">Save</button>
+                <button class="btn btn-outline btn-sm" type="submit" name="action" value="receiver" id="webhook-use-receiver" title="{{ wh_test_url }}">Use this console's test receiver</button>
+                <button class="btn btn-outline btn-sm" type="submit" name="action" value="test" id="webhook-send-test"{% if not (wh.url and wh.secret) %} disabled title="Save the address and the secret first"{% endif %}>Send a test event</button>
+            </div>{% endif %}
+        </form>
+        <div class="small mt-12"><b>The receiver checks the signature</b>: header <code>{{ wh_header }}: sha256=&lt;hex&gt;</code>, the HMAC-SHA256 of the body with the shared secret. The message carries the decision and the context layer's entries that decided it, never the ID image or the document number:</div>
+        <pre class="sop-text">{"event": "case.decided", "id": "evt_…", "case": {"id": "SCAN-…", "reference": "CUST-1042", "outcome": "Rejected",
+ "decided_by": "AI screening rule", "automatic": true, "reasons": ["The document has expired"],
+ "seen_in_another_application": false, "context_version": "C1",
+ "decided_under": [{"entry": "passport-gbr", "title": "United Kingdom passport"}]}}</pre>
+    </div>
+    {% if deliveries %}
+    <div class="tbl-scroll"><table class="tbl dense" id="webhook-deliveries">
+        <thead><tr><th>Decision</th><th>Event</th><th>Sent to</th><th>Delivery</th></tr></thead>
+        <tbody>{% for d in deliveries %}{% set t = (d.tries or [{}])|last %}
+        <tr><td class="small"><a href="{{ url_for('scan_result', scan_id=d.record) if d.kind == 'scan' else url_for('kyb_case', kyb_id=d.record) }}">{{ d.record }}</a> · {{ d.outcome }}</td>
+            <td class="small mono">{{ d.event }}</td><td class="small">{{ d.host }}</td>
+            <td class="small"><span class="badge {{ {'sent': 'emerald', 'failed': 'rose'}.get(d.status, 'amber') }}">{{ {'sent': 'Delivered', 'failed': 'Not delivered', 'retrying': 'Retrying', 'queued': 'Queued'}[d.status] }}</span>
+                {% if t.at %}<span class="tiny muted">{{ t.status }} · {{ t.at[:16] }}{% if d.tries|length > 1 %} · {{ d.tries|length }} tries{% endif %}</span>{% endif %}</td></tr>
+        {% endfor %}</tbody>
+    </table></div>
+    {% endif %}
+    <div class="card-body" id="webhook-inbox">
+        <div class="small strong">This console's test receiver{% if wh.url == wh_test_url %} <span class="badge blue">in use</span>{% endif %}</div>
+        {% for e in inbox %}
+        <div class="small mt-4">{{ e.at[:16] }} · <b>{{ e.event }}</b> {{ e.record }}{% if e.outcome %} · {{ e.outcome }}{% endif %} <span class="badge emerald">signature checked</span>{% if e.decided_under %} <span class="tiny muted">decided under {{ e.decided_under|join(', ') }}</span>{% endif %}</div>
+        {% else %}
+        <div class="small muted">Nothing received yet. It stands in for the client's system in a demo: it checks each message's signature and lists the last ones here.</div>
+        {% endfor %}
+    </div>
+</div>
 {% endblock %}

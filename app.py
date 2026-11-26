@@ -47,7 +47,7 @@ from fincrime.analytics.queues import QueueConsole
 from fincrime.analytics.routing_console import RoutingConsole
 from fincrime.analytics.trackers import TrackerConsole, to_csv
 from fincrime.analytics.work import WorkConsole
-from fincrime import (across, ai_qa, auto_reject, benchmark, context as context_layer, context_eval, decision_model, id_screening, lessons,
+from fincrime import (across, ai_qa, auto_reject, benchmark, context as context_layer, outbound, context_eval, decision_model, id_screening, lessons,
                       photo_request, sop_parts, today_vs_tool, upload_eval, watchlist)
 from fincrime.data import vocab
 from fincrime.data import recon_book
@@ -131,7 +131,8 @@ CONSOLE_KINDS = ("kyc", "alert", "wc", "analyst", "settings", "upload")
 _SHOW_DEMO_HINT = "STRAIVE_DEMO_PASSWORD" not in os.environ
 
 ROLE_LABEL = {"L1": "L1 Analyst", "L2": "L2 Analyst", "EDD": "EDD Analyst", "QC": "QC Lead"}
-PUBLIC_ENDPOINTS = {"portal", "login", "logout", "static", "api_cases", "api_case", "api_case_photo"}     # the API checks its own key
+PUBLIC_ENDPOINTS = {"portal", "login", "logout", "static", "api_cases", "api_case", "api_case_photo",
+                    "api_webhook_test"}     # the API checks its own key
 
 ANALYSTS = []            # filled by _load_seed
 ANALYST_BY_KEY = {}
@@ -591,9 +592,17 @@ def _remove_uploaded(ids):
 
 
 def _save(kind: str, record: dict):
-    """Persist one touched record and tell the live-refresh poll about it."""
+    """Persist one touched record and tell the live-refresh poll about it. A
+    case or business just decided is sent to the client's systems
+    (fincrime/outbound) when Settings has an address."""
     _bump_state()
+    cfg = SCREEN_SETTINGS.get("webhook") or {}
+    send = kind in _OUTBOUND_KINDS and outbound.due(record, cfg)
+    if send:
+        outbound.mark(record, cfg, dates.now_str())
     StateStore.save(kind, record)
+    if send:
+        _outbound_start(kind, record["id"])
 
 
 def _kyc(case_id: str) -> dict:
@@ -2032,7 +2041,9 @@ def architecture():
                            llm_ready=ai_review.configured(), wc_live=id_screening.live(SCREEN_SETTINGS), headline=headline,
                            screen_source=id_screening.source(SCREEN_SETTINGS),
                            az_live=azure_docintel.configured(SCREEN_SETTINGS["azure"]), dd_live=didit.configured(SCREEN_SETTINGS["didit"]),
-                           intake_n=len(SCREEN_SETTINGS.get("intake_keys") or []))
+                           intake_n=len(SCREEN_SETTINGS.get("intake_keys") or []),
+                           wh_live=outbound.configured(SCREEN_SETTINGS.get("webhook")),
+                           wh_host=outbound.host((SCREEN_SETTINGS.get("webhook") or {}).get("url")))
 
 
 # ─── Scan ID: an uploaded ID read, screened on World-Check, decided by the AI ──
@@ -2068,11 +2079,65 @@ def _screen_update(scan_id, change):
     """Apply `change` to the stored record and save it; the record, or None."""
     with _SCREEN_LOCK:
         rec = _scan_or_none(scan_id)
-        if rec is None:
-            return None
-        change(rec)
-        _save("scan", rec)
-        return rec
+        if rec is not None:
+            change(rec)
+            _save("scan", rec)
+    _outbound_flush()
+    return rec
+
+
+# ─── Decisions sent out (fincrime/outbound): in the background, each try kept on the record ───
+_OUTBOUND_KINDS = {"scan"}
+_OUTBOUND_PENDING = []
+
+
+def _record_update(kind, rid, change):
+    return _screen_update(rid, change)
+
+
+def _outbound_job(kind, rid):
+    cfg = dict(SCREEN_SETTINGS.get("webhook") or {})
+    rec = next((r for r in StateStore.records(kind) if r.get("id") == rid), None)
+    d = outbound.last(rec or {})
+    if not rec or not d or d.get("status") != "queued" or not outbound.configured(cfg):
+        return
+    knew = context_layer.case_use(rec)
+    body = outbound.body_of(outbound.message(rec, d["event"], d["queued"], knew))
+    for i in range(outbound.TRIES):
+        if i and not app.testing:
+            time.sleep(outbound.WAITS[i])
+        status, error = outbound.send(cfg["url"], body, cfg["secret"])
+        at = dates.now_str()
+        done = _record_update(kind, rid, lambda r: outbound.record_try(r, d["event"], at, status, error))
+        if outbound.ok(status) or done is None:
+            return
+
+
+def _outbound_start(kind, rid):
+    if not app.testing:
+        threading.Thread(target=_outbound_job, args=(kind, rid), name="webhook", daemon=True).start()
+    elif _SCREEN_LOCK.locked():                     # the suite runs it as soon as the record's lock is let go
+        _OUTBOUND_PENDING.append((kind, rid))
+    else:
+        _outbound_job(kind, rid)
+
+
+def _outbound_flush():
+    while app.testing and _OUTBOUND_PENDING and not _SCREEN_LOCK.locked():
+        _outbound_job(*_OUTBOUND_PENDING.pop(0))
+
+
+def _inbox():
+    return sorted(StateStore.records("inbox"), key=lambda r: r.get("at", ""), reverse=True)
+
+
+def _recent_deliveries(n=8):
+    out = []
+    for kind in _OUTBOUND_KINDS:
+        for r in StateStore.records(kind):
+            for d in r.get("deliveries") or []:
+                out.append(dict(d, record=r["id"], kind=kind, outcome=(r.get("closed") or r.get("decision") or {}).get("outcome", "")))
+    return sorted(out, key=lambda d: d.get("queued", ""), reverse=True)[:n]
 
 
 def _hit(rec, uid):
@@ -3061,6 +3126,7 @@ def _scan_export(rec):
             "auto_verified": bool((rec.get("closed") or {}).get("auto")) and not (rec.get("closed") or {}).get("rejected"),
             "auto_rejected": auto_reject.is_rejected(rec), "rejection": rec.get("rejection"), "qc_sample": bool(rec.get("qc_sample")),
             "seen_in_another_application": across.flagged(rec), "across": rec.get("across"), "across_later": rec.get("across_later"),
+            "deliveries": rec.get("deliveries") or [],
             "id_verification": rec.get("idv") and dict(rec["idv"], sandbox=didit.is_sandbox(rec["idv"]),
                                                        approved=id_screening.idv_approved(rec, SCREEN_SETTINGS)[0],
                                                        differs=[{"field": w, "verification": a, "id": b}
@@ -3370,6 +3436,9 @@ def screening_settings():
             return redirect(url_for("login"))
         return redirect(url_for("screening_settings"))
     return render_template("screening_settings.html", s=s, wc=s["world_check"], secret_shown=_masked(s["world_check"]["api_secret"]),
+                           wh=s["webhook"], wh_secret_shown=_masked(s["webhook"].get("secret", "")), wh_live=outbound.configured(s["webhook"]),
+                           wh_test_url=url_for("api_webhook_test", _external=True), deliveries=_recent_deliveries(), inbox=_inbox()[:5],
+                           wh_header=outbound.HEADER,
                            az=s["azure"], az_key_shown=_masked(s["azure"]["api_key"]), az_live=azure_docintel.configured(s["azure"]),
                            dd=s["didit"], dd_key_shown=_masked(s["didit"]["api_key"]), dd_live=didit.configured(s["didit"]),
                            intake_keys=s.get("intake_keys") or [], new_key=session.pop("new_intake_key", None),
@@ -3388,6 +3457,72 @@ def screening_settings():
                            resolutions=id_screening.RESOLUTIONS, idv_fields=id_screening.IDV_FIELDS,
                            source=id_screening.source_label(s), can_edit="QC" in _levels(), model_ready=id_scan.model_ready(),
                            qc_names=_analysts_with(["QC"], _tenant()), watchlist_size=len(watchlist.profiles()))
+
+
+@app.route("/screening/settings/webhook", methods=["POST"])
+def screening_webhook():
+    """Send decisions out: the address and secret (QC lead), this console's
+    test receiver, or a test event now."""
+    back = redirect(url_for("screening_settings") + "#settings-webhook")
+    if "QC" not in _levels():
+        flash("Only the QC lead changes the settings.", "error")
+        return back
+    s, f = SCREEN_SETTINGS, request.form
+    wh = s["webhook"]
+    action = f.get("action", "save")
+    if action == "receiver":                        # the demo's round trip: this console receives its own decisions
+        wh.update(url=url_for("api_webhook_test", _external=True), on=True, secret=wh.get("secret") or secrets.token_urlsafe(24))
+        flash("Decisions now go to this console's test receiver, signed with a new secret kept on Settings.", "success")
+    elif action == "test":
+        if not (wh.get("url") and wh.get("secret")):
+            flash("Save the address and the secret first.", "error")
+            return back
+        status, error = outbound.send(wh["url"], outbound.body_of(outbound.test_message(dates.now_str())), wh["secret"])
+        flash(f"Test event delivered to {outbound.host(wh['url'])} ({status})." if outbound.ok(status)
+              else f"Test event not delivered to {outbound.host(wh['url'])}: {error or status}.", "success" if outbound.ok(status) else "error")
+        return back
+    else:
+        url = f.get("url", "").strip()
+        if url and not url.lower().startswith(("https://", "http://")):
+            flash("The address starts with https:// (or http:// for a test).", "error")
+            return back
+        wh.update(on=bool(f.get("on")) and bool(url), url=url)
+        if f.get("secret", "").strip():             # blank keeps the stored secret
+            wh["secret"] = f["secret"].strip()
+        if f.get("forget_secret"):
+            wh["secret"] = ""
+        if wh["on"] and not wh.get("secret"):
+            wh["on"] = False
+            flash("Saved, but off: a decision is only sent signed, so give it a secret.", "error")
+            _save("settings", s)
+            return back
+        flash("Saved: decisions " + (f"go to {outbound.host(url)}." if wh["on"] else "are not sent."), "success")
+    _save("settings", s)
+    _apply_settings()
+    return back
+
+
+@app.route("/api/v1/webhook-test", methods=["POST"])
+def api_webhook_test():
+    """This console's test receiver: what a client's system would do with a
+    decision. It checks the signature with the secret on Settings and keeps
+    the last 20 events (StateStore kind "inbox") for the Settings page."""
+    body = request.get_data() or b""
+    good = outbound.verify(body, (SCREEN_SETTINGS.get("webhook") or {}).get("secret", ""), request.headers.get(outbound.HEADER))
+    if not good:
+        return jsonify(error="The signature does not match: not from this console, or changed on the way."), 401
+    try:
+        event = json.loads(body)
+    except ValueError:
+        return jsonify(error="Not JSON."), 400
+    subject = event.get("case") or event.get("business") or {}
+    StateStore.save("inbox", {"id": event.get("id") or secrets.token_hex(6), "at": dates.now_str(), "event": event.get("event", ""),
+                              "record": subject.get("id", ""), "outcome": subject.get("outcome", ""), "verified": True,
+                              "decided_under": [x.get("title") for x in subject.get("decided_under") or []][:6]})
+    old = _inbox()[20:]
+    if old:
+        StateStore.delete("inbox", [r["id"] for r in old])
+    return jsonify(received=True, id=event.get("id"))
 
 
 MODEL_PROVIDERS = {"anthropic": "Anthropic (Claude)", "openai": "OpenAI (GPT)", "gemini": "Google (Gemini)"}   # the gateway's routes

@@ -39,6 +39,29 @@
     </div>
 </div>
 
+{# ── where it fits in the client's process ── #}
+<div class="card mt-12" id="arch-fits">
+    <div class="card-head"><div><div class="card-title">Where it fits in the client's process</div>
+        <div class="card-sub">one component of onboarding: the client's systems send it the ID and are told the decision; approvals and blocks are given here, in one console</div></div></div>
+    <div class="card-body">
+        <div class="arch-flow">
+            <div class="arch-step person"><b>The client's onboarding</b><span>The customer signs up in the client's app and uploads an ID</span></div>
+            <div class="arch-arrow">→</div>
+            <div class="arch-step api"><b>Intake API</b><span>The client's system sends the ID{% if intake_n %} ({{ intake_n }} key{{ 's' if intake_n != 1 }} issued){% else %} (a key from Settings){% endif %}; an analyst can also upload one here</span></div>
+            <div class="arch-arrow">→</div>
+            <div class="arch-step ai"><b>This console</b><span>Reads, checks, screens and decides under <a href="{{ url_for('context_page') }}">what the AI knows</a>; rejects what cannot be accepted, asks the customer for a new photo; analysts and the QC lead give the rest their outcome</span></div>
+            <div class="arch-arrow">→</div>
+            <div class="arch-step api"><b>Decision sent out</b><span>Each decision, signed, to the client's receiver{% if wh_live %} ({{ wh_host }}){% else %} (off: an address on <a href="{{ url_for('screening_settings') }}#settings-webhook">Settings</a>){% endif %}, with the entries that decided it; every delivery kept on the case</span></div>
+            <div class="arch-arrow">→</div>
+            <div class="arch-step person"><b>The client's systems</b><span>The account system opens or blocks the account; the case manager and the data warehouse keep the record</span></div>
+        </div>
+        <div class="arch-side">
+            <div class="arch-step api"><b>Kept watching</b><span>Didit's ongoing AML monitoring re-screens a customer after onboarding; the console reads it back when asked (Check for changes)</span></div>
+            <div class="arch-step sim"><b>Not in this component</b><span>Transaction monitoring stays in the client's own systems: this console decides who is onboarded, not what they do afterwards</span></div>
+        </div>
+    </div>
+</div>
+
 {# ── intelligence and workflow ── #}
 <div class="card mt-12 pad-0" id="arch-split">
     <div class="card-head" style="padding-bottom:10px"><div class="card-title">Where it is a model's judgement, and where it is workflow</div>
