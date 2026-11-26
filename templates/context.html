@@ -59,7 +59,7 @@
     {% if I.rows %}
     <div class="tbl-scroll mt-12">
     <table class="tbl dense ctx-impact" id="ctx-impact-table">
-        <thead><tr><th>Entry</th><th class="num">IDs read with it</th><th class="num">Flagged by its rules</th><th class="num">Rejected under it</th><th class="num">New photos asked with its tips</th><th class="num">Hits decided with it</th></tr></thead>
+        <thead><tr><th>Entry</th><th class="num">Read with it</th><th class="num">Flagged by its rules</th><th class="num">Rejected under it</th><th class="num">New photos asked with its tips</th><th class="num">Hits decided with it</th></tr></thead>
         <tbody>{% for r in I.rows[:14] %}
         <tr id="ctx-impact-{{ r.id }}"><td><a class="strong" href="{{ url_for('context_entry', entry_id=r.id) }}">{{ r.title }}</a> <span class="tag">{{ kind_names[r.kind] }}</span></td>
             {% for k in ('read', 'flagged', 'rejected', 'photo', 'hits') %}<td class="num{{ ' zero' if not r[k] }}">{{ r[k] or '–' }}</td>{% endfor %}</tr>

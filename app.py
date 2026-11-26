@@ -2000,7 +2000,8 @@ def overview():
         sop=id_screening.sop_current(_sop_stored()), plugins=plugins, totals=t,
         agree_pct=round(100 * t["agreed"] / t["confirmed"]) if t["confirmed"] else None, n_samples=len(samples.SHOWN), context_version=context_layer.version(), n_drawn=sum(1 for x in samples.shown() if not x.get("image")),
         watchlist_size=len(watchlist.profiles()), llm_ready=ai_review.configured(),
-        most=photo_request.most(s), nth=photo_request.nth, seen=across.rule()[0])
+        most=photo_request.most(s), nth=photo_request.nth, seen=across.rule()[0],
+        wh_live=outbound.configured(s.get("webhook")), wh_host=outbound.host((s.get("webhook") or {}).get("url")))
 
 
 def _workflow_words():
@@ -3456,7 +3457,7 @@ def context_page():
     return render_template("context.html", **_context_page_args(
         entries=context_layer.entries(), coverage=context_layer.coverage(), saves=context_layer.saves()[:12],
         ontology=context_layer.ontology(),
-        impact=context_layer.impact(_scans()), docs_rejecting=sum(1 for e in context_layer.entries("document") if e.get("rejects_on")),
+        impact=context_layer.impact(_scans(), _businesses()), docs_rejecting=sum(1 for e in context_layer.entries("document") if e.get("rejects_on")),
         reader_words=len(context_layer.reader_block().split()), used=_context_used(),
         with_rules=sum(1 for e in context_layer.entries("document") if "checks" in e["used_by"]),
         waiting=waiting, decided=decided[:10], approved=sum(1 for r in decided if r["status"] == "approved"),

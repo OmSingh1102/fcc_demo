@@ -599,7 +599,7 @@ def case_use(case):
             "before": bool(read) and not rc}
 
 
-def impact(scans):
+def impact(scans, businesses=()):
     """What the knowledge decided across the cases: per entry, how many
     cases it was read with, flagged by its rules, rejected under it, asked
     a new photo with its tips, and watchlist hits decided with it; with the
@@ -645,6 +645,11 @@ def impact(scans):
                 hits_ctx += 1
                 for eid in ai["context"].get("entries") or []:
                     add(eid, "hits")
+    for b in businesses:                            # a business's register extract, read under a company entry (fincrime/kyb)
+        for eid in ((b.get("read") or {}).get("context") or {}).get("entries") or []:
+            add(eid, "read")
+            if any(c["label"] == "Company number" and c["state"] in ("warn", "fail") for c in b.get("checks") or []):
+                add(eid, "flagged")
     rows = sorted(({"id": eid, "title": get(eid)["title"], "kind": get(eid)["kind"], **n, "total": sum(n.values())}
                    for eid, n in per.items()), key=lambda r: (-r["total"], r["title"]))
     return {"rows": rows, "reads": reads, "covered": covered, "before": before, "rejected": rejected, "rejected_ctx": rejected_ctx,

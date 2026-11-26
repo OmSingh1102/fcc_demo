@@ -5,7 +5,7 @@ where the client's process differs); the "with the tool" column, the
 person and the cost come from Settings, so they say what the console does
 now.
 """
-from fincrime import across, auto_reject, photo_request
+from fincrime import across, auto_reject, outbound, photo_request
 
 TODAY = {
     "receive": "The customer uploads the ID in the client's app; a case opens in the case system.",
@@ -20,6 +20,9 @@ TODAY = {
     "screen": "The name is screened on World-Check; every hit goes to an analyst.",
     "decide": "An analyst reads every hit and decides it alone, from the SOP and experience.",
     "close": "An analyst closes every case, the clear ones too.",
+    "tell": "The decision is taken in the portal; how it reaches the other systems (the account, the case manager) was an open "
+            "question in the review.",
+    "kyb": "Not described in the review: a business's registry extract is read by hand, and each owner asked for an ID apart.",
     "learn": "What the analysts learn stays with them.",
 }
 
@@ -72,6 +75,14 @@ def rows(settings, reader, decider, source, sop_version, didit_on, read_cost):
         ("close", "Close the case", (f"A safe case closes by itself: every check passed, and no hit, or every hit cleared at {bar}% or more. "
          f"{qc}% of those still go to an analyst as a spot check.") if s.get("auto_verify") else "Auto-verify is off on Settings: an analyst, as today.",
          "The AI screening rule; an analyst for the rest" if s.get("auto_verify") else "An analyst", "Free", bool(s.get("auto_verify"))),
+        ("tell", "Tell the other systems", ("Each decision is posted, signed, to the client's systems (now to "
+         f"{outbound.host((s.get('webhook') or {}).get('url'))}): the account opens or is blocked without anyone keying it in, and the "
+         "case keeps whether it arrived.") if outbound.configured(s.get("webhook")) else ("Ready, off: an address on Settings turns it "
+         "on. Until then the client's system reads the case back by the intake API."), "Code (a signed webhook)", "Free",
+         outbound.configured(s.get("webhook"))),
+        ("kyb", "A business (KYB)", "The AI reads the company's register extract under the context layer's company entries; code checks "
+         "the number and the status; each owner over 25% is screened by name and sends an ID, which goes through the same steps; an "
+         "analyst approves.", "The AI and code; an analyst decides", read + " for the extract, and one per owner's ID", True),
         ("learn", "Learn", "When an analyst decides otherwise than the AI, reports a fake ID or a field the AI read wrong, the QC lead "
          "approves it as a lesson in the context layer, and the AI reads it on the next case.", "Analysts, approved by the QC lead", "Free", True),
     ]

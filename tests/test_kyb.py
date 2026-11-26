@@ -217,6 +217,23 @@ class FlowTests(unittest.TestCase):
         for needle in ('id="ctx-kind-company"', "Its companies' documents (KYB)", "Identifying a business&#39;s owners"):
             self.assertIn(needle, context)
         self.assertEqual(self.c.get("/kyb/KYB-NOPE").status_code, 404)
+        # the business is counted where the knowledge's use is: read under the UK company entry
+        row = next(r for r in ctx.impact(fcc._scans(), fcc._businesses())["rows"] if r["id"] == "company-gbr")
+        self.assertEqual((row["read"], row["flagged"]), (1, 0))
+        self.assertIn('id="ctx-impact-company-gbr"', context)
+        # How it works and Today vs our tool tell the whole story: the decision going out, and businesses
+        overview = self.c.get("/overview").data.decode("utf-8")
+        for needle in ('id="lp-step-out"', 'id="lp-kyb"', "off: an address on", "a field the AI read wrong"):
+            self.assertIn(needle, overview)
+        from fincrime import today_vs_tool
+        rows = {r["key"]: r for r in today_vs_tool.rows(fcc.SCREEN_SETTINGS, "R", "D", "S", "v3", False, "")}
+        self.assertTrue(rows["kyb"]["new"] and not rows["tell"]["new"])            # no address on Settings: ready, off
+        self.assertIn("Ready, off", rows["tell"]["tool"])
+        fcc.SCREEN_SETTINGS["webhook"] = {"on": True, "url": "https://accounts.client.example/hook", "secret": "s"}
+        rows = {r["key"]: r for r in today_vs_tool.rows(fcc.SCREEN_SETTINGS, "R", "D", "S", "v3", False, "")}
+        self.assertTrue(rows["tell"]["new"])
+        self.assertIn("accounts.client.example", rows["tell"]["tool"])
+        self.assertIn('id="tv-kyb"', self.c.get("/today-vs-tool").data.decode("utf-8"))
         with mock.patch.object(id_scan, "model_ready", lambda: False):
             r = self.c.post("/kyb", data={"sample": "kyb-northwind"}, follow_redirects=True).data.decode("utf-8")
         self.assertIn("No model is configured", r)

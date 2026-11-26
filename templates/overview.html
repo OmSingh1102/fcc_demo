@@ -9,6 +9,9 @@
     .lp-head { display: flex; gap: 16px; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; }
     .lp-head p { max-width: 760px; }
     .lp-flow { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 30px; }
+    .lp-beyond { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 16px; }
+    .lp-beyond > div { border: 1px solid var(--border); border-radius: var(--radius-md); padding: 10px 12px; }
+    @media (max-width: 760px) { .lp-beyond { grid-template-columns: 1fr; } }
     .lp-step { position: relative; background: var(--card); border: 1px solid var(--border); border-radius: var(--radius-xl);
                padding: 14px; display: flex; flex-direction: column; gap: 8px; box-shadow: var(--shadow-sm); }
     .lp-step:not(:last-child)::after { content: "→"; position: absolute; right: -24px; top: 18px; font-size: 22px; font-weight: 700;
@@ -123,10 +126,19 @@
             <div class="lp-step" id="lp-step-outcome">
                 <div class="lp-step-head"><span class="lp-num">5</span><div><div class="lp-kicker">Human in the loop</div><h4>The outcome</h4></div></div>
                 <div class="small">{% if s.auto_verify %}A case the rules call safe closes by itself (auto-verified). Every other case goes to an analyst, who has the final say on each hit: true positive, potential match or false positive, with a risk and a reason.{% else %}Auto-verify is off: an analyst decides every case, hit by hit, with the AI's suggestion beside each.{% endif %}
-                    <span id="lp-learning">When the analyst decides otherwise than the AI, or reports a fake ID, what they wrote goes to the QC lead as a lesson: approved, it joins the <a href="{{ url_for('context_page') }}#ctx-lessons">context layer</a> the AI reads on the next case.</span></div>
+                    <span id="lp-learning">When the analyst decides otherwise than the AI, reports a fake ID or a field the AI read wrong, what they wrote goes to the QC lead as a lesson: approved, it joins the <a href="{{ url_for('context_page') }}#ctx-lessons">context layer</a> the AI reads on the next case.</span></div>
                 <div class="lp-uses">Analysts work the case page and the alert review; L2 / QC on Settings and the SOP</div>
                 <div class="lp-human">{% if s.auto_verify %}→ <b>{{ qc }}%</b> of the cases the AI would close stay with a person anyway, as a spot check of the AI.{% else %}→ <b>A person</b> on every case.{% endif %}</div>
             </div>
+        </div>
+        <div class="lp-beyond">
+            <div id="lp-step-out"><b>6 · The decision goes out</b>
+                <div class="small mt-4">Each decided case (and each business) is posted, signed, to the client's systems: the account system opens or blocks the account without anyone keying it in. Tried up to 3 times; the case keeps whether it arrived, and the message names the context entries that decided it.</div>
+                <div class="lp-uses">Now: {% if wh_live %}<b>on</b>, to {{ wh_host }}{% else %}off: an address on <a href="{{ url_for('screening_settings') }}#settings-webhook">Settings</a> turns it on{% endif %}</div></div>
+            <div id="lp-kyb"><b>Businesses (KYB)</b>
+                <div class="small mt-4">A business is onboarded on its company register extract, read under the context layer's company entries (what it prints, the number's format, who must be identified). Owners and officers are screened by name from the register; each owner over the entry's threshold (25%) sends an ID, which goes through steps 1 to 5 like any customer's.</div>
+                <div class="lp-uses"><a href="{{ url_for('kyb_list') }}">Businesses</a>: three made-up companies to try</div>
+                <div class="lp-human">→ <b>An analyst</b> approves the business once every owner's ID is clear, or rejects it with a reason.</div></div>
         </div>
     </div>
 </div>
