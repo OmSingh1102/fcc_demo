@@ -3207,6 +3207,31 @@ def scan_fake(scan_id):
     return back
 
 
+@app.route("/scan/<scan_id>/misread", methods=["POST"])
+def scan_misread(scan_id):
+    """An analyst reports a field the AI read wrong, with what the document
+    prints: kept on the case (its read is not changed), and sent to the QC
+    lead as a lesson for the document's entry, which the AI reading that
+    document is given once approved."""
+    rec = _scan(scan_id)
+    back = redirect(url_for("scan_result", scan_id=scan_id))
+    f = request.form
+    with _LESSON_LOCK:
+        known = _lessons()
+        try:
+            lesson = lessons.from_read(rec, _actor(), dates.now_str(), lessons.next_seq(known), f.get("field", ""), f.get("should", ""),
+                                       f.get("why", ""))
+        except ValueError as exc:
+            flash(str(exc), "error")
+            return back
+        _save(lessons.KIND, lesson)
+    report = {k: lesson[k] for k in ("field", "field_label", "as_read", "should", "at", "by")} | {"lesson": lesson["id"]}
+    _screen_update(scan_id, lambda r: r.update(misreads=(r.get("misreads") or []) + [report]))
+    flash(f"Sent to the QC lead as lesson {lesson['id']}: once approved into the document's entry, the AI reading that "
+          "document is told it.", "success")
+    return back
+
+
 # ─── The learning loop: analysts' corrections, to the QC lead (fincrime/lessons) ───
 _LESSON_LOCK = threading.Lock()
 

@@ -84,7 +84,7 @@
 
 <div class="card pad-0 mt-12" id="ctx-lessons">
     <div class="card-head" style="padding-bottom:10px"><div><div class="card-title">Lessons from analysts {% if waiting %}<span class="badge amber" id="ctx-lessons-waiting">{{ waiting|length }} waiting</span>{% endif %}</div>
-        <div class="card-sub">The learning loop. When an analyst gives a hit another outcome than the AI suggested, closes a case although a context rule flagged its ID, or reports a fake ID, what they wrote comes here. {% if can_edit %}Rewrite it as a rule for every case, pick the entry it belongs in and approve it: it becomes that entry's next version.{% else %}The QC lead approves each into an entry, or dismisses it.{% endif %} Nothing reaches the AI until it is approved.</div></div></div>
+        <div class="card-sub">The learning loop. When an analyst gives a hit another outcome than the AI suggested, closes a case although a context rule flagged its ID, reports a fake ID, or reports a field the AI read wrong (its error log), what they wrote comes here. {% if can_edit %}Rewrite it as a rule for every case, pick the entry it belongs in and approve it: it becomes that entry's next version.{% else %}The QC lead approves each into an entry, or dismisses it.{% endif %} Nothing reaches the AI until it is approved.</div></div></div>
     <div class="card-body">
         {% for l in waiting %}
         <div class="ctx-lesson" id="ctx-lesson-{{ l.id }}">
@@ -93,7 +93,7 @@
                 <span class="muted">· {{ l.by|who }}, {{ l.at[:16] }}</span></div>
             <dl class="ctx-lesson-facts">
                 {% if l.document %}<dt>Document</dt><dd>{{ l.document }}</dd>{% endif %}
-                {% if l.ai %}<dt>{{ 'The AI said' if l.source == 'hit' else 'Flagged' }}</dt><dd>{{ l.ai }}</dd>{% endif %}
+                {% if l.ai %}<dt>{{ 'The AI said' if l.source == 'hit' else 'The AI read' if l.source == 'read' else 'Flagged' }}</dt><dd>{{ l.ai }}</dd>{% endif %}
                 <dt>The analyst</dt><dd>{{ l.analyst }}</dd>
                 <dt>They wrote</dt><dd>{{ l.words or '—' }}</dd>
             </dl>
@@ -115,7 +115,7 @@
             {% endif %}
         </div>
         {% else %}
-        <div class="small muted" id="ctx-no-lessons">No lesson waiting. One comes in when an analyst gives a hit another outcome than the AI suggested, closes a case although a context rule flagged its ID, or reports a fake ID.</div>
+        <div class="small muted" id="ctx-no-lessons">No lesson waiting. One comes in when an analyst gives a hit another outcome than the AI suggested, closes a case although a context rule flagged its ID, reports a fake ID, or reports a field the AI read wrong.</div>
         {% endfor %}
         {% if decided %}
         <details class="mt-12" id="ctx-lessons-decided"><summary class="small strong">Decided lessons ({{ decided|length }} latest)</summary>

@@ -1,7 +1,7 @@
 """The learning loop: what analysts correct becomes the context layer's next
 version, once the QC lead approves it.
 
-Three moments of a case feed it:
+Four moments of a case feed it:
 
   hit    an analyst gives a watchlist hit another outcome than the AI
          suggested (the alert outcome on the case, or the World-Check
@@ -10,11 +10,14 @@ Three moments of a case feed it:
   rule   an analyst closes a case whose ID broke a rule of the context layer
          (its number format, check digit or validity): the rule may be wrong
          for that document;
-  fake   an analyst reports an ID as a fake, with what gave it away.
+  fake   an analyst reports an ID as a fake, with what gave it away;
+  read   an analyst reports a field the AI read wrong, with what the
+         document prints: the reading mistakes, the console's error log.
 
 Each becomes a suggestion (StateStore kind "lesson") naming the entry it most
 likely belongs in: the hit lessons entry (every customer's hit decision gets
-it), the document's own entry, or the fraud patterns log. On the Context
+it), the document's own entry (a misread goes there: the AI reading that
+document is given the entry's lessons), or the fraud patterns log. On the Context
 layer page the QC lead rewrites it as a rule for every case if it needs it,
 picks the entry, and approves it: the lesson is added to that entry's
 "Learned from cases" section (the fraud log's "Seen by the team") as a new
@@ -29,7 +32,7 @@ from fincrime import context as ctx
 
 KIND = "lesson"
 SOURCES = {"hit": "Outcome differs from the AI's", "rule": "Case closed although a context rule flagged the ID",
-           "fake": "Reported as a fake ID"}
+           "fake": "Reported as a fake ID", "read": "The AI misread a field"}
 HIT_ENTRY = "lessons-screening"           # the entry every hit decision is given
 FAKE_ENTRY = "fraud-patterns"
 SECTION = "Learned from cases"
@@ -102,6 +105,30 @@ def from_fake(case, actor, at, seq, what):
     return _record("fake", case, actor, at, seq, analyst="A fake ID", words=what[:1200],
                    entry=FAKE_ENTRY if ctx.get(FAKE_ENTRY) else "",
                    draft=(f"{doc}: " if doc else "") + what[:1200])
+
+
+def from_read(case, actor, at, seq, field, should, why=""):
+    """The lesson of a field the AI read wrong: what it read, what the
+    document prints, and why the analyst thinks it went wrong (written as a
+    rule for every case: that is the draft the QC lead edits)."""
+    from fincrime.documents import id_scan
+    read = case.get("read") or {}
+    label = dict(id_scan.FIELDS).get(field)
+    if not label:
+        raise ValueError("Pick the field the AI read wrong.")
+    as_read = ((read.get("fields") or {}).get(field) or "").strip()
+    should = (should or "").strip()
+    if not should:
+        raise ValueError("Say what the document prints in that field.")
+    if should == as_read:
+        raise ValueError("That is what the AI read: nothing to correct.")
+    entry = ctx.decision_entry(read) or {}
+    doc = " · ".join(x for x in (read.get("document_type"), read.get("issuing_country")) if x)
+    why = (why or "").strip()
+    return _record("read", case, actor, at, seq, field=field, field_label=label, as_read=as_read, should=should[:300],
+                   ai=f"Read {label} as \u201c{as_read or 'nothing'}\u201d", analyst=f"The document prints \u201c{should[:300]}\u201d",
+                   words=why[:1200], entry=entry.get("id", ""),
+                   draft=why[:1200] or f"{label}: read it exactly as printed{f' on {doc}' if doc else ''}; the AI misread it once.")
 
 
 def next_seq(lessons):

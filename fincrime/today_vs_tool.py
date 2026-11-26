@@ -72,8 +72,8 @@ def rows(settings, reader, decider, source, sop_version, didit_on, read_cost):
         ("close", "Close the case", (f"A safe case closes by itself: every check passed, and no hit, or every hit cleared at {bar}% or more. "
          f"{qc}% of those still go to an analyst as a spot check.") if s.get("auto_verify") else "Auto-verify is off on Settings: an analyst, as today.",
          "The AI screening rule; an analyst for the rest" if s.get("auto_verify") else "An analyst", "Free", bool(s.get("auto_verify"))),
-        ("learn", "Learn", "When an analyst decides otherwise than the AI, or reports a fake ID, the QC lead approves it as a lesson, and the AI "
-         "reads it on the next case.", "Analysts, approved by the QC lead", "Free", True),
+        ("learn", "Learn", "When an analyst decides otherwise than the AI, reports a fake ID or a field the AI read wrong, the QC lead "
+         "approves it as a lesson in the context layer, and the AI reads it on the next case.", "Analysts, approved by the QC lead", "Free", True),
     ]
     return [{"key": k, "step": step, "today": TODAY[k], "tool": tool, "who": who, "cost": cost, "new": new}
             for k, step, tool, who, cost, new in out]

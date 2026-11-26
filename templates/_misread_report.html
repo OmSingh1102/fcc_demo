@@ -1,0 +1,23 @@
+{# "Report a misread field": an analyst says which field the AI read wrong and what the document prints; kept on
+   the case (its read is not changed) and sent to the QC lead as a lesson for the document's entry (fincrime/lessons). #}
+{% set rd = s.read or {} %}
+{% for m in s.misreads or [] %}
+<div class="note small mt-8" id="misread-{{ loop.index }}"><b>Misread:</b> {{ m.field_label }} read as &ldquo;{{ m.as_read or 'nothing' }}&rdquo;; the document prints &ldquo;{{ m.should }}&rdquo;.
+    <div class="tiny muted mt-4">{{ m.by|who }}, {{ m.at[:16] }}: sent to the QC lead as lesson {{ m.lesson }} for <a href="{{ url_for('context_page') }}#ctx-lessons">the document's entry</a>.</div></div>
+{% endfor %}
+{% if rd and rd.document_type != 'Not an identity document' and rd.fields %}
+<details class="small mt-8" id="misread-report"><summary>{{ icon('flag') }} Report a misread field</summary>
+    <form method="post" action="{{ url_for('scan_misread', scan_id=s.id) }}" class="mt-8">
+        <label class="small strong">The field
+            <select class="input input-sm mt-4" name="field" required style="width:100%">
+                {% for key, label in fields %}{% if rd.fields.get(key) or key in ('full_name', 'date_of_birth', 'document_number', 'date_of_expiry') %}<option value="{{ key }}">{{ label }}: {{ rd.fields.get(key) or '(not read)' }}</option>{% endif %}{% endfor %}
+            </select></label>
+        <label class="small strong mt-8" style="display:block">What the document prints
+            <input class="input input-sm mt-4" name="should" required maxlength="300" style="width:100%"></label>
+        <label class="small strong mt-8" style="display:block">Why it went wrong <span class="muted" style="font-weight:400">(a rule for every case, optional)</span>
+            <textarea class="input mt-4" name="why" rows="2" maxlength="1200" style="width:100%" placeholder="This card prints the date of birth day first (DD.MM.YYYY) …"></textarea></label>
+        <div class="tiny muted mt-4">Kept on the case (its read is not changed) and sent to the QC lead: once approved into the document's entry, the AI reading that document is told it.</div>
+        <button class="btn btn-outline btn-sm mt-8" type="submit">Send to the QC lead</button>
+    </form>
+</details>
+{% endif %}

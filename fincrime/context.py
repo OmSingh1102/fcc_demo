@@ -388,7 +388,9 @@ def reader_block():
         if "reader" not in e["used_by"] or e["kind"] == "company":     # company documents: the KYB reader's (fincrime/kyb)
             continue
         if e["reader_note"]:
-            lines.append(f"- {e['title']}: {e['reader_note']}" + (f" Prints: {', '.join(e['fields'])}." if e.get("fields") else ""))
+            learned = learned_lines(e["body"])         # the analysts' lessons on reading it (fincrime/lessons)
+            lines.append(f"- {e['title']}: {e['reader_note']}" + (f" Prints: {', '.join(e['fields'])}." if e.get("fields") else "")
+                         + (" Learned from cases: " + " ".join(x[2:] for x in learned) if learned else ""))
         else:
             lines.append(f"- {e['title']}:\n" + "\n".join("  " + x for x in e["body"][:3000].splitlines() if x.strip()))
     if not lines:
@@ -397,6 +399,17 @@ def reader_block():
             "type prints and what is normal for it. It never replaces what is printed: transcribe what you see. A list of what "
             "a document prints is where to start, not the whole list: put anything else it prints in extra_fields.\n"
             + "\n".join(lines))
+
+
+def learned_lines(body, section="Learned from cases"):
+    """The "- " lines of an entry's lessons section (none: [])."""
+    lines, inside = [], False
+    for line in (body or "").splitlines():
+        if re.match(r"##\s", line.strip()):
+            inside = line.strip()[2:].strip().lower() == section.lower()
+        elif inside and line.strip().startswith("- ") and not re.match(r"-\s*None( logged)? yet", line.strip(), re.I):
+            lines.append(line.strip())
+    return lines
 
 
 def decision_block(found):
