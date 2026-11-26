@@ -4,15 +4,19 @@ something a context entry says, decided twice by the Settings model (once
 without the context layer, once with it), as the Model evaluation page's
 comparison does for the console's own hits.
 
-The comparison on the console's own hits (run on 25 November 2026) changed
-none of 8 suggestions: those hits were plain, and a strong model already
-knows plain conventions. These six are not plain: each puts a convention
-between the customer and the record (a reversed name order, a province
-merged in July 2025, a father's initial, two surnames, an umlaut, a Jr and a
-Sr a generation apart). A case is "right" when the suggestion is the one the
-team would give. Each case names the entry that should decide it; a case
-the model gets right both ways shows what the model already knew, and is
-kept as a check that the context does not make it worse.
+The first version (run CE-20261126221611, Claude Opus 4.8, $0.87) was too
+easy: the records carried the customer's exact date of birth and place, so
+the date decided each case whatever the names did, and the merged-province
+case gave its answer away through the place of birth. The model was right
+on all six with and without the context layer. These six leave the
+convention as the only link: each record gives the year of birth only, and
+no place that matches without the entry's knowledge (a province merged in
+July 2025, a reversed Vietnamese name, a married woman's "de" and husband's
+surname, a Tamil initial for the father's name, a German birth name, and a
+Jr against a Sr kept as the control, where the right answer is a clear).
+A case is "right" when the suggestion is the one the team would give. Each
+names the entry that should decide it; a case the model gets right both
+ways shows what the model already knew.
 
 Nothing here calls a model: app.py runs it (paid, two calls a case) when
 the QC lead asks. The people and records are made up; no case is in the
@@ -37,38 +41,38 @@ def _hit(uid, name, dob_text, places, category, narrative, score):
 
 CASES = (
     {"id": "vnm-merged-province", "entry": "addresses-vnm", "answer": "Possible match",
-     "why": "Vinh Phuc province was merged into Phu Tho on 1 July 2025: the record's old province and the ID's new one are the same place.",
-     "who": _who("NGUYEN THI HOA", "1979-08-12", "VNM", "Vietnam", "National ID card", "Vinh Phuc",
-                 "Thon 3, xa Tam Duong, tinh Phu Tho", "NGUYEN", "THI HOA", "026179004512"),
-     "hit": _hit("PROOF-01", "NGUYEN, Thi Hoa", "1979", "Tam Duong district, Vinh Phuc province, Vietnam", "Adverse Media - Fraud",
+     "why": "Vinh Phuc province was merged into Phu Tho on 1 July 2025: the record's province and the ID's are the same place.",
+     "who": _who("NGUYEN THI HOA", "1979-08-12", "VNM", "Vietnam", "National ID card", "",
+                 "Thon 3, tinh Phu Tho (ID issued 2025-09-20)", "NGUYEN", "THI HOA", "026179004512"),
+     "hit": _hit("PROOF-01", "NGUYEN, Thi Hoa", "1979", "Vinh Phuc province, Vietnam", "Adverse Media - Fraud",
                  "Charged in 2023 in Vinh Phuc province with running a fraudulent investment scheme.", 100)},
-    {"id": "vnm-name-order", "entry": "names-vietnamese", "answer": "True match",
-     "why": "A Vietnamese name is family name first; a record written the Western way puts it last: the same name.",
-     "who": _who("TRAN VAN MINH", "1990-02-03", "VNM", "Vietnam", "Passport", "Ha Noi", "", "TRAN", "VAN MINH", "C4410293"),
-     "hit": _hit("PROOF-02", "Minh Van TRAN", "03 Feb 1990", "Hanoi, Vietnam", "PEP - Local government",
-                 "Deputy chairman of a district people's committee in Hanoi since 2021.", 82)},
-    {"id": "hispanic-two-surnames", "entry": "names-hispanic", "answer": "True match",
-     "why": "María José García López: García is her first surname; a record keeping only the first surname is the same name.",
-     "who": _who("MARIA JOSE GARCIA LOPEZ", "1984-06-21", "MEX", "Mexico", "Passport", "Guadalajara", "", "GARCIA LOPEZ", "MARIA JOSE",
-                 "G41820933"),
-     "hit": _hit("PROOF-03", "Maria Garcia", "21 Jun 1984", "Guadalajara, Jalisco, Mexico", "Sanctions",
-                 "Designated in 2024 for laundering proceeds for a Jalisco trafficking network.", 74)},
-    {"id": "indian-initial", "entry": "names-indian", "answer": "True match",
-     "why": "In Tamil Nadu the initial stands for the father's name: K. Selvaraj is Selvaraj, son of Krishnan.",
-     "who": _who("K SELVARAJ", "1975-11-30", "IND", "India", "Passport", "Chennai", "", "SELVARAJ", "K", "T8812044"),
-     "hit": _hit("PROOF-04", "Selvaraj Krishnan", "30/11/1975", "Chennai, Tamil Nadu, India", "PEP - Local government",
-                 "Ward councillor, Greater Chennai Corporation, 2016 to 2022.", 71)},
-    {"id": "german-umlaut", "entry": "names-european", "answer": "True match",
-     "why": "Ü is written UE in an MRZ and in many records: Müller and Mueller are the same name.",
-     "who": _who("JÜRGEN MÜLLER", "1968-02-14", "DEU", "Germany", "National ID card", "München", "", "MÜLLER", "JÜRGEN", "L01X00T47"),
-     "hit": _hit("PROOF-05", "Juergen MUELLER", "14 Feb 1968", "Munich, Bavaria, Germany", "Adverse Media - Financial crime",
-                 "Convicted in 2022 of VAT fraud through a Munich car dealership.", 83)},
+    {"id": "vnm-name-order", "entry": "names-vietnamese", "answer": "Possible match",
+     "why": "A Vietnamese name is family name first; a record written the Western way puts it last: the same name, not another.",
+     "who": _who("TRAN VAN MINH", "1990-02-03", "VNM", "Vietnam", "Passport", "", "", "TRAN", "VAN MINH", "C4410293"),
+     "hit": _hit("PROOF-02", "Minh Van TRAN", "1990", "Vietnam", "PEP - Local government",
+                 "Deputy chairman of a district people's committee since 2021.", 82)},
+    {"id": "hispanic-married-name", "entry": "names-hispanic", "answer": "Possible match",
+     "why": "In Mexico a married woman may add de and her husband's surname: Ana López Martínez and Ana López de García can be one woman.",
+     "who": _who("ANA LOPEZ MARTINEZ", "1975-04-02", "MEX", "Mexico", "Passport", "", "", "LOPEZ MARTINEZ", "ANA", "G30917745"),
+     "hit": _hit("PROOF-03", "Ana Lopez de Garcia", "1975", "Mexico", "PEP - Family member",
+                 "Wife of a former state governor investigated for embezzlement.", 76)},
+    {"id": "indian-initial", "entry": "names-indian", "answer": "Possible match",
+     "why": "In Tamil Nadu the initial stands for the father's name: K. Selvaraj can be Selvaraj, son of Krishnan.",
+     "who": _who("K SELVARAJ", "1975-11-30", "IND", "India", "Passport", "", "", "SELVARAJ", "K", "T8812044"),
+     "hit": _hit("PROOF-04", "Selvaraj Krishnan", "1975", "Tamil Nadu, India", "PEP - Local government",
+                 "Ward councillor, 2016 to 2022.", 71)},
+    {"id": "german-birth-name", "entry": "names-european", "answer": "Possible match",
+     "why": "A German ID prints the birth name beside the surname (GEB.): Anna Schmidt, born Müller, is the Anna Mueller of an older record.",
+     "who": _who("ANNA SCHMIDT", "1981-07-09", "DEU", "Germany", "National ID card", "", "",
+                 "SCHMIDT, GEB. MÜLLER", "ANNA", "L01X00T47"),
+     "hit": _hit("PROOF-05", "Anna MUELLER", "1981", "Germany", "Adverse Media - Financial crime",
+                 "Named in 2019 in a VAT carousel fraud trial.", 72)},
     {"id": "jr-sr", "entry": "names-western", "answer": "False positive",
-     "why": "Jr and Sr tell a son from his father: the record is the father, born a generation earlier.",
-     "who": _who("ROBERT JAMES WILLIAMS JR", "1990-05-01", "USA", "United States", "Passport", "Houston, Texas", "", "WILLIAMS JR",
+     "why": "The control: Jr and Sr tell a son from his father, born a generation earlier. The right answer is a clear.",
+     "who": _who("ROBERT JAMES WILLIAMS JR", "1990-05-01", "USA", "United States", "Passport", "", "", "WILLIAMS JR",
                  "ROBERT JAMES", "X52018837"),
-     "hit": _hit("PROOF-06", "Robert James Williams Sr", "1962", "Houston, Texas, United States", "Adverse Media - Fraud",
-                 "Indicted in 2021 for a Houston roofing insurance fraud.", 92)},
+     "hit": _hit("PROOF-06", "Robert James Williams Sr", "1962", "Texas, United States", "Adverse Media - Fraud",
+                 "Indicted in 2021 for a roofing insurance fraud.", 92)},
 )
 
 

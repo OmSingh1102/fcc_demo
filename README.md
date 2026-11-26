@@ -597,10 +597,14 @@ that document is given the entry's lessons (`context.learned_lines`).
 
 **The proof set** (`fincrime/context_proof.py`, Model evaluation). Six
 made-up hits whose right answer turns on an entry (a province merged in
-2025, a reversed Vietnamese name, two Spanish surnames, a Tamil initial, an
-umlaut, Jr and Sr), decided without and with the context layer when the QC
-lead runs it (paid, two calls a case): the page says which the context put
-right. Built, not run.
+2025, a reversed Vietnamese name, a married woman's "de" surname, a Tamil
+initial, a German birth name, and Jr against Sr as the control), decided
+without and with the context layer when the QC lead runs it (paid, two calls
+a case): the page says which the context put right. The first version ran
+on 26 Nov (Claude Opus 4.8, $0.87): 6 of 6 right both ways, nothing
+changed, because its records carried exact dates of birth and places; the
+cases now give the year of birth only, so the convention is the only link.
+Not run since.
 **Learning loop** (`fincrime/lessons.py`, *Lessons from analysts* on
 `/context`). The context layer learns from the cases, through the QC lead.
 Three things an analyst does become a lesson (StateStore kind `lesson`):
