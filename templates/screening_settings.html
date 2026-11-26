@@ -208,6 +208,10 @@
         <input type="hidden" name="auto_form" value="1">
         <label><span><input type="checkbox" name="auto_verify" value="1"{% if s.auto_verify %} checked{% endif %}{% if not can_edit %} disabled{% endif %}> Auto-verify on</span>
             <span class="tiny muted">off: an analyst gives every hit its outcome</span></label>
+        {% if closing %}
+        <div class="field" style="grid-column:1 / -1" id="settings-closing-entry">What closes and what is cleared without a person: the client's rules, not a setting
+            <span class="small" style="font-weight:400">The context entry <a href="{{ url_for('context_entry', entry_id=closing.id) }}">{{ closing.title }}</a> (v{{ closing.n }}) decides: {{ closing_words }}. Change it there, as a new version with a note; a country may have rules of its own.</span></div>
+        {% else %}
         <label><span><input type="checkbox" name="auto_no_hit" value="1"{% if s.auto_no_hit %} checked{% endif %}{% if not can_edit %} disabled{% endif %}> Close a case with no World-Check hit</span>
             <span class="tiny muted">only when every ID check passed</span></label>
         <label>Clear a hit when the AI says false positive at (%)
@@ -215,14 +219,17 @@
             <span class="tiny muted">or more, and every ID check passed</span></label>
         <label><span><input type="checkbox" name="auto_dob_differs" value="1"{% if s.auto_dob_differs %} checked{% endif %}{% if not can_edit %} disabled{% endif %}> and the record's date of birth differs from the ID's</span>
             <span class="tiny muted">a record with no date, or the same date or year, goes to an analyst</span></label>
+        {% endif %}
         <label><span><input type="checkbox" name="auto_needs_idv" value="1"{% if s.auto_needs_idv %} checked{% endif %}{% if not can_edit %} disabled{% endif %}> and Didit approved this very document</span>
             <span class="tiny muted">when Didit is on; off: Didit's answer is shown but does not hold a case</span></label>
         <div class="field">Didit's read must agree with the ID's on
             <span class="row" style="gap:12px;font-weight:400">{% for what, key in idv_fields %}<span><input type="checkbox" name="idv_agree_{{ key }}" value="1" id="idv-agree-{{ key }}"{% if what in s.idv_must_agree %} checked{% endif %}{% if not can_edit %} disabled{% endif %}> <label for="idv-agree-{{ key }}">{{ what }}</label></span>{% endfor %}</span>
             <span class="tiny muted" style="font-weight:400">or Didit's "Approved" is of another document; a field missing on either side is not compared</span></div>
+        {% if not closing %}
         <label>Lists that always go to an analyst
             <input class="input" name="auto_person_lists" value="{{ s.auto_person_lists }}"{% if not can_edit %} disabled{% endif %}>
             <span class="tiny muted">words of the record's category, comma-separated (Sanctions, PEP)</span></label>
+        {% endif %}
         <label>QC sample (%)
             <input class="input" type="number" name="auto_qc_pct" min="0" max="100" value="{{ s.auto_qc_pct }}"{% if not can_edit %} disabled{% endif %}>
             <span class="tiny muted">of the cases the AI would close, left for an analyst to check the AI</span></label>

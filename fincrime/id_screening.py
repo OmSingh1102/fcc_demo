@@ -28,7 +28,7 @@ settings (kind "settings", id "screening"), not code.
 import hashlib
 import time
 
-from fincrime import across, auto_reject, benchmark, context as ctx, decision_model, outbound, photo_request, watchlist
+from fincrime import across, auto_reject, benchmark, context as ctx, decision_model, decision_rules, outbound, photo_request, watchlist
 from fincrime.adapters import azure_docintel, didit, world_check
 from fincrime.data import vocab
 from fincrime.documents import id_scan, postprocess
@@ -518,6 +518,7 @@ def case_summary(case, settings):
     puts together what the page shows apart: the checks code made on the read
     (the "Document checks" badge is only those), the ID verification's answer,
     the search, and each hit. None for a closed case: its outcome says it."""
+    settings = decision_rules.effective(case, settings)     # the client's closing rules (a context entry) over Settings'
     if case.get("status") == "closed":
         return None
     settings = settings or {}
@@ -640,7 +641,7 @@ def checklist(case, settings):
     4 the outcome), each ok, fail, warn (a person looks), info, wait or na
     (not run), with what was found and who checked it. Built from what the
     case holds: nothing is checked again, nothing is called."""
-    settings = settings or {}
+    settings = decision_rules.effective(case, settings)     # the client's closing rules (a context entry) over Settings'
     read, checks = case.get("read"), case.get("checks") or []
     reader = (case.get("model") or {}).get("label") or "the reader"
     found = {c["label"]: c for c in checks}
@@ -794,6 +795,11 @@ def checklist(case, settings):
                              {"True match": "fail", "Possible match": "warn", "Rejected": "fail"}.get(c.get("outcome"), "ok"),
                              c.get("note", ""), c.get("by", ""), "Rejected by the AI screening rule" if c.get("rejected")
                              else "Auto-verified by the AI screening rule" if c.get("auto") else "Closed by an analyst")]
+        if c.get("auto") and (c.get("rules") or {}).get("entry"):
+            outcome_rows.append(_row("Closed under the client's closing rules", "ok",
+                                     f"{c['rules']['title']} ({c['rules']['version']}): "
+                                     + (decision_rules.closing_words(ctx.get(c["rules"]["entry"])) or "its rules") + ".",
+                                     "Code, on the context layer", "", cost="Free"))
         d = outbound.last(case)
         if d and d.get("for") == c.get("at"):          # the decision sent to the client's systems
             t = (d.get("tries") or [{}])[-1]
@@ -809,6 +815,12 @@ def checklist(case, settings):
         outcome_rows = [_row(summary.get("label", "Open"), "wait" if summary.get("label") in ("In progress", "Waiting on the customer") else "warn",
                              "; ".join(reasons[:2]) + ("; …" if len(reasons) > 2 else ""), "",
                              "The customer sends a new photo" if customer else "A person decides", cost="-")]
+    rated = decision_rules.risk(case)
+    if rated:                                       # the client's risk methodology (a context entry), rated on what the case holds now
+        outcome_rows.append(_row(f"Risk: {rated['level']}", {"High": "fail", "Medium": "warn"}.get(rated["level"], "ok"),
+                                 ("; ".join(label for _, label in rated["because"]) or "No risk factor found")
+                                 + f" (under {rated['entry']['title']}, {rated['entry']['version']}).",
+                                 "Code, on the context layer", "", cost="Free"))
     steps = [{"step": "1 · Read the ID", "rows": read_rows}, {"step": "2 · Check the document: SOP rules and fraud", "rows": doc_rows},
              {"step": "3 · Screen the name", "rows": screen_rows}, {"step": "4 · Outcome", "rows": outcome_rows}]
     _costs(steps, case, settings, reader)
@@ -828,7 +840,11 @@ def auto_verify(case, settings):
     safe, and close the case when that is all of them, or when there is no
     hit and every ID check passed; the rest stay for an analyst. A case the
     rule would close entirely may instead be a QC sample, left for an
-    analyst. Returns what it did: "closed", "cleared", "qc sample" or ""."""
+    analyst. Returns what it did: "closed", "cleared", "qc sample" or "".
+    What may close and what may clear are the client's closing rules (a
+    context entry, fincrime/decision_rules), cited on what they decide."""
+    settings = decision_rules.effective(case, settings)
+    under = (f" (under {settings['_closing']['title']}, {settings['_closing']['version']})" if settings.get("_closing") else "")
     sc = case.get("screening") or {}
     if not settings.get("auto_verify") or case.get("status") == "closed" or not sc or sc.get("error"):
         return ""
@@ -857,14 +873,15 @@ def auto_verify(case, settings):
         return "qc sample"
     now = dates.now_str()
     for h, why in safe:
-        h["resolution"] = {"status": "False positive", "note": "Cleared by the AI screening rule: " + why + ".", "by": AUTO_ACTOR,
+        h["resolution"] = {"status": "False positive", "note": "Cleared by the AI screening rule: " + why + under + ".", "by": AUTO_ACTOR,
                            "at": now, "risk": "", "reason": "Date of Birth mismatch" if settings.get("auto_dob_differs") else "",
                            "ai_suggested": "False positive", "agreed": True, "auto": True}
     if open_hits(case):
         return "cleared"
-    close(case, AUTO_ACTOR, f"No {list_name(sc)} record matched the name, and every ID check passed." if not hits
-          else f"Every hit cleared by the AI screening rule ({len(safe)}).")
+    close(case, AUTO_ACTOR, (f"No {list_name(sc)} record matched the name, and every ID check passed" if not hits
+                             else f"Every hit cleared by the AI screening rule ({len(safe)})") + under + ".")
     case["closed"]["auto"] = True
+    case["closed"]["rules"] = settings.get("_closing")
     return "closed"
 
 

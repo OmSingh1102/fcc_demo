@@ -532,6 +532,21 @@ own workflow to the QC lead. No model is called: free, and the same answer
 for the same version. The lessons and the versions moved to *How it learns*
 (`/context/learning`).
 
+**The client's decision rules are knowledge, not settings**
+(`fincrime/decision_rules.py`, the entries `closing-rules` and `risk-
+methodology`, kind `rules`). When a case closes without a person, when the
+AI screening rule may clear a hit (how sure the AI must be, whether the
+record's date of birth must differ), which lists always go to a person, and
+how risky a customer is (High, Medium or Low from the factors the entry
+names, high-risk countries included) are entries the QC lead changes as
+text, with a note, as new versions; a country may have rules of its own.
+Every auto-closed case and cleared hit says "(under Closing rules, C1)",
+every case's SOP checklist shows its risk and the factors behind it, and the
+Context API returns both. Settings keeps only what is operational: the
+switch that lets the console close cases at all, the QC sample, and whether
+the ID vendor must approve first. The entries start with the values Settings
+held, so nothing decides differently on the day they came in.
+
 **The context layer leads, not the workflow.** The demo opens on *What the
 AI knows* (the context page, first in the menu), because the workflow is
 plumbing anyone can copy and the knowledge is the product. Each document

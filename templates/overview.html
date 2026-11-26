@@ -196,6 +196,7 @@
         {% if s.auto_verify and qc %}<tr><td>{{ qc }}% of the cases the AI would close</td><td>Kept for an analyst: a spot check of the AI (QC sample)</td></tr>{% endif %}
         </tbody>
     </table>
+    {% if closing %}<div class="card-body small" id="lp-rules-entry" style="padding:12px 16px 0">These are the client's rules, not settings: the context entries <a href="{{ url_for('context_entry', entry_id=closing.id) }}">{{ closing.title }}</a>{% if risk_entry %} and <a href="{{ url_for('context_entry', entry_id=risk_entry.id) }}">{{ risk_entry.title }}</a> (each case's risk rating){% endif %} decide them, and every case cites the version. Settings keeps only the switch that lets the console close cases at all and the QC sample.</div>{% endif %}
     <div class="card-body small" id="lp-closes" style="padding:12px 16px">{% if s.auto_verify %}<b>A case closes by itself only when</b> every check passed{% if s.auto_needs_idv %}, Didit approved this very document{% endif %}, and {% if s.auto_no_hit %}no record matched, or {% endif %}every hit was cleared by the rule above; and it is not a QC sample. The rule writes its reason on every hit it clears.{% else %}Auto-verify is off on Settings: an analyst decides every case.{% endif %}</div>
 </div>
 

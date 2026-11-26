@@ -21,7 +21,7 @@ No model is called: an answer costs nothing and is the same every time for
 the same version. app.py serves it under /api/v1/context (the intake API's
 keys) and on the Context API page.
 """
-from fincrime import across, auto_reject, context as ctx, kyb
+from fincrime import across, auto_reject, context as ctx, decision_rules, kyb
 from fincrime.documents import id_scan
 
 FIELDS = [k for k, _ in id_scan.FIELDS]
@@ -85,6 +85,8 @@ def resolve(body, settings):
     keys, source = auto_reject.rules_for(case, settings)
     reasons = auto_reject.found(case, settings)
     seen, compares = across.rule()
+    closing = decision_rules.closing_entry(case)
+    rated = decision_rules.risk(dict(case, verdict=id_scan.verdict(case)))
     return {
         "context_version": ctx.version(),
         "matched": [{"entry": e["id"], "title": e["title"], "kind": e["kind"], "feeds": ctx.feeds(e)} for e in found],
@@ -98,6 +100,9 @@ def resolve(body, settings):
         "checks": [{"label": c["label"], "state": c["state"], "detail": c["detail"]} for c in checks],
         "hit_decisions_get": [{"entry": e["id"], "title": e["title"]} for e in found if "decision" in e["used_by"]],
         "compared_across_applications": {"entry": _cite(seen), "on": compares} if seen else None,
+        "closing": {"entry": _cite(closing), "rules": decision_rules.closing_words(closing)} if closing else None,
+        "risk_before_screening": ({"level": rated["level"], "because": [label for _, label in rated["because"]], "entry": rated["entry"]}
+                                  if rated else None),
     }
 
 

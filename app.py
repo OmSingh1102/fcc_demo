@@ -47,7 +47,8 @@ from fincrime.analytics.queues import QueueConsole
 from fincrime.analytics.routing_console import RoutingConsole
 from fincrime.analytics.trackers import TrackerConsole, to_csv
 from fincrime.analytics.work import WorkConsole
-from fincrime import (across, ai_qa, auto_reject, benchmark, context as context_layer, context_api, context_proof, kyb, outbound, context_eval, decision_model, id_screening, lessons,
+from fincrime import (across, ai_qa, auto_reject, benchmark, context as context_layer, context_api, context_proof, decision_rules, kyb,
+                      outbound, context_eval, decision_model, id_screening, lessons,
                       photo_request, sop_parts, today_vs_tool, upload_eval, watchlist)
 from fincrime.data import vocab
 from fincrime.data import recon_book
@@ -1948,6 +1949,12 @@ def routing_capacity():
 
 
 # ─── How it works: the landing page, before the tool ─────────────────────────
+def _rules_view():
+    """Settings as the pages show them: the client's closing rules (the
+    every-country context entry) laid over Settings' values."""
+    return decision_rules.effective(None, SCREEN_SETTINGS)
+
+
 @app.route("/overview")
 def overview():
     """The demo's workflow on one page, before the tool: the three steps (read
@@ -1955,7 +1962,7 @@ def overview():
     decides, how the AI is checked, and what plugs in; on top, a live strip from
     the AI QA page (fincrime/ai_qa). Every name and number is the console's
     own, from Settings and the cases."""
-    s = SCREEN_SETTINGS
+    s = _rules_view()
     labels = _model_labels()
     labels.update({AZURE_READER["id"]: AZURE_READER["label"], OCR_READER["id"]: OCR_READER["label"]})
     catalogue = {m["id"]: m for m in s.get("models") or []}
@@ -2011,7 +2018,8 @@ def overview():
         sop=id_screening.sop_current(_sop_stored()), plugins=plugins, totals=t,
         agree_pct=round(100 * t["agreed"] / t["confirmed"]) if t["confirmed"] else None, n_samples=len(samples.SHOWN), context_version=context_layer.version(), n_drawn=sum(1 for x in samples.shown() if not x.get("image")),
         watchlist_size=len(watchlist.profiles()), llm_ready=ai_review.configured(),
-        most=photo_request.most(s), nth=photo_request.nth, seen=across.rule()[0],
+        most=photo_request.most(s), nth=photo_request.nth, seen=across.rule()[0], closing=decision_rules.closing_entry(),
+        risk_entry=decision_rules.risk_entry(),
         wh_live=outbound.configured(s.get("webhook")), wh_host=outbound.host((s.get("webhook") or {}).get("url")))
 
 
@@ -2036,9 +2044,10 @@ def today_vs_tool_page():
     costs = [s["model"]["cost"] for s in scans if isinstance((s.get("model") or {}).get("cost"), (int, float)) and s["model"]["cost"] > 0]
     read_cost = f"${sum(costs) / len(costs):.2f}" if costs else ""
     words = _workflow_words()
-    qa = ai_qa.page(scans, SCREEN_SETTINGS)
-    return render_template("today_vs_tool.html", rows=today_vs_tool.rows(SCREEN_SETTINGS, read_cost=read_cost, **words),
-                           T=qa["totals"], photos=qa["photos"], s=SCREEN_SETTINGS, words=words,
+    s = _rules_view()
+    qa = ai_qa.page(scans, s)
+    return render_template("today_vs_tool.html", rows=today_vs_tool.rows(s, read_cost=read_cost, **words),
+                           T=qa["totals"], photos=qa["photos"], s=s, words=words,
                            most=photo_request.most(SCREEN_SETTINGS), nth=photo_request.nth)
 
 
@@ -3661,13 +3670,19 @@ def screening_settings():
                 return redirect(url_for("screening_settings"))
         if f.get("auto_form"):                      # the auto-verify card was on the page: unticked boxes are off
             try:
-                confidence, qc_pct = int(f.get("auto_min_confidence", 0)), int(f.get("auto_qc_pct", 0))
+                confidence, qc_pct = int(f.get("auto_min_confidence") or s["auto_min_confidence"]), int(f.get("auto_qc_pct", 0))
             except ValueError:
                 flash("The AI's confidence and the QC sample are whole numbers.", "error")
                 return redirect(url_for("screening_settings"))
             if not (50 <= confidence <= 100 and 0 <= qc_pct <= 100):
                 flash("Confidence 50-100, QC sample 0-100%.", "error")
                 return redirect(url_for("screening_settings"))
+            if decision_rules.closing_entry():          # the closing rules are the context entry's: the form does not hold them
+                confidence = s["auto_min_confidence"]
+                f = f.copy()
+                for key in ("auto_no_hit", "auto_dob_differs"):
+                    f[key] = "1" if s.get(key) else ""
+                f["auto_person_lists"] = s.get("auto_person_lists", "")
             s.update(auto_needs_idv=bool(f.get("auto_needs_idv")),
                      idv_must_agree=[w for w, key in id_screening.IDV_FIELDS if f.get("idv_agree_" + key)])
             s.update(auto_verify=bool(f.get("auto_verify")), auto_no_hit=bool(f.get("auto_no_hit")),
@@ -3732,7 +3747,8 @@ def screening_settings():
                            team_roles=TEAM_ROLES,
                            check_rules=id_scan.RULES, severities=id_scan.SEVERITIES, severity_label=dict(id_scan.SEVERITIES), always_on=id_scan.ALWAYS_ON,
                            rejectable=auto_reject.REJECTABLE, reject_image=auto_reject.IMAGE, rule_label=auto_reject.RULE_LABEL,
-                           reject_entries=auto_reject.by_entry(),
+                           reject_entries=auto_reject.by_entry(), closing=decision_rules.closing_entry(),
+                           closing_words=decision_rules.closing_words(decision_rules.closing_entry()),
                            ai_answers=decision_model.OUTCOMES, default_suggestion=id_screening.SUGGESTION,
                            resolutions=id_screening.RESOLUTIONS, idv_fields=id_screening.IDV_FIELDS,
                            source=id_screening.source_label(s), can_edit="QC" in _levels(), model_ready=id_scan.model_ready(),
@@ -4158,7 +4174,8 @@ def quality():
     """The AI QA page (fincrime/ai_qa): the analysts' outcomes against the
     AI's suggestions, the cases it closed alone, the QC sample, and where
     Didit and the console's own checks disagree."""
-    return render_template("qa.html", qa=ai_qa.page(_scans(), SCREEN_SETTINGS), s=SCREEN_SETTINGS)
+    s = _rules_view()
+    return render_template("qa.html", qa=ai_qa.page(_scans(), s), s=s)
 
 
 # ─── Analytics ─────────────────────────────────────────────────────────────────

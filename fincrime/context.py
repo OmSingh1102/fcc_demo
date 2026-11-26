@@ -30,7 +30,10 @@ in code:
   applications goes to a person. A company entry (kind company,
   fincrime/kyb) says what a country's company register extract prints, its
   number's format and the share over which an owner must be identified
-  (owner_threshold).
+  (owner_threshold). A rules entry (kind rules, fincrime/decision_rules)
+  holds the client's decision rules: when a case closes without a person,
+  when a hit may be cleared, which lists always go to a person, and the risk
+  methodology; Settings keeps only the operational switches.
 - It learns from the cases (fincrime/lessons): an analyst's correction of the
   AI, a case closed although a rule flagged its ID, a fake ID reported, each
   comes in as a lesson; the QC lead approves it into an entry (a new version
@@ -48,11 +51,13 @@ from markupsafe import Markup, escape
 KIND = "context"
 DIR = Path(__file__).parent / "data" / "context"
 KINDS = (("document", "Documents"), ("names", "Names"), ("addresses", "Addresses"), ("fraud", "Fraud signs"),
-         ("lessons", "Lessons from analysts"), ("company", "Company documents"))
+         ("lessons", "Lessons from analysts"), ("company", "Company documents"), ("rules", "Decision rules"))
 USES = (("reader", "the AI reading an ID"), ("decision", "the AI deciding a watchlist hit"), ("checks", "the document checks"))
 CHECKS = ("verhoeff", "dvla")
 HEADER_KEYS = ("title", "kind", "countries", "document", "used_by", "reader_note", "fields", "number_format", "number_note",
-               "number_check", "valid_years", "rejects_on", "photo_tips", "compares", "owner_threshold")
+               "number_check", "valid_years", "rejects_on", "photo_tips", "compares", "owner_threshold",
+               "close_no_hit", "clear_confidence", "clear_needs_dob_differs", "always_person", "risk_high", "risk_medium",
+               "high_risk_countries")
 ID_RE = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 MIN_BODY = 40
 
@@ -86,7 +91,9 @@ COUNTRIES = {
     "MAC": ("Macao", "MO", "Macau"), "JPN": ("Japan", "JP", "Japanese"), "KOR": ("South Korea", "KR", "Korea", "Korean"),
     "PHL": ("Philippines", "PH", "Filipino"), "IDN": ("Indonesia", "ID", "Indonesian"), "MYS": ("Malaysia", "MY", "Malaysian"),
     "RUS": ("Russia", "RU", "Russian", "Russian Federation"), "UKR": ("Ukraine", "UA", "Ukrainian"),
-    "NGA": ("Nigeria", "NG", "Nigerian"), "LKA": ("Sri Lanka", "LK", "Sri Lankan"), "NPL": ("Nepal", "NP", "Nepali"),
+    "NGA": ("Nigeria", "NG", "Nigerian"),
+    "IRN": ("Iran", "IR", "Iranian", "Islamic Republic of Iran"), "PRK": ("North Korea", "KP", "DPRK", "Democratic People's Republic of Korea"),
+    "MMR": ("Myanmar", "MM", "Burma", "Burmese"), "LKA": ("Sri Lanka", "LK", "Sri Lankan"), "NPL": ("Nepal", "NP", "Nepali"),
 }
 _ALIAS = {}
 for _code, _names in COUNTRIES.items():
@@ -214,11 +221,57 @@ def parse(text, entry_id=""):
             raise ValueError("compares is for a fraud entry: what every new ID is compared on with the other applications.")
         if "checks" not in used_by:
             raise ValueError("The entry compares applications (compares): add checks to used_by.")
-    return {"id": entry_id, "title": title, "kind": kind, "countries": countries, "documents": documents, "used_by": used_by,
+    rules = _rules(head, kind)
+    return {**rules, "id": entry_id, "title": title, "kind": kind, "countries": countries, "documents": documents, "used_by": used_by,
             "reader_note": head.get("reader_note", ""), "fields": fields, "rejects_on": rejects_on,
             "photo_tips": head.get("photo_tips", ""), "compares": compares, "owner_threshold": owner_threshold,
             "number_format": number_format, "number_note": head.get("number_note", ""),
             "number_check": head.get("number_check", ""), "valid_years": valid_years, "body": body, "text": text}
+
+
+def _yes(value, key):
+    v = (value or "").strip().lower()
+    if v not in ("yes", "no"):
+        raise ValueError(f"{key}: yes or no.")
+    return v == "yes"
+
+
+def _rules(head, kind):
+    """A rules entry's decision rules (fincrime/decision_rules), each None
+    when the entry does not say."""
+    from fincrime import decision_rules
+    keys = ("close_no_hit", "clear_confidence", "clear_needs_dob_differs", "always_person", "risk_high", "risk_medium",
+            "high_risk_countries")
+    out = {k: None for k in keys}
+    given = [k for k in keys if k in head]
+    if given and kind != "rules":
+        raise ValueError(f"{given[0]} is for a rules entry (kind: rules): the client's decision rules.")
+    if not given:
+        return out
+    for k in ("close_no_hit", "clear_needs_dob_differs"):
+        if k in head:
+            out[k] = _yes(head[k], k)
+    if "clear_confidence" in head:
+        try:
+            out["clear_confidence"] = int(head["clear_confidence"])
+        except ValueError:
+            out["clear_confidence"] = -1
+        if not 50 <= out["clear_confidence"] <= 100:
+            raise ValueError("clear_confidence: how sure the AI must be to clear a hit, 50 to 100 (%).")
+    if "always_person" in head:
+        out["always_person"] = [x.strip() for x in head["always_person"].split(",") if x.strip()]
+    for k in ("risk_high", "risk_medium"):
+        if k in head:
+            out[k] = [x.strip() for x in head[k].split(",") if x.strip()]
+            bad = [x for x in out[k] if x not in decision_rules.FACTORS]
+            if bad:
+                raise ValueError(f"{k}: {', '.join(bad)} is not a risk factor ({', '.join(decision_rules.FACTORS)}).")
+    if "high_risk_countries" in head:
+        out["high_risk_countries"] = [x.strip().upper() for x in head["high_risk_countries"].split(",") if x.strip()]
+        bad = [x for x in out["high_risk_countries"] if x not in COUNTRIES]
+        if bad:
+            raise ValueError(f"high_risk_countries: {', '.join(bad)} is not a three-letter country code this console knows.")
+    return out
 
 
 def template(kind="document"):
@@ -228,6 +281,9 @@ def template(kind="document"):
                 "reader_note: \nfields: \nnumber_format: \nnumber_note: \nvalid_years: \n"
                 "rejects_on: expired, mrz_differs, image_signs\nphoto_tips: \n---\n"
                 "## How to recognise it\n- \n\n## What it prints\n- \n\n## Rules\n- \n\n## Signs of a fake\n- \n")
+    if kind == "rules":
+        return ("---\ntitle: \nkind: rules\ncountries: *\nused_by: checks\nclose_no_hit: yes\nclear_confidence: 90\n"
+                "clear_needs_dob_differs: yes\nalways_person: Sanctions, PEP\n---\n## When a case closes without a person\n- \n")
     if kind == "company":
         return ("---\ntitle: \nkind: company\ncountries: \ndocument: Company register extract\nused_by: reader, checks\n"
                 "reader_note: \nnumber_format: \nnumber_note: \nowner_threshold: 25\n---\n"
@@ -576,6 +632,16 @@ def case_use(case):
                                      + ("its document number is on " + ", ".join(m["case"] for m in other) + ", in another name: flagged"
                                         if other else "no other person's application has its document number")
                                      + ("; the same person applied before (" + ", ".join(m["case"] for m in again) + ")" if again else "")))
+    cl = case.get("closed") or {}
+    if cl.get("auto") and (cl.get("rules") or {}).get("entry"):
+        from fincrime import decision_rules
+        use(cl["rules"]["entry"], "closing it without a person: " + (decision_rules.closing_words(get(cl["rules"]["entry"])) or "its rules"))
+    if rc:
+        from fincrime import decision_rules
+        rated = decision_rules.risk(case)
+        if rated:
+            use(rated["entry"]["entry"], f"rating the risk: {rated['level']}"
+                + (" (" + "; ".join(label for _, label in rated["because"]) + ")" if rated["because"] else ", no risk factor found"))
     for later in case.get("across_later") or []:
         if (later.get("context") or {}).get("entry"):
             use(later["context"]["entry"], f"a later application, {later['case']}, has the same document number"
@@ -664,9 +730,10 @@ def impact(scans, businesses=()):
 
 STEPS = (("read", "Reading the ID"), ("checks", "The checks"), ("reject", "Rejecting by itself"),
          ("photo", "Asking for a new photo"), ("across", "Comparing applications"), ("hits", "Deciding watchlist hits"),
-         ("owners", "Identifying a business's owners"))
+         ("owners", "Identifying a business's owners"), ("closing", "Closing a case without a person"),
+         ("risk", "Rating the risk"))
 STEP_CLASS = {"read": "blue", "checks": "violet", "reject": "rose", "photo": "amber", "across": "orange", "hits": "emerald",
-              "owners": "primary"}
+              "owners": "primary", "closing": "slate", "risk": "rose"}
 HOLDS = {"document": "what the document prints and its formats; its number's format and check digit; how long it runs; "
                      "what rejects it; what to tell a customer whose photo of it could not be used",
          "names": "how the names of a country's people are ordered, spelt and transliterated",
@@ -674,13 +741,16 @@ HOLDS = {"document": "what the document prints and its formats; its number's for
          "fraud": "the signs of a fake; what every new ID is compared on with the other applications",
          "lessons": "the analysts' corrections of the AI, approved by the QC lead",
          "company": "what a country's company register extract prints; its company number's format; over what share an owner "
-                    "is identified"}
+                    "is identified",
+         "rules": "the client's decision rules: when a case closes without a person, when a hit may be cleared, which lists always "
+                  "go to a person, how risky a customer is"}
 TIED_BY = {"document": "the document type the AI reads, and the country that issued it",
            "names": "the country that issued the ID, and the holder's nationality",
            "addresses": "the country that issued the ID, and the holder's nationality",
            "fraud": "every ID, whatever its country",
            "lessons": "every watchlist hit, or a country's own customers",
-           "company": "the country of the business's registry (a KYB case)"}
+           "company": "the country of the business's registry (a KYB case)",
+           "rules": "every case, a country's own rules first"}
 
 
 def feeds(entry):
@@ -701,6 +771,10 @@ def feeds(entry):
         out.append("hits")
     if entry.get("owner_threshold") is not None:
         out.append("owners")
+    if any(entry.get(k) is not None for k in ("close_no_hit", "clear_confidence", "clear_needs_dob_differs", "always_person")):
+        out.append("closing")
+    if entry.get("risk_high") is not None or entry.get("risk_medium") is not None:
+        out.append("risk")
     return out
 
 
@@ -722,6 +796,13 @@ def _facts(entry):
         out.append("compares: the document number")
     if entry.get("owner_threshold") is not None:
         out.append(f"owners over {entry['owner_threshold']}% are identified")
+    if entry.get("clear_confidence") is not None:
+        out.append(f"a hit cleared at {entry['clear_confidence']}% or more"
+                   + (", the date of birth differing" if entry.get("clear_needs_dob_differs") else ""))
+    if entry.get("always_person"):
+        out.append("always a person: " + ", ".join(entry["always_person"]))
+    if entry.get("risk_high"):
+        out.append(f"{len(entry['risk_high'])} high and {len(entry.get('risk_medium') or [])} medium risk factors")
     return out
 
 

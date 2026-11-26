@@ -295,13 +295,23 @@ class ScreeningBookPageTests(unittest.TestCase):
         labels = fcc._model_labels()
         self.assertIn(labels[fcc.SCREEN_SETTINGS["reader_model"]], page)
         self.assertIn(labels[fcc.SCREEN_SETTINGS["decision_model"]], page)
-        # the page says what Settings says, not what the code assumed
-        fcc.SCREEN_SETTINGS.update(auto_verify=True, auto_min_confidence=75, auto_qc_pct=10, auto_person_lists="Sanctions")
-        page = c.get("/overview").data.decode("utf-8")
+        # the page says what the client's closing rules (a context entry) and Settings say, not what the code assumed:
+        # the confidence bar and the lists are the entry's; a Settings value for them no longer decides
+        from fincrime import context as ctx
+        fcc.SCREEN_SETTINGS.update(auto_verify=True, auto_min_confidence=60, auto_qc_pct=10, auto_person_lists="PEP")
+        text = ctx.get("closing-rules")["text"].replace("clear_confidence: 90", "clear_confidence: 75").replace(
+            "always_person: Sanctions, PEP", "always_person: Sanctions")
+        ctx.load([{"entry": "closing-rules", "text": text, "n": 2, "seq": 1, "by": "leah.fernandez", "at": "2026-11-27 09:00:00",
+                   "note": "A lower bar for the pilot"}])
+        try:
+            page = c.get("/overview").data.decode("utf-8")
+        finally:
+            ctx.load()
         for needle in ("Auto-verify on", "under 75% sure", "10% of the cases the AI would close", "always for a Sanctions record",
-                       "The MRZ check digits do not add up"):
+                       "The MRZ check digits do not add up", 'id="lp-rules-entry"'):
             self.assertIn(needle, page)
         self.assertNotIn("Sanctions or PEP", page)
+        self.assertNotIn("under 60% sure", page)
         # the steps of the workflow, in order, before the triggers and the plug-ins
         order = [page.index(x) for x in ('id="lp-step-read"', 'id="lp-step-checks"', 'id="lp-step-screen"', 'id="lp-step-ai"',
                                          'id="lp-step-outcome"', 'id="lp-human"', 'id="lp-plugins"')]
@@ -1209,7 +1219,9 @@ class ScreeningBookPageTests(unittest.TestCase):
             sid = self.upload(self.client(), a_read())
         self.assertEqual(fcc._scan(sid)["status"], "closed")                                 # a live answer with no hit does
         # the case's pages name the list it was screened on, not World-Check
-        self.assertEqual(fcc._scan(sid)["closed"]["note"], "No Didit AML record matched the name, and every ID check passed.")
+        self.assertEqual(fcc._scan(sid)["closed"]["note"],
+                         "No Didit AML record matched the name, and every ID check passed (under Closing rules, C1).")
+        self.assertEqual(fcc._scan(sid)["closed"]["rules"]["entry"], "closing-rules")
         page = self.client().get(f"/scan/{sid}").data.decode("utf-8")
         panel = page.split('id="scan-screening"')[1].split('id="scan-decisions"')[0]
         self.assertIn("No Didit AML record matches the name.", panel)
