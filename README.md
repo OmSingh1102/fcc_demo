@@ -604,7 +604,10 @@ a case): the page says which the context put right. The first version ran
 on 26 Nov (Claude Opus 4.8, $0.87): 6 of 6 right both ways, nothing
 changed, because its records carried exact dates of birth and places; the
 cases now give the year of birth only, so the convention is the only link.
-Not run since.
+That version ran on 26 Nov too ($0.92): again 6 of 6 right both ways; the
+model knew even the July 2025 merger unaided. On public conventions a strong
+model needs no context layer: its value is the client's own rules and
+lessons, the rules it decides, and the citation on every decision.
 **Learning loop** (`fincrime/lessons.py`, *Lessons from analysts* on
 `/context`). The context layer learns from the cases, through the QC lead.
 Three things an analyst does become a lesson (StateStore kind `lesson`):
