@@ -1,0 +1,42 @@
+{# How the knowledge connects (context.ontology): each kind of knowledge, what ties it to a case and the decisions it
+   feeds; then one country at a time, its entries and the gaps. Drawn from the entries' headers, nothing stored.
+   {% include "_ontology.html" %} with `ontology` in the context. #}
+{% set O = ontology %}{% set step_name = dict(O.steps) %}
+{% macro feed_tags(keys) %}{% for k in keys %}<span class="badge {{ O.step_class[k] }} onto-step">{{ step_name[k] }}</span>{% endfor %}{% endmacro %}
+{% macro node(n) %}
+<div class="onto-node" id="ctx-onto-node-{{ n.id }}"><a class="strong" href="{{ url_for('context_entry', entry_id=n.id) }}">{{ n.title }}</a>
+    <span class="onto-feeds">{{ feed_tags(n.feeds) }}</span>
+    {% if n.facts %}<div class="tiny muted">{{ n.facts|join(' · ') }}</div>{% endif %}</div>
+{% endmacro %}
+<div class="card pad-0 mt-12" id="ctx-ontology">
+    <div class="card-head" style="padding-bottom:10px"><div><div class="card-title">How the knowledge connects</div>
+        <div class="card-sub">The ontology the AI works from. An ID says what it is and which country issued it; that ties it to the entries below, and each entry feeds the decisions named beside it. Drawn from the entries themselves: change an entry and this changes with it.</div></div></div>
+    <div class="tbl-scroll">
+    <table class="tbl" id="ctx-onto-kinds">
+        <thead><tr><th>Knowledge</th><th>What it holds</th><th>Tied to a case by</th><th>Feeds</th></tr></thead>
+        <tbody>{% for k in O.kinds %}
+        <tr id="ctx-onto-kind-{{ k.kind }}"><td class="strong nowrap">{{ k.label }} <span class="muted" style="font-weight:400">· {{ k.n }}</span></td>
+            <td class="small">{{ k.holds }}</td><td class="small">{{ k.tied_by }}</td>
+            <td class="small onto-feeds">{{ feed_tags(k.feeds) }}</td></tr>
+        {% endfor %}</tbody>
+    </table>
+    </div>
+    <div class="card-body" style="padding:12px 16px">
+        <div class="small strong mb-8">One country at a time</div>
+        {% for c in O.countries %}
+        <details class="onto-country" id="ctx-onto-{{ c.code }}"{% if loop.first %} open{% endif %}>
+            <summary><b>{{ c.name }}</b> <span class="tiny muted mono">{{ c.code }}</span>
+                <span class="small muted">· {{ c.documents|length }} document{{ 's' if c.documents|length != 1 }}{% if c.names %} · names{% endif %}{% if c.addresses %} · addresses{% endif %}</span>
+                {% if c.gaps %}<span class="badge amber">{{ c.gaps|length }} gap{{ 's' if c.gaps|length != 1 }}</span>{% endif %}</summary>
+            <div class="onto-tree">
+                <div class="onto-branch"><div class="onto-label">The documents it issues</div>{% for n in c.documents %}{{ node(n) }}{% endfor %}</div>
+                <div class="onto-branch"><div class="onto-label">Its people's names</div>{% for n in c.names %}{{ node(n) }}{% else %}<div class="onto-node onto-none">None yet</div>{% endfor %}</div>
+                <div class="onto-branch"><div class="onto-label">Its addresses</div>{% for n in c.addresses %}{{ node(n) }}{% else %}<div class="onto-node onto-none">None yet</div>{% endfor %}</div>
+                {% if c.lessons %}<div class="onto-branch"><div class="onto-label">Lessons for its customers</div>{% for n in c.lessons %}{{ node(n) }}{% endfor %}</div>{% endif %}
+                <div class="onto-branch"><div class="onto-label">What every country's IDs also get</div>{% for n in O.every %}{{ node(n) }}{% endfor %}</div>
+            </div>
+            {% if c.gaps %}<div class="note warn small mt-8" id="ctx-onto-gaps-{{ c.code }}"><b>Gaps to fill:</b> {{ c.gaps|join('; ') }}.{% if can_edit %} <a href="{{ url_for('context_new') }}">Add an entry</a>.{% endif %}</div>{% endif %}
+        </details>
+        {% endfor %}
+    </div>
+</div>

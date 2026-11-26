@@ -13,7 +13,7 @@
             {% for r in knew.rows %}
             <div class="ctx-knew-row" id="{{ card_id }}-{{ r.id }}">
                 <div><a class="strong" href="{{ url_for('context_entry', entry_id=r.id) }}">{{ r.title }}</a> <span class="tag">{{ kinds.get(r.kind, r.kind) }}</span></div>
-                <ul>{% for u in r.uses %}<li>{{ u }}</li>{% endfor %}</ul>
+                <ul>{% for u in r.uses %}<li>{{ u|case_links }}</li>{% endfor %}</ul>
             </div>
             {% endfor %}
         </div>

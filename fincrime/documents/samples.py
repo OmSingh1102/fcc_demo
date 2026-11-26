@@ -7,7 +7,9 @@ by itself, a name on the watchlist (a sanctions record, a PEP, an adverse
 media name with another date of birth), an expired passport, a holder under
 the age limit, a printed date of birth that differs from the MRZ, a screenshot
 of a passport on a screen (the image check), a blurred
-photo, a US driving licence, and a document that is not an ID. A sample
+photo, a US driving licence, a document that is not an ID, and another
+person with the clean passport's number (one document on two people's
+applications: fincrime/across; upload the clean passport first). A sample
 goes through the console exactly as an upload does (the AI reads it, the
 checks run, the name is screened, the AI decides each hit): only the image
 is the console's. Didit's ID verification declines every drawn one (no
@@ -23,7 +25,7 @@ publishes (holder SAMPLECARD, JOHN ALEXANDER), kept in sample_images/. It
 has a real photo and a real card design, and Didit approves it (it did on
 2, 3 and 14 November 2026), so it is the one to show Didit's check on; its fields are written below as the card prints them.
 
-The Cases page shows all twelve (SHOWN), as pictures only: no title, no
+The Cases page shows all thirteen (SHOWN), as pictures only: no title, no
 group and no "expect" line, so a client watching the demo sees the result
 appear live, not written in advance. The titles and notes below stay for
 the presenter (this file, the README) and the tests. The expired passport
@@ -100,15 +102,22 @@ SAMPLES = (
                "the ID; the retake is the customer's passport.",
      "kind": "utility_bill", "name": "Priya Anjali Raghavan", "nationality": "IN", "gender": "F", "dob": "1993-01-28",
      "number": "", "address": "21 Lake View Apartments, Pune, MH 411001"},
+    {"id": "number-reused", "title": "Another person with the clean passport's number", "group": "Needs a person",
+     "shows": "The clean passport's number, X48213976, on another person's passport: one document, two people.",
+     "expect": "Upload the clean passport first. This one then goes to an analyst under the context entry Seen in another "
+               "application, naming the clean passport's case; that case is flagged too while it is open (closed, its page says so).",
+     "kind": "passport", "name": "Marcus Lee Hollander", "nationality": "US", "gender": "M", "dob": "1983-02-11",
+     "number": "X48213976", "address": "52 Cedar Ridge Drive, Denver, CO 80203"},
 )
 GROUPS = ("Passes", "Watchlist", "Rejected by itself", "Needs a person")
 IMAGES = Path(__file__).with_name("sample_images")
 
 
-# All twelve, in the Cases page's order: the three that pass, the three watchlist names, the three the AI
-# rejects by itself, and the three a person or the customer takes over.
+# All thirteen, in the Cases page's order: the three that pass, the three watchlist names, the three the AI
+# rejects by itself, and the four a person or the customer takes over.
 SHOWN = ("clean-passport", "driving-licence", "nebraska-id-card", "adverse-media-dob-differs", "pep-match",
-         "sanctions-match", "expired-passport", "mrz-mismatch", "screen-capture", "under-age", "blurred-photo", "not-an-id")
+         "sanctions-match", "expired-passport", "mrz-mismatch", "screen-capture", "under-age", "blurred-photo", "not-an-id",
+         "number-reused")
 
 
 def get(sample_id):

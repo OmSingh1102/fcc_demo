@@ -27,6 +27,7 @@ from urllib.parse import urlsplit
 
 from flask import (Flask, Response, abort, flash, g, jsonify, redirect, render_template, request,
                    session, url_for)
+from markupsafe import Markup, escape
 from werkzeug.security import check_password_hash, generate_password_hash
 
 try:  # A deployed copy reads .env (see .env.example); a dev checkout has none.
@@ -46,7 +47,7 @@ from fincrime.analytics.queues import QueueConsole
 from fincrime.analytics.routing_console import RoutingConsole
 from fincrime.analytics.trackers import TrackerConsole, to_csv
 from fincrime.analytics.work import WorkConsole
-from fincrime import (ai_qa, auto_reject, benchmark, context as context_layer, context_eval, decision_model, id_screening, lessons,
+from fincrime import (across, ai_qa, auto_reject, benchmark, context as context_layer, context_eval, decision_model, id_screening, lessons,
                       photo_request, sop_parts, today_vs_tool, upload_eval, watchlist)
 from fincrime.data import vocab
 from fincrime.data import recon_book
@@ -1987,7 +1988,7 @@ def overview():
         sop=id_screening.sop_current(_sop_stored()), plugins=plugins, totals=t,
         agree_pct=round(100 * t["agreed"] / t["confirmed"]) if t["confirmed"] else None, n_samples=len(samples.SHOWN), context_version=context_layer.version(), n_drawn=sum(1 for x in samples.shown() if not x.get("image")),
         watchlist_size=len(watchlist.profiles()), llm_ready=ai_review.configured(),
-        most=photo_request.most(s), nth=photo_request.nth)
+        most=photo_request.most(s), nth=photo_request.nth, seen=across.rule()[0])
 
 
 def _workflow_words():
@@ -2291,6 +2292,7 @@ def _new_scan(data, filename, reader, actor, reference="", sample=None):
         record["extracted"] = postprocess.process(result["read"])
     _after_read(record, at)
     _save("scan", record)
+    _mark_earlier(record)
     _screen_queue(sid, why="upload")
     if (record.get("idv") or {}).get("status") == "pending":
         _idv_start(sid)
@@ -2305,8 +2307,15 @@ def _after_read(record, at):
     a case with no hit (hits wait for the AI). A finding Settings rejects on
     (fincrime/auto_reject) closes the case as Rejected instead: one on the
     image itself before any new photo is asked for, the others only on a
-    photo good enough to trust."""
+    photo good enough to trust. Before any of it, the ID is compared with the
+    other applications as the context layer asks (fincrime/across): one
+    document on another person's application goes to a person, neither
+    rejected by itself nor sent back to the customer."""
     s = SCREEN_SETTINGS
+    if across.compare(record, _scans(), at):
+        record["verdict"] = id_scan.verdict(record)
+        _screen_now(record, at)
+        return
     reasons = auto_reject.found(record, s, auto_reject.IMAGE)
     if reasons:
         auto_reject.reject(record, reasons, s, at)
@@ -2322,6 +2331,17 @@ def _after_read(record, at):
         auto_reject.reject(record, reasons, s, at)
         return
     _screen_now(record, at)
+
+
+def _mark_earlier(record):
+    """The earlier cases a new ID matched (fincrime/across) keep which later
+    application used their document; an open one that now shares it with
+    another person gets the flag too."""
+    for m in (record.get("across") or {}).get("matches") or []:
+        def mark(r):
+            if across.mark_earlier(r, record, record.get("photo_at") or record.get("at", "")) and r.get("status") != "closed":
+                r["verdict"] = id_scan.verdict(r)
+        _screen_update(m["case"], mark)
 
 
 def _screen_now(record, at):
@@ -2375,6 +2395,7 @@ def _new_photo(scan_id, data, filename, actor):
             except OSError:
                 pass
         raise WorkflowError("The case was answered meanwhile: it no longer waits on a new photo.")
+    _mark_earlier(rec)
     _screen_queue(scan_id, why="new photo")
     if (rec.get("idv") or {}).get("status") == "pending":
         _idv_start(scan_id)
@@ -3039,6 +3060,7 @@ def _scan_export(rec):
             "closed": rec.get("closed"), "reference": rec.get("reference", ""), "uploaded_by": rec.get("by", ""),
             "auto_verified": bool((rec.get("closed") or {}).get("auto")) and not (rec.get("closed") or {}).get("rejected"),
             "auto_rejected": auto_reject.is_rejected(rec), "rejection": rec.get("rejection"), "qc_sample": bool(rec.get("qc_sample")),
+            "seen_in_another_application": across.flagged(rec), "across": rec.get("across"), "across_later": rec.get("across_later"),
             "id_verification": rec.get("idv") and dict(rec["idv"], sandbox=didit.is_sandbox(rec["idv"]),
                                                        approved=id_screening.idv_approved(rec, SCREEN_SETTINGS)[0],
                                                        differs=[{"field": w, "verification": a, "id": b}
@@ -3124,6 +3146,15 @@ app.jinja_env.globals["retake_words"] = lambda rec: samples.retake_words((rec.ge
 app.jinja_env.filters["pretty_json"] = lambda v: json.dumps(v, indent=2, ensure_ascii=False)
 
 
+def _case_links(text):
+    """The text, escaped, with each case number in it a link to that case (a case that names another: fincrime/across)."""
+    return Markup(re.sub(r"\bSCAN-[0-9]{14}-[0-9A-F]{6}(?:-[0-9A-F]{4})?\b",
+                         lambda m: f'<a href="{url_for("scan_result", scan_id=m.group(0))}">{m.group(0)}</a>', str(escape(text or ""))))
+
+
+app.jinja_env.filters["case_links"] = _case_links
+
+
 def _context_used(entry_id=None):
     """How many cases were read or decided under the context layer; with
     `entry_id`, how many matched that entry."""
@@ -3169,6 +3200,7 @@ def context_page():
     waiting, decided = lessons.ordered(_lessons())
     return render_template("context.html", **_context_page_args(
         entries=context_layer.entries(), coverage=context_layer.coverage(), saves=context_layer.saves()[:12],
+        ontology=context_layer.ontology(),
         impact=context_layer.impact(_scans()), docs_rejecting=sum(1 for e in context_layer.entries("document") if e.get("rejects_on")),
         reader_words=len(context_layer.reader_block().split()), used=_context_used(),
         with_rules=sum(1 for e in context_layer.entries("document") if "checks" in e["used_by"]),

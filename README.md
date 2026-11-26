@@ -532,6 +532,33 @@ did. The context page leads with *What this knowledge decided*
 rejected under it, asked a new photo with its tips, and the watchlist hits
 decided with it. A case read before the context layer says so rather than
 claiming knowledge it was not given.
+
+**How the knowledge connects** (the ontology, `context.ontology`, on the
+context page under *What this knowledge decided*). Drawn from the entries'
+headers, nothing stored: each kind of knowledge, what it holds, what ties it
+to a case (the document type and the country the ID gives) and the
+decisions it feeds (reading, the checks, rejecting, asking a new photo,
+comparing applications, deciding hits); then one country at a time, its
+entries and its gaps (France, Germany and Sweden have no names entry yet;
+five countries no addresses entry).
+
+**Seen in another application** (`fincrime/across.py`, the context entry
+`across-applications`). A vendor checks one ID at a time; the console holds
+every application, so every new ID is compared with the others on its
+document type, country and number, because that entry's header says
+`compares: number` (take the line out, a new version, and nothing is
+compared). The same name and date of birth is the same person applying
+again: noted on both cases. Another name or date of birth is one document
+for two people: the new case goes to a person (a check row, so it never
+closes by itself), is neither rejected by itself nor sent back to the
+customer, and names the other case as a link; the earlier case is flagged
+too while open, and a closed one says so without being reopened. Pictures
+are not compared: a picture fingerprint measured a re-saved copy of one
+sample further apart than two different samples (one template), so it
+cannot tell a copy from two genuine documents of a type; the same face
+under two names needs a face-matching service. A thirteenth sample,
+*Another person with the clean passport's number*, shows it: upload the
+clean passport first.
 **Learning loop** (`fincrime/lessons.py`, *Lessons from analysts* on
 `/context`). The context layer learns from the cases, through the QC lead.
 Three things an analyst does become a lesson (StateStore kind `lesson`):

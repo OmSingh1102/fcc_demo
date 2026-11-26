@@ -5,7 +5,7 @@ where the client's process differs); the "with the tool" column, the
 person and the cost come from Settings, so they say what the console does
 now.
 """
-from fincrime import auto_reject, photo_request
+from fincrime import across, auto_reject, photo_request
 
 TODAY = {
     "receive": "The customer uploads the ID in the client's app; a case opens in the case system.",
@@ -14,6 +14,8 @@ TODAY = {
              "emails the customer for a new one.",
     "rules": "Rule-based checks in the current system: format, expiry, age.",
     "fraud": "A paid vendor check where there is one; otherwise an analyst's eye.",
+    "across": "Each ID is checked on its own: a document number already used by another customer is caught only if someone "
+              "remembers it.",
     "reject": "An analyst spots an invalid or fake ID and rejects it by hand.",
     "screen": "The name is screened on World-Check; every hit goes to an analyst.",
     "decide": "An analyst reads every hit and decides it alone, from the SOP and experience.",
@@ -33,6 +35,7 @@ def rows(settings, reader, decider, source, sop_version, didit_on, read_cost):
     dd = s.get("didit") or {}
     bar, qc = s.get("auto_min_confidence", 90), s.get("auto_qc_pct", 0)
     read = f"about {read_cost} a read" if read_cost else "a few cents a read"
+    seen, _what = across.rule()
     out = [
         ("receive", "Receive the ID", "The same upload, or the client's system sends it by the intake API.", "The customer / the client's system",
          "Free", False),
@@ -49,6 +52,11 @@ def rows(settings, reader, decider, source, sop_version, didit_on, read_cost):
          "dates that do not fit), and the AI flags signs of editing. Proving the document genuine needs a paid vendor: "
          + (f"Didit, on ({_money(dd.get('price_per_call'))} a check)." if didit_on else "Didit, connected but off on Settings."),
          "Code and the AI (free); Didit (paid)", f"Free + {_money(dd.get('price_per_call'))} with Didit", False),
+        ("across", "One document, two people", (f"Every new ID is compared with the other applications, as the context layer's "
+         f"\u201c{seen['title']}\u201d entry asks: the same document number in another person's name sends both to an analyst, and the "
+         "case names the other one. Not rejected by itself, and the customer is not tipped off.") if seen
+         else "No context entry asks for it: each ID is checked on its own, as today.",
+         "Code, under the context layer" if seen else "Nobody", "Free", bool(seen)),
         ("reject", "Reject an ID that cannot be accepted", ("Rejected by itself on what its document's context entry says (a passport: "
          "expired, printed details that differ from the MRZ, a screen capture or a copy; an Aadhaar card has no expiry to reject on), "
          "citing the entry and its version; the customer is told why (for fraud, only that their identity could not be verified), "

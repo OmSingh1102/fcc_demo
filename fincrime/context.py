@@ -24,7 +24,10 @@ in code:
   from issue to expiry. A document entry also says what rejects that document
   by itself (rejects_on: fincrime/auto_reject) and what to tell a customer
   whose photo of it could not be used (photo_tips: fincrime/photo_request),
-  and the case keeps which entry and version decided.
+  and the case keeps which entry and version decided. A fraud entry may ask
+  for every new ID to be compared with the other applications
+  (compares: number, fincrime/across): one document on two people's
+  applications goes to a person.
 - It learns from the cases (fincrime/lessons): an analyst's correction of the
   AI, a case closed although a rule flagged its ID, a fake ID reported, each
   comes in as a lesson; the QC lead approves it into an entry (a new version
@@ -46,7 +49,7 @@ KINDS = (("document", "Documents"), ("names", "Names"), ("addresses", "Addresses
 USES = (("reader", "the AI reading an ID"), ("decision", "the AI deciding a watchlist hit"), ("checks", "the document checks"))
 CHECKS = ("verhoeff",)
 HEADER_KEYS = ("title", "kind", "countries", "document", "used_by", "reader_note", "fields", "number_format", "number_note",
-               "number_check", "valid_years", "rejects_on", "photo_tips")
+               "number_check", "valid_years", "rejects_on", "photo_tips", "compares")
 ID_RE = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 MIN_BODY = 40
 
@@ -184,9 +187,19 @@ def parse(text, entry_id=""):
                              "or none).")
         if kind != "document":
             raise ValueError("rejects_on is for a document entry: what rejects that document by itself.")
+    compares = [x.strip() for x in head.get("compares", "").split(",") if x.strip()]
+    if compares:
+        from fincrime import across                 # what can be compared across applications
+        bad = [x for x in compares if x not in across.COMPARES]
+        if bad:
+            raise ValueError(f"compares: {', '.join(bad)} is not something compared across applications ({', '.join(across.COMPARES)}).")
+        if kind != "fraud":
+            raise ValueError("compares is for a fraud entry: what every new ID is compared on with the other applications.")
+        if "checks" not in used_by:
+            raise ValueError("The entry compares applications (compares): add checks to used_by.")
     return {"id": entry_id, "title": title, "kind": kind, "countries": countries, "documents": documents, "used_by": used_by,
             "reader_note": head.get("reader_note", ""), "fields": fields, "rejects_on": rejects_on,
-            "photo_tips": head.get("photo_tips", ""),
+            "photo_tips": head.get("photo_tips", ""), "compares": compares,
             "number_format": number_format, "number_note": head.get("number_note", ""),
             "number_check": head.get("number_check", ""), "valid_years": valid_years, "body": body, "text": text}
 
@@ -498,6 +511,19 @@ def case_use(case):
     for req in _requests(case):
         if (req.get("context") or {}).get("entry"):
             use(req["context"]["entry"], "the tips in the request for a new photo")
+    ac = case.get("across") or {}
+    if (ac.get("context") or {}).get("entry"):
+        other = [m for m in ac.get("matches") or [] if not m.get("same_person")]
+        again = [m for m in ac.get("matches") or [] if m.get("same_person")]
+        use(ac["context"]["entry"], ("comparing it with " + str(ac.get("compared", 0)) + " other application"
+                                     + ("s" if ac.get("compared") != 1 else "") + ": "
+                                     + ("its document number is on " + ", ".join(m["case"] for m in other) + ", in another name: flagged"
+                                        if other else "no other person's application has its document number")
+                                     + ("; the same person applied before (" + ", ".join(m["case"] for m in again) + ")" if again else "")))
+    for later in case.get("across_later") or []:
+        if (later.get("context") or {}).get("entry"):
+            use(later["context"]["entry"], f"a later application, {later['case']}, has the same document number"
+                + (": the same person, applying again" if later.get("same_person") else f", in another name ({later.get('name')}): flagged"))
     if rc:                                          # the fraud entries go to every reader since the context layer came in
         for e in entries("fraud"):
             if "reader" in e["used_by"]:
@@ -512,6 +538,7 @@ def case_use(case):
     rows = [{"id": eid, "title": get(eid)["title"], "kind": get(eid)["kind"], "uses": uses[eid]} for eid in order]
     versions = sorted({v for v in [rc.get("version")] + [((h.get("ai") or {}).get("context") or {}).get("version") for h in hits]
                        + [(rj.get("context") or {}).get("version")] if v})
+    versions = sorted(set(versions) | {v for v in [((case.get("across") or {}).get("context") or {}).get("version")] if v})
     return {"rows": rows, "versions": versions, "general_reject": bool(rj and (rj.get("context") or {}).get("settings")),
             "before": bool(read) and not rc}
 
@@ -541,6 +568,9 @@ def impact(scans):
             rules = rules_entry(read)
             if row and rules and row.get("state") in ("warn", "fail"):
                 add(rules["id"], "flagged")
+        ac = s.get("across") or {}
+        if ac.get("flagged") and (ac.get("context") or {}).get("entry"):
+            add(ac["context"]["entry"], "flagged")
         rj = s.get("rejection") or {}
         if rj:
             rejected += 1
@@ -563,6 +593,97 @@ def impact(scans):
                    for eid, n in per.items()), key=lambda r: (-r["total"], r["title"]))
     return {"rows": rows, "reads": reads, "covered": covered, "before": before, "rejected": rejected, "rejected_ctx": rejected_ctx,
             "hits": hits, "hits_ctx": hits_ctx}
+
+
+# ── how the knowledge connects: the ontology ─────────────────────────────────
+# What the page draws of the entries' headers, nothing new: each kind of
+# knowledge, what it holds, what ties it to a case (the document type and the
+# country the ID gives), and the decisions it feeds; then one country at a
+# time, its entries and the gaps.
+
+STEPS = (("read", "Reading the ID"), ("checks", "The checks"), ("reject", "Rejecting by itself"),
+         ("photo", "Asking for a new photo"), ("across", "Comparing applications"), ("hits", "Deciding watchlist hits"))
+STEP_CLASS = {"read": "blue", "checks": "violet", "reject": "rose", "photo": "amber", "across": "orange", "hits": "emerald"}
+HOLDS = {"document": "what the document prints and its formats; its number's format and check digit; how long it runs; "
+                     "what rejects it; what to tell a customer whose photo of it could not be used",
+         "names": "how the names of a country's people are ordered, spelt and transliterated",
+         "addresses": "how a country writes an address; places renamed or merged",
+         "fraud": "the signs of a fake; what every new ID is compared on with the other applications",
+         "lessons": "the analysts' corrections of the AI, approved by the QC lead"}
+TIED_BY = {"document": "the document type the AI reads, and the country that issued it",
+           "names": "the country that issued the ID, and the holder's nationality",
+           "addresses": "the country that issued the ID, and the holder's nationality",
+           "fraud": "every ID, whatever its country",
+           "lessons": "every watchlist hit, or a country's own customers"}
+
+
+def feeds(entry):
+    """The decisions an entry feeds (STEPS keys), from its header."""
+    out = []
+    if "reader" in entry["used_by"]:
+        out.append("read")
+    if ("checks" in entry["used_by"] and entry["countries"] != ["*"]
+            and (entry.get("number_format") or entry.get("number_check") or entry.get("valid_years"))):
+        out.append("checks")
+    if entry.get("rejects_on"):
+        out.append("reject")
+    if entry.get("photo_tips"):
+        out.append("photo")
+    if entry.get("compares"):
+        out.append("across")
+    if "decision" in entry["used_by"]:
+        out.append("hits")
+    return out
+
+
+def _facts(entry):
+    """A few words on what the entry gives each decision it feeds."""
+    from fincrime import auto_reject
+    out = []
+    rules = [w for w, on in (("number format", entry.get("number_format")), ("check digit", entry.get("number_check")),
+                             ("validity", entry.get("valid_years"))) if on]
+    if rules and "checks" in feeds(entry):
+        out.append("rules: " + ", ".join(rules))
+    if entry.get("rejects_on"):
+        out.append("rejects on: " + ", ".join(auto_reject.SHORT[k] for k in entry["rejects_on"]))
+    elif entry["kind"] == "document" and entry.get("rejects_on") == []:
+        out.append("rejects on nothing by itself")
+    if entry.get("compares"):
+        out.append("compares: the document number")
+    return out
+
+
+def _node(entry):
+    return {"id": entry["id"], "title": entry["title"], "kind": entry["kind"], "documents": entry.get("documents") or [],
+            "feeds": feeds(entry), "facts": _facts(entry), "n": entry.get("n", 1)}
+
+
+def ontology():
+    """The entries as one connected model: {"steps", "kinds": [{kind,
+    label, n, holds, tied_by, feeds}], "countries": [{code, name,
+    documents, names, addresses, lessons, gaps}], "every": the entries every
+    country's IDs get}. Each node is {id, title, kind, documents, feeds,
+    facts}."""
+    kinds = []
+    for kind, label in KINDS:
+        found = entries(kind)
+        if found:
+            kinds.append({"kind": kind, "label": label, "n": len(found), "holds": HOLDS[kind], "tied_by": TIED_BY[kind],
+                          "feeds": [k for k, _ in STEPS if any(k in feeds(e) for e in found)]})
+    every = [_node(e) for e in entries() if e["countries"] == ["*"]]
+    countries = []
+    for row in coverage()["documents"]:
+        code = row["code"]
+        own = lambda kind: [_node(e) for e in entries(kind) if code in e["countries"]]          # noqa: E731
+        docs, names, addresses = own("document"), own("names"), own("addresses")
+        gaps = [f"{n['title']}: no tip for a new photo" for n in docs if "photo" not in n["feeds"]]
+        if not names:
+            gaps.append("no names entry: its customers' hits are decided without its naming conventions")
+        if not addresses:
+            gaps.append("no addresses entry: its customers' hits are decided without its address conventions")
+        countries.append({"code": code, "name": row["name"], "documents": docs, "names": names, "addresses": addresses,
+                          "lessons": own("lessons"), "gaps": gaps})
+    return {"steps": STEPS, "step_class": STEP_CLASS, "kinds": kinds, "countries": countries, "every": every}
 
 
 # ── the page and the export ──────────────────────────────────────────────────

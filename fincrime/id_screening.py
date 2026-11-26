@@ -28,7 +28,7 @@ settings (kind "settings", id "screening"), not code.
 import hashlib
 import time
 
-from fincrime import auto_reject, benchmark, context as ctx, decision_model, photo_request, watchlist
+from fincrime import across, auto_reject, benchmark, context as ctx, decision_model, photo_request, watchlist
 from fincrime.adapters import azure_docintel, didit, world_check
 from fincrime.data import vocab
 from fincrime.documents import id_scan, postprocess
@@ -719,6 +719,21 @@ def checklist(case, settings):
         c = found.get(photo_request.SAME_CHECK)
         if c:
             doc_rows.append(_row(photo_request.SAME_CHECK, c["state"], c["detail"], "Code, on both reads"))
+        c, ac = found.get(across.CHECK), case.get("across")
+        later = [x for x in case.get("across_later") or [] if not x.get("same_person")]
+        label, by = "Not on another person's application", "Code, on the context layer"
+        if c:
+            doc_rows.append(_row(label, c["state"], c["detail"], by, cost="Free"))
+        elif later:                                 # flagged by a later application after this case closed
+            doc_rows.append(_row(label, "info", "A later application has its document number in another name: "
+                                 + ", ".join(f"{x['case']} ({x.get('name')})" for x in later)
+                                 + ". This case was closed by then, so it was not reopened by itself: an analyst decides.", by, cost="Free"))
+        elif ac:
+            again = [m["case"] for m in ac.get("matches") or [] if m.get("same_person")]
+            n = ac.get("compared", 0)
+            doc_rows.append(_row(label, "ok", f"Compared with {n} other application{'s' if n != 1 else ''} on its document number: "
+                                 "no other person's has it" + (f"; the same person applied before ({', '.join(again)})" if again else "")
+                                 + f" ({(ac.get('context') or {}).get('title', 'the context layer')}).", by, cost="Free"))
     idv = case.get("idv") or {}
     who = idv.get("provider", "Didit")
     if not idv:
