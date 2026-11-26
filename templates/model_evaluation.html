@@ -45,7 +45,12 @@
                 {% elif run.stale %}<span class="badge amber">stopped at {{ m.done }} of {{ m.rows }}: the server restarted</span>
                 {% elif run.status == 'stopped' %}<span class="badge amber">stopped: {{ run.error }}</span>
                 {% else %}<span class="badge emerald">done</span>{% endif %} · ${{ '%.2f'|format(run.cost) }} at list price</div>
-            {% if m.both %}
+            {% if run.scope == 'proof' and m.both %}
+            <div class="note info small mt-8" id="eval-proof-headline"><b>The proof set</b>: made-up hits whose right answer turns on a context entry. The AI was right on <b>{{ m.right_without }} of {{ m.both }}</b> without the context layer and <b>{{ m.right_with }} of {{ m.both }}</b> with it.
+                {% if m.fixed %}The context put right: {{ m.fixed|join(', ') }}.{% endif %}{% if m.broke %} It put wrong: {{ m.broke|join(', ') }}.{% endif %}
+                {% if not m.fixed and not m.broke %}No case changed between right and wrong: on these the model already knew what the entries say.{% endif %}
+                A model does not always answer the same twice: run it again before drawing a line.</div>
+            {% elif m.both %}
             <div class="note info small mt-8" id="eval-context-headline">The context layer changed the AI's suggestion on <b>{{ m.changed }} of {{ m.both }}</b> hit{{ 's' if m.both != 1 }}.
                 {% if m.scored %}Where an analyst gave the outcome ({{ m.scored }} hit{{ 's' if m.scored != 1 }}): the AI was right on <b>{{ m.right_without }}</b> without it and <b>{{ m.right_with }}</b> with it.
                 {% else %}No analyst has given one of these hits an outcome yet, so neither answer can be scored: give them their outcomes and run it again.{% endif %}
@@ -55,7 +60,7 @@
             <div class="tbl-scroll mt-8"><table class="tbl dense" id="eval-context-table">
                 <thead><tr><th>Case</th><th>Hit</th><th>Analyst's outcome</th><th>Without the context layer</th><th>With it</th><th>Changed</th></tr></thead>
                 <tbody>{% for r in run.rows %}
-                <tr><td class="small"><a href="{{ url_for('scan_result', scan_id=r.case) }}">{{ r.subject or r.case }}</a></td>
+                <tr><td class="small">{% if r.proof %}{{ r.subject }}<div class="tiny muted" title="{{ r.why }}">made up · <a href="{{ url_for('context_entry', entry_id=r.entry) }}">{{ r.entry }}</a></div>{% else %}<a href="{{ url_for('scan_result', scan_id=r.case) }}">{{ r.subject or r.case }}</a>{% endif %}</td>
                     <td class="small">{{ r.name }}<div class="tiny muted">{{ r.category }}</div></td>
                     <td class="small">{{ r.answer or '—' }}</td>
                     {% for side in ('without', 'with') %}{% set a = r[side] %}
@@ -74,8 +79,9 @@
                 <select class="input input-sm" name="scope" aria-label="Which hits" style="width:auto;max-width:100%">
                     <option value="decided" data-n="{{ ctx_scopes.decided.n }}" data-cost="{{ '%.2f'|format(ctx_scopes.decided.cost) }}">Every hit the AI has decided ({{ ctx_scopes.decided.n }}, about ${{ '%.2f'|format(ctx_scopes.decided.cost) }})</option>
                     <option value="answered" data-n="{{ ctx_scopes.answered.n }}" data-cost="{{ '%.2f'|format(ctx_scopes.answered.cost) }}">Only those an analyst gave an outcome ({{ ctx_scopes.answered.n }}, about ${{ '%.2f'|format(ctx_scopes.answered.cost) }})</option>
+                    <option value="proof" data-n="{{ ctx_scopes.proof.n }}" data-cost="{{ '%.2f'|format(ctx_scopes.proof.cost) }}" id="eval-proof-option">The proof set: {{ ctx_scopes.proof.n }} made-up hits that turn on a context entry (about ${{ '%.2f'|format(ctx_scopes.proof.cost) }})</option>
                 </select>
-                <button class="btn btn-primary btn-sm" type="submit" {% if ctx_running or not model_ready or not ctx_scopes.decided.n %}disabled title="{{ 'A comparison is running' if ctx_running else 'No model is configured' if not model_ready else 'The AI has not decided a hit yet' }}"{% endif %}>{{ icon('activity') }} Run the comparison</button>
+                <button class="btn btn-primary btn-sm" type="submit" {% if ctx_running or not model_ready %}disabled title="{{ 'A comparison is running' if ctx_running else 'No model is configured' }}"{% endif %}>{{ icon('activity') }} Run the comparison</button>
                 <span class="tiny muted">Paid: two model calls a hit, at {{ ctx_model.label }}'s list price. Nothing on the cases changes.</span>
             </form>
             {% else %}
