@@ -1,0 +1,113 @@
+{% extends "base.html" %}
+{% from "_context_knew.html" import knew_card with context %}
+{% set r = b.read or {} %}
+{% block title %}{{ r.company_name or b.id }} · Business{% endblock %}
+
+{% block extra_css %}
+<style>
+    .kyb-grid { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 12px; align-items: start; }
+    @media (max-width: 900px) { .kyb-grid { grid-template-columns: 1fr; } }
+    .kyb-doc img { width: 100%; border: 1px solid var(--border); border-radius: var(--radius-md); display: block; }
+    .kyb-facts { display: grid; grid-template-columns: 170px minmax(0, 1fr); gap: 6px 12px; font-size: 13px; }
+    .kyb-facts dt { color: var(--muted-foreground); }
+    .kyb-facts dd { margin: 0; overflow-wrap: anywhere; }
+    .kyb-person td { vertical-align: top; }
+    .kyb-actions form { margin: 4px 0 0; display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+</style>
+{% endblock %}
+
+{% set badge = {'ok': ('emerald', 'Pass'), 'warn': ('amber', 'Look'), 'fail': ('rose', 'Fail'), 'wait': ('blue', 'Waiting'), 'na': ('slate', 'Not run'), 'info': ('slate', 'Note')} %}
+{% macro state(s) %}<span class="badge {{ badge[s][0] }} nowrap">{{ badge[s][1] }}</span>{% endmacro %}
+
+{% block content %}
+<div class="page-head">
+    <div><h2>{{ r.company_name or 'Business not read' }} <span class="badge {{ {'Approved': 'emerald', 'Rejected': 'rose', 'Ready for a decision': 'blue'}.get(v.status, 'amber') }}" id="kyb-status">{{ v.status }}</span></h2>
+        <p class="small muted mono">{{ b.id }}{% if r.company_number %} · company number {{ r.company_number }}{% endif %}{% if r.country %} · {{ r.country }}{% endif %} · uploaded {{ b.at[:16] }} by {{ b.by|who }}{% if b.sample %} · a sample{% endif %}</p></div>
+    <a class="btn btn-outline" href="{{ url_for('kyb_list') }}">{{ icon('arrow-left') }} Businesses</a>
+</div>
+
+<div class="kyb-grid mt-12">
+    <div class="card kyb-doc" id="kyb-document"><div class="card-body">
+        <a href="{{ url_for('kyb_image', kyb_id=b.id) }}" target="_blank" rel="noopener"><img src="{{ url_for('kyb_image', kyb_id=b.id) }}" alt="The company document as uploaded"></a>
+        <div class="tiny muted mt-8">{{ r.document_type or 'Not read' }}{% if b.model %} · read by {{ b.model.label }} (${{ '%.3f'|format(b.model.cost or 0) }}){% endif %}</div>
+        {% if b.error %}<div class="note warn small mt-8">{{ b.error }}</div>{% endif %}
+    </div></div>
+
+    <div>
+        {{ knew_card(knew, 'kyb-knew') }}
+
+        {% if r %}
+        <div class="card mb-12" id="kyb-company">
+            <div class="card-head"><div class="card-title">The company</div></div>
+            <div class="card-body"><dl class="kyb-facts">
+                <dt>Name</dt><dd class="strong">{{ r.company_name or '—' }}</dd>
+                <dt>Number</dt><dd class="mono">{{ r.company_number or '—' }}</dd>
+                <dt>Status</dt><dd>{{ r.company_status or '—' }}</dd>
+                <dt>Type</dt><dd>{{ r.company_type or '—' }}</dd>
+                <dt>Incorporated</dt><dd>{{ r.incorporated or '—' }}</dd>
+                <dt>Registered office</dt><dd>{{ r.registered_office or '—' }}</dd>
+                {% if r.note %}<dt>The reader's note</dt><dd>{{ r.note }}</dd>{% endif %}
+            </dl></div>
+        </div>
+
+        <div class="card pad-0 mb-12" id="kyb-checks">
+            <div class="card-head" style="padding-bottom:10px"><div><div class="card-title">Checks on the company</div>
+                <div class="card-sub">code, under {% if entry %}the context entry <a href="{{ url_for('context_entry', entry_id=entry.id) }}">{{ entry.title }}</a>{% else %}no company entry for this country yet{% endif %}</div></div></div>
+            <table class="tbl">
+                <tbody>{% for c in b.checks %}
+                <tr><td class="strong nowrap">{{ c.label }}</td><td>{{ state(c.state) }}</td><td class="small">{{ c.detail }}</td></tr>
+                {% endfor %}
+                <tr id="kyb-company-screening"><td class="strong nowrap">Company name on the watchlist</td><td>{{ state('na') }}</td>
+                    <td class="small">Not screened: the stand-in watchlist holds people only. A company is screened by World-Check One's entity search or a business screening service, which the demo does not connect.</td></tr>
+                </tbody>
+            </table>
+        </div>
+
+        <div class="card pad-0 mb-12" id="kyb-people">
+            <div class="card-head" style="padding-bottom:10px"><div><div class="card-title">Owners and officers</div>
+                <div class="card-sub">from the register: each screened by name now; each owner who must be identified sends an ID, checked as any customer's</div></div></div>
+            <div class="tbl-scroll"><table class="tbl">
+                <thead><tr><th>Person</th><th>From the register</th><th>Watchlist, by name</th><th>Their ID</th></tr></thead>
+                <tbody>{% for p in v.people %}
+                <tr class="kyb-person" id="kyb-person-{{ p.n }}">
+                    <td><b>{{ p.name }}</b><div class="tiny muted">{{ p.roles|join(', ') }}{% if p.corporate %} · a company{% endif %}</div>
+                        {% if p.must %}<span class="badge primary">must be identified</span>{% endif %}</td>
+                    <td class="small">{% if p.share %}{{ p.share }}<br>{% endif %}{% if p.born %}born {{ p.born }}{% endif %}{% if p.nationality %} · {{ p.nationality }}{% endif %}
+                        {% if p.why %}<div class="tiny muted">{{ p.why }}</div>{% endif %}</td>
+                    <td class="small">{% for h in p.hits %}<div><span class="badge amber">{{ h.score }}%</span> {{ h.name }} <span class="tiny muted">{{ h.category }} · {{ h.uid }}</span></div>{% else %}{% if p.corporate %}<span class="muted">—</span>{% else %}<span class="muted">No record</span>{% endif %}{% endfor %}</td>
+                    <td class="small kyb-actions">{{ state(p.id_state) }} {{ p.id_detail|case_links }}
+                        {% if b.status != 'closed' and p.must and not p.corporate and (not p.case_rec or p.id_state in ('warn', 'fail')) %}
+                        {% set sample = sample_for[p.n] %}
+                        {% if sample %}<form method="post" action="{{ url_for('kyb_owner_id', kyb_id=b.id, n=p.n) }}"><input type="hidden" name="sample" value="{{ sample.id }}">
+                            <button class="btn btn-outline btn-xs" type="submit" id="kyb-send-sample-{{ p.n }}" title="For the demo: the sample ID whose holder this owner is">Send their ID (a sample)</button></form>{% endif %}
+                        <form method="post" action="{{ url_for('kyb_owner_id', kyb_id=b.id, n=p.n) }}" enctype="multipart/form-data">
+                            <input type="file" name="image" accept="image/jpeg,image/png,image/webp" class="input input-sm" style="max-width:210px">
+                            <button class="btn btn-outline btn-xs" type="submit">Upload their ID</button></form>
+                        {% endif %}</td></tr>
+                {% else %}
+                <tr><td colspan="4" class="small muted">Nobody read from the register.</td></tr>
+                {% endfor %}</tbody>
+            </table></div>
+        </div>
+        {% endif %}
+
+        <div class="card mb-12" id="kyb-decision">
+            <div class="card-head"><div class="card-title">Decision</div></div>
+            <div class="card-body">
+                {% if b.status == 'closed' %}{% set d = b.decision %}
+                <div><span class="badge {{ 'emerald' if d.outcome == 'Approved' else 'rose' }}">{{ d.outcome }}</span> by {{ d.by|who }} on {{ d.at[:16] }}{% if d.note %}: {{ d.note }}{% endif %}</div>
+                {% set last = (b.deliveries or [])|last %}
+                {% if last %}<div class="small mt-8" id="kyb-delivery">Sent to the client's systems: <span class="badge {{ {'sent': 'emerald', 'failed': 'rose'}.get(last.status, 'amber') }}">{{ {'sent': 'Delivered', 'failed': 'Not delivered', 'retrying': 'Retrying', 'queued': 'Queued'}[last.status] }}</span> {{ last.host }}, event <span class="mono">{{ last.event }}</span></div>{% endif %}
+                {% elif can_decide %}
+                <form method="post" action="{{ url_for('kyb_decide', kyb_id=b.id) }}" class="row" style="gap:8px;flex-wrap:wrap;align-items:center">
+                    <button class="btn btn-primary btn-sm" type="submit" name="outcome" value="approve" id="kyb-approve"{% if not v.can_approve %} disabled title="Not yet: {{ v.why_not }}"{% endif %}>{{ icon('check') }} Approve the business</button>
+                    <input class="input input-sm" name="note" placeholder="Why (needed to reject)" style="flex:1;min-width:220px">
+                    <button class="btn btn-outline btn-sm" type="submit" name="outcome" value="reject" id="kyb-reject">Reject</button>
+                </form>
+                {% if not v.can_approve %}<div class="tiny muted mt-8" id="kyb-why-not">Approval waits: {{ v.why_not }}.</div>{% endif %}
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

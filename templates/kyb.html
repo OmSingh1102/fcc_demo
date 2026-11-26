@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% block title %}Businesses{% endblock %}
+
+{% block extra_css %}
+<style>
+    .kyb-samples { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+    .kyb-tile { width: 100%; padding: 4px; border: 1px solid var(--border); border-radius: var(--radius-md); background: #f3f4f6; cursor: pointer; display: block; }
+    .kyb-tile:hover, .kyb-tile:focus-visible { border-color: var(--primary); box-shadow: 0 0 0 2px var(--primary-soft); }
+    .kyb-tile img { width: 100%; height: 150px; object-fit: contain; display: block; }
+    .kyb-upload { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="page-head">
+    <div><h2>Businesses <span class="badge slate">KYB</span></h2>
+        <p style="max-width:900px">A business is onboarded on its company register extract. The AI reads it under the context layer's company entries{% if entries %} ({% for e in entries %}<a href="{{ url_for('context_entry', entry_id=e.id) }}">{{ e.title }}</a>{{ ', ' if not loop.last }}{% endfor %}){% endif %}: they say what the extract prints, the company number's format and over what share an owner must be identified. Each owner and officer is screened by name straight from the register; each owner who must be identified sends an ID, which goes through the same checks as any customer's.</p></div>
+</div>
+
+<div class="card mt-12" id="kyb-new">
+    <div class="card-head"><div><div class="card-title">New business</div>
+        <div class="card-sub">a photo, scan or screenshot of the company's register extract or certificate of incorporation</div></div></div>
+    <div class="card-body">
+        <form method="post" enctype="multipart/form-data" class="kyb-upload" id="kyb-form">
+            <input type="file" name="image" accept="image/jpeg,image/png,image/webp" class="input">
+            <button class="btn btn-primary" type="submit"{% if not model_ready %} disabled title="No model is configured"{% endif %}>{{ icon('upload') }} Read it</button>
+        </form>
+        <div class="small strong mt-12">Or a made-up sample</div>
+        <div class="kyb-samples mt-8" id="kyb-samples">
+            {% for x in samples %}
+            <form method="post" style="margin:0">
+                <input type="hidden" name="sample" value="{{ x.id }}">
+                <button type="submit" class="kyb-tile" id="kyb-sample-{{ x.id }}" title="Read sample company {{ loop.index }} with AI"{% if not model_ready %} disabled{% endif %}>
+                    <img src="{{ url_for('kyb_sample_image', sample_id=x.id) }}" alt="Sample company register extract {{ loop.index }}" loading="lazy"></button>
+            </form>
+            {% endfor %}
+        </div>
+    </div>
+</div>
+
+<div class="card mt-12 pad-0" id="kyb-cases">
+    <div class="card-head" style="padding-bottom:10px"><div class="card-title">Businesses <span class="muted" style="font-weight:400">· {{ businesses|length }}</span></div></div>
+    {% if businesses %}
+    <div class="tbl-scroll"><table class="tbl">
+        <thead><tr><th>Company</th><th>Country</th><th>Owners identified</th><th>Status</th><th>Uploaded</th></tr></thead>
+        <tbody>{% for b, v in businesses %}{% set r = b.read or {} %}{% set must = v.people|selectattr('must')|list %}
+        <tr id="kyb-row-{{ b.id }}"><td><a class="strong" href="{{ url_for('kyb_case', kyb_id=b.id) }}">{{ r.company_name or b.id }}</a><div class="tiny muted mono">{{ b.id }}{% if r.company_number %} · {{ r.company_number }}{% endif %}</div></td>
+            <td class="small">{{ r.country or '—' }}</td>
+            <td class="small">{{ must|selectattr('id_state', 'equalto', 'ok')|list|length }} of {{ must|length }}</td>
+            <td><span class="badge {{ {'Approved': 'emerald', 'Rejected': 'rose', 'Ready for a decision': 'blue', 'Waiting on owners\' IDs': 'amber'}.get(v.status, 'amber') }}">{{ v.status }}</span></td>
+            <td class="small nowrap">{{ b.at[:16] }}</td></tr>
+        {% endfor %}</tbody>
+    </table></div>
+    {% else %}
+    <div class="card-body small muted" id="kyb-none">No business yet: upload a register extract, or pick a sample above.</div>
+    {% endif %}
+</div>
+{% endblock %}

@@ -98,6 +98,7 @@
     <div class="tab-panel" role="tabpanel" data-panel="overview">
         {% if s.error %}<div class="verdict-box differs small mb-8">{{ s.error }}</div>{% endif %}
         {% if s.fallback %}<div class="note warn small mb-8" id="reader-fallback">{{ s.fallback }}</div>{% endif %}
+        {% if s.business %}<div class="note small mb-12" id="scan-business">An owner's ID for the business <a href="{{ url_for('kyb_case', kyb_id=s.business.id) }}">{{ s.business.company or s.business.id }}</a>: its outcome counts towards that business's decision.</div>{% endif %}
         {{ knew_card(knew) }}
         {% set ck = checklist %}{% set mark = {'ok': '✓', 'fail': '✕', 'warn': '!', 'wait': '…', 'info': 'i', 'na': '–'} %}
         {# folded: the counts show on the bar; a click opens every rule #}

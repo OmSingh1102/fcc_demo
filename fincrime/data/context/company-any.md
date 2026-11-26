@@ -1,0 +1,16 @@
+---
+title: Any country's company register extract
+kind: company
+countries: *
+document: Company register extract, Certificate of incorporation
+used_by: reader, checks
+reader_note: a registry's extract or certificate for a company of any country: read the company's name and registration number, its status, the incorporation date, the registered office, its directors and its owners (beneficial owners) with their shares, as printed.
+owner_threshold: 25
+---
+Source: FATF's beneficial ownership guidance and the EU's anti-money laundering directives, written for the demo; not yet reviewed by compliance.
+
+## Rules
+- The beneficial owners are the people who ultimately own or control the company: in the EU and the UK, more than 25% of the shares or voting rights (25% plus one share). Each one is identified.
+- When nobody passes that line, the senior managing official (a director or the chief executive) is identified instead.
+- A company that no longer trades (dissolved, struck off, in liquidation) cannot be onboarded.
+- Where the country has its own entry (a number format, its registry's bands), that entry decides; this one is the general rule for a country with none.

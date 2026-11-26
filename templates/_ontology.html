@@ -32,6 +32,7 @@
                 <div class="onto-branch"><div class="onto-label">The documents it issues</div>{% for n in c.documents %}{{ node(n) }}{% endfor %}</div>
                 <div class="onto-branch"><div class="onto-label">Its people's names</div>{% for n in c.names %}{{ node(n) }}{% else %}<div class="onto-node onto-none">None yet</div>{% endfor %}</div>
                 <div class="onto-branch"><div class="onto-label">Its addresses</div>{% for n in c.addresses %}{{ node(n) }}{% else %}<div class="onto-node onto-none">None yet</div>{% endfor %}</div>
+                {% if c.companies %}<div class="onto-branch"><div class="onto-label">Its companies' documents (KYB)</div>{% for n in c.companies %}{{ node(n) }}{% endfor %}</div>{% endif %}
                 {% if c.lessons %}<div class="onto-branch"><div class="onto-label">Lessons for its customers</div>{% for n in c.lessons %}{{ node(n) }}{% endfor %}</div>{% endif %}
                 <div class="onto-branch"><div class="onto-label">What every country's IDs also get</div>{% for n in O.every %}{{ node(n) }}{% endfor %}</div>
             </div>

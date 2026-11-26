@@ -47,14 +47,14 @@ from fincrime.analytics.queues import QueueConsole
 from fincrime.analytics.routing_console import RoutingConsole
 from fincrime.analytics.trackers import TrackerConsole, to_csv
 from fincrime.analytics.work import WorkConsole
-from fincrime import (across, ai_qa, auto_reject, benchmark, context as context_layer, outbound, context_eval, decision_model, id_screening, lessons,
+from fincrime import (across, ai_qa, auto_reject, benchmark, context as context_layer, kyb, outbound, context_eval, decision_model, id_screening, lessons,
                       photo_request, sop_parts, today_vs_tool, upload_eval, watchlist)
 from fincrime.data import vocab
 from fincrime.data import recon_book
 from fincrime.data.loader import SEED_VERSION, book_from, index_by_id, load_seed, relabel
 from fincrime.data.seed import analyst as seed_analyst
 from fincrime.data.state_store import StateStore
-from fincrime.documents import id_scan, ocr, postprocess, samples, svg_cards, uploads
+from fincrime.documents import company_samples, id_scan, ocr, postprocess, samples, svg_cards, uploads
 from fincrime.engines import (ai_agent, ai_review, ai_screening, case_documents, investigation, qc, recommendation, routing, screening,
                               segregation, sla, sop, worldcheck, workflow)
 from fincrime.engines.errors import WorkflowError
@@ -246,7 +246,7 @@ _NAV_OWNER = (("kyc_", "kyc_list"), ("document", "kyc_list"), ("ns_", "ns_queue"
               ("work", "work"), ("pipeline", "pipeline"), ("trackers", "trackers"), ("audit_log", "audit_log"),
               ("ai_", "ai_screening"), ("qc_", "qc_sampling"), ("routing_", "routing_console"), ("sop_", "sop_page"), ("architecture", "architecture"), ("model_evaluation", "model_evaluation"), ("scan", "scan_id"),
               ("screening_sop", "screening_sop"), ("screening_settings", "screening_settings"), ("overview", "overview"), ("quality", "quality"), ("application", "scan_id"),
-              ("context", "context_page"), ("today_vs_tool", "today_vs_tool_page"))
+              ("context", "context_page"), ("today_vs_tool", "today_vs_tool_page"), ("kyb", "kyb_list"))
 
 
 def _nav_owner(endpoint: str) -> str:
@@ -287,7 +287,10 @@ def _side_nav():
                  "endpoint": "today_vs_tool_page", "active": owner == "today_vs_tool_page"},
                 {"label": "Cases", "title": "Upload an ID, screen it on World-Check", "icon": "user-check", "endpoint": "scan_id",
                  "active": owner == "scan_id",
-                 "count": sum(1 for s in _scans() if s.get("status") == "open" and not photo_request.waiting(s))}]},
+                 "count": sum(1 for s in _scans() if s.get("status") == "open" and not photo_request.waiting(s))},
+                {"label": "Businesses", "title": "KYB: a company onboarded on its register extract, its owners identified",
+                 "icon": "briefcase", "endpoint": "kyb_list", "active": owner == "kyb_list",
+                 "count": sum(1 for b in _businesses() if b.get("status") == "open")}]},
             {"title": "Setup", "items": setup},
             {"title": "Insights", "items": [
                 {"label": "AI QA", "title": "Where people checked the AI, and where it acted alone", "icon": "shield-check",
@@ -2087,12 +2090,12 @@ def _screen_update(scan_id, change):
 
 
 # ─── Decisions sent out (fincrime/outbound): in the background, each try kept on the record ───
-_OUTBOUND_KINDS = {"scan"}
+_OUTBOUND_KINDS = {"scan", "business"}
 _OUTBOUND_PENDING = []
 
 
 def _record_update(kind, rid, change):
-    return _screen_update(rid, change)
+    return _screen_update(rid, change) if kind == "scan" else _business_update(rid, change)
 
 
 def _outbound_job(kind, rid):
@@ -2101,7 +2104,7 @@ def _outbound_job(kind, rid):
     d = outbound.last(rec or {})
     if not rec or not d or d.get("status") != "queued" or not outbound.configured(cfg):
         return
-    knew = context_layer.case_use(rec)
+    knew = context_layer.case_use(rec) if kind == "scan" else kyb.knew(rec)
     body = outbound.body_of(outbound.message(rec, d["event"], d["queued"], knew))
     for i in range(outbound.TRIES):
         if i and not app.testing:
@@ -2262,6 +2265,165 @@ def scan_id():
     return redirect(url_for("application_case" if to_app else "scan_result", scan_id=record["id"]))
 
 
+# ─── KYB (fincrime/kyb): a business onboarded on its register extract, its owners identified ───
+def _businesses():
+    return sorted(StateStore.records(kyb.KIND), key=lambda r: r.get("at", ""), reverse=True)
+
+
+def _business_or_none(kyb_id):
+    return next((r for r in StateStore.records(kyb.KIND) if r.get("id") == kyb_id), None)
+
+
+def _business_update(kyb_id, change):
+    with _SCREEN_LOCK:
+        rec = _business_or_none(kyb_id)
+        if rec is not None:
+            change(rec)
+            _save(kyb.KIND, rec)
+    _outbound_flush()
+    return rec
+
+
+def _kyb_model():
+    offered = id_scan.models(SCREEN_SETTINGS.get("models"))
+    return next((m for m in offered if m["id"] == SCREEN_SETTINGS["reader_model"]), offered[0] if offered else None)
+
+
+def _new_business(data, filename, actor, sample=None):
+    """A business from its company document: read by the AI under the context
+    layer's company entries, checked, its owners and officers screened from
+    the register. WorkflowError when the image is unusable."""
+    jpeg, info = uploads.prepare(data, "The company document")
+    at = dates.now_str()
+    bid = "KYB-" + "".join(ch for ch in at if ch.isdigit()) + "-" + info["sha256"][:6].upper()
+    while _business_or_none(bid):
+        bid += "-" + secrets.token_hex(2).upper()
+    rec = {"id": bid, "kind": kyb.KIND, "at": at, "by": actor, "file": (filename or "company")[:120], "info": info, "status": "open",
+           "image": uploads.store(bid, "document", jpeg), "read": None, "model": None, "error": "", "checks": [], "owners": []}
+    if sample:
+        rec["sample"] = {"id": sample["id"], "title": sample["title"]}
+    model = _kyb_model()
+    if not id_scan.model_ready() or not model:
+        rec["error"] = "No model is configured (LLM_FOUNDRY_KEY): the document was not read."
+    else:
+        try:
+            rec["read"], rec["model"] = kyb.read(jpeg, model)
+        except Exception as exc:                    # the page shows the reason
+            rec["error"] = f"{model['label']} could not read the document: {type(exc).__name__}: {str(exc)[:200]}"
+    if rec["read"]:
+        entry = kyb.entry_for(rec["read"])
+        rec["checks"] = kyb.checks(rec["read"], entry)
+        s = SCREEN_SETTINGS
+        rec["owners"] = kyb.screen(kyb.owners_from(rec["read"], entry),
+                                   lambda who: watchlist.search(who, int(s["name_threshold"]), int(s["max_hits"]), s.get("strength_bands")))
+    _save(kyb.KIND, rec)
+    return rec
+
+
+@app.route("/kyb", methods=["GET", "POST"])
+def kyb_list():
+    """The businesses, and the upload of a company document (or a sample)."""
+    if request.method == "GET":
+        found = _businesses()
+        by_id = {s["id"]: s for s in _scans()}
+        return render_template("kyb.html", businesses=[(b, kyb.view(b, by_id)) for b in found], samples=company_samples.SAMPLES,
+                               model_ready=id_scan.model_ready(), entries=kyb.entries())
+    sample = company_samples.get(request.form.get("sample", ""))
+    if sample:
+        data, name = company_samples.png(sample["id"]), f"sample-{sample['id']}.png"
+    else:
+        f = request.files.get("image")
+        if not f or not f.filename:
+            flash("Choose a photo or scan of the company document, or pick a sample.", "error")
+            return redirect(url_for("kyb_list"))
+        data, name = f.read(), f.filename
+    ok, rec = _run_action(_new_business, data, name, _actor(), sample=sample)
+    if not ok:
+        return redirect(url_for("kyb_list"))
+    if rec["error"]:
+        flash(rec["error"], "error")
+    return redirect(url_for("kyb_case", kyb_id=rec["id"]))
+
+
+@app.route("/kyb/samples/<sample_id>.svg")
+def kyb_sample_image(sample_id):
+    body = company_samples.svg(sample_id)
+    return Response(body, mimetype="image/svg+xml") if body else abort(404)
+
+
+@app.route("/kyb/<kyb_id>")
+def kyb_case(kyb_id):
+    rec = _business_or_none(kyb_id) or abort(404)
+    by_id = {s["id"]: s for s in _scans()}
+    v = kyb.view(rec, by_id)
+    return render_template("kyb_case.html", b=rec, v=v, knew=kyb.knew(rec), entry=kyb.entry_for(rec.get("read")),
+                           sample_for={p["n"]: kyb.find_sample(p["name"], samples.SAMPLES) for p in v["people"]},
+                           can_decide=bool(_actor()))
+
+
+@app.route("/kyb/<kyb_id>/image")
+def kyb_image(kyb_id):
+    rec = _business_or_none(kyb_id) or abort(404)
+    try:
+        return Response(uploads.load(rec["image"]), mimetype="image/jpeg")
+    except (OSError, KeyError):
+        abort(404)
+
+
+@app.route("/kyb/<kyb_id>/owners/<int:n>/id", methods=["POST"])
+def kyb_owner_id(kyb_id, n):
+    """An owner's ID: a case of its own (the ID flow, as any customer's),
+    linked to the business. In the demo, the owner's sample ID."""
+    rec = _business_or_none(kyb_id) or abort(404)
+    person = next((p for p in rec.get("owners") or [] if p["n"] == n), None) or abort(404)
+    back = redirect(url_for("kyb_case", kyb_id=kyb_id) + f"#kyb-person-{n}")
+    if rec.get("status") == "closed":
+        flash("This business is decided already.", "error")
+        return back
+    sample = samples.get(request.form.get("sample", ""))
+    if sample:
+        data, name = samples.png(sample["id"]), f"sample-{sample['id']}.png"
+    else:
+        f = request.files.get("image")
+        if not f or not f.filename:
+            flash("Choose a photo or scan of their ID.", "error")
+            return back
+        data, name = f.read(), f.filename
+    ok, case = _run_action(_new_scan, data, name, None, _actor(), reference=kyb_id, sample=sample,
+                           business={"id": kyb_id, "owner": n, "company": (rec.get("read") or {}).get("company_name", "")})
+    if not ok:
+        return back
+    _business_update(kyb_id, lambda r: kyb.link(r, n, case["id"]))
+    for message in (case.get("fallback"), case.get("error"), (case.get("screening") or {}).get("error")):
+        if message:
+            flash(message, "error")
+    flash(f"{person['name']}'s ID is case {case['id']}: read, checked and screened as any customer's.", "success")
+    return back
+
+
+@app.route("/kyb/<kyb_id>/decide", methods=["POST"])
+def kyb_decide(kyb_id):
+    back = redirect(url_for("kyb_case", kyb_id=kyb_id))
+    _business_or_none(kyb_id) or abort(404)
+    by_id = {s["id"]: s for s in _scans()}
+    outcome = {"approve": "Approved", "reject": "Rejected"}.get(request.form.get("outcome", ""), "")
+    errors = []
+
+    def apply(r):
+        try:
+            kyb.decide(r, outcome, _actor(), dates.now_str(), request.form.get("note", ""), by_id)
+        except ValueError as exc:
+            errors.append(str(exc))
+    _business_update(kyb_id, apply)
+    if errors:
+        flash(errors[0], "error")
+    else:
+        flash(f"{outcome}: the decision is kept on the business" + (" and sent to the client's systems."
+                                                                     if outbound.configured(SCREEN_SETTINGS.get("webhook")) else "."),
+              "success")
+    return back
+
+
 @app.route("/scan/samples/<sample_id>.svg")
 def scan_sample_image(sample_id):
     """A sample ID as the page shows it (the reader gets the same card as an image)."""
@@ -2334,7 +2496,7 @@ def _read_id(jpeg, reader):
     return result
 
 
-def _new_scan(data, filename, reader, actor, reference="", sample=None):
+def _new_scan(data, filename, reader, actor, reference="", sample=None, business=None):
     """A new screening case from an ID image, for the upload page and the
     intake API: prepared, read, searched on World-Check, and the rule run on
     a case with no hit; its hits go to the AI and the ID to the verification
@@ -2353,6 +2515,8 @@ def _new_scan(data, filename, reader, actor, reference="", sample=None):
         record["reference"] = str(reference)[:120]
     if sample:
         record["sample"] = {"id": sample["id"], "title": sample["title"]}
+    if business:                                    # an owner's ID for a business (fincrime/kyb)
+        record["business"] = dict(business)
     if result["read"]:                              # the JSON post-processed: kept as the case had it on the day
         record["extracted"] = postprocess.process(result["read"])
     _after_read(record, at)
@@ -3878,10 +4042,15 @@ def reset_demo():
                 os.remove(os.path.join(uploads.base(), rec["image"]))
             except (OSError, KeyError):
                 pass
+        businesses = _businesses()
+        for rec in businesses:
+            uploads.remove_case(rec["id"])
         with _SCREEN_LOCK:
             StateStore.delete("scan", [r["id"] for r in scans])
+            StateStore.delete(kyb.KIND, [r["id"] for r in businesses])
         _bump_state()
-        flash(f"Demo reset: {len(scans)} case(s) and their images deleted. The SOP versions and the settings stay.", "success")
+        flash(f"Demo reset: {len(scans)} case(s), {len(businesses)} business(es) and their images deleted. The SOP versions and the "
+              "settings stay.", "success")
         return redirect(url_for("scan_id"))
     cleared = StateStore.clear()
     uploads.remove_all()                # every case is back on its seed, drawn documents and all

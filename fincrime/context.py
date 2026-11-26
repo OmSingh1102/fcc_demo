@@ -27,7 +27,10 @@ in code:
   and the case keeps which entry and version decided. A fraud entry may ask
   for every new ID to be compared with the other applications
   (compares: number, fincrime/across): one document on two people's
-  applications goes to a person.
+  applications goes to a person. A company entry (kind company,
+  fincrime/kyb) says what a country's company register extract prints, its
+  number's format and the share over which an owner must be identified
+  (owner_threshold).
 - It learns from the cases (fincrime/lessons): an analyst's correction of the
   AI, a case closed although a rule flagged its ID, a fake ID reported, each
   comes in as a lesson; the QC lead approves it into an entry (a new version
@@ -45,11 +48,11 @@ from markupsafe import Markup, escape
 KIND = "context"
 DIR = Path(__file__).parent / "data" / "context"
 KINDS = (("document", "Documents"), ("names", "Names"), ("addresses", "Addresses"), ("fraud", "Fraud signs"),
-         ("lessons", "Lessons from analysts"))
+         ("lessons", "Lessons from analysts"), ("company", "Company documents"))
 USES = (("reader", "the AI reading an ID"), ("decision", "the AI deciding a watchlist hit"), ("checks", "the document checks"))
 CHECKS = ("verhoeff", "dvla")
 HEADER_KEYS = ("title", "kind", "countries", "document", "used_by", "reader_note", "fields", "number_format", "number_note",
-               "number_check", "valid_years", "rejects_on", "photo_tips", "compares")
+               "number_check", "valid_years", "rejects_on", "photo_tips", "compares", "owner_threshold")
 ID_RE = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 MIN_BODY = 40
 
@@ -156,6 +159,20 @@ def parse(text, entry_id=""):
         wrong = [d for d in documents if d not in id_scan.DOC_TYPES or d == "Not an identity document"]
         if wrong:
             raise ValueError(f"document: {', '.join(wrong)} is not a type the reader returns ({', '.join(id_scan.DOC_TYPES[:-1])}).")
+    if kind == "company":
+        from fincrime import kyb                   # the company documents the KYB reader returns
+        wrong = [d for d in documents if d not in kyb.DOC_TYPES]
+        if wrong:
+            raise ValueError(f"document: {', '.join(wrong)} is not a company document the reader returns ({', '.join(kyb.DOC_TYPES)}).")
+    owner_threshold = None
+    if head.get("owner_threshold"):
+        try:
+            owner_threshold = float(head["owner_threshold"])
+        except ValueError:
+            owner_threshold = -1
+        if not 0 <= owner_threshold <= 100 or kind != "company":
+            raise ValueError("owner_threshold is for a company entry: the share (0 to 100, in %) over which an owner is identified.")
+        owner_threshold = int(owner_threshold) if owner_threshold == int(owner_threshold) else owner_threshold
     used_by = [u.strip() for u in head.get("used_by", "").split(",") if u.strip()]
     if not used_by or [u for u in used_by if u not in dict(USES)]:
         raise ValueError(f"used_by: one or more of {', '.join(k for k, _ in USES)}.")
@@ -199,7 +216,7 @@ def parse(text, entry_id=""):
             raise ValueError("The entry compares applications (compares): add checks to used_by.")
     return {"id": entry_id, "title": title, "kind": kind, "countries": countries, "documents": documents, "used_by": used_by,
             "reader_note": head.get("reader_note", ""), "fields": fields, "rejects_on": rejects_on,
-            "photo_tips": head.get("photo_tips", ""), "compares": compares,
+            "photo_tips": head.get("photo_tips", ""), "compares": compares, "owner_threshold": owner_threshold,
             "number_format": number_format, "number_note": head.get("number_note", ""),
             "number_check": head.get("number_check", ""), "valid_years": valid_years, "body": body, "text": text}
 
@@ -211,6 +228,10 @@ def template(kind="document"):
                 "reader_note: \nfields: \nnumber_format: \nnumber_note: \nvalid_years: \n"
                 "rejects_on: expired, mrz_differs, image_signs\nphoto_tips: \n---\n"
                 "## How to recognise it\n- \n\n## What it prints\n- \n\n## Rules\n- \n\n## Signs of a fake\n- \n")
+    if kind == "company":
+        return ("---\ntitle: \nkind: company\ncountries: \ndocument: Company register extract\nused_by: reader, checks\n"
+                "reader_note: \nnumber_format: \nnumber_note: \nowner_threshold: 25\n---\n"
+                "## How to recognise it\n- \n\n## What it prints\n- \n\n## Rules\n- \n")
     return (f"---\ntitle: \nkind: {kind}\ncountries: \nused_by: decision\n---\n## What to know\n- \n")
 
 
@@ -364,7 +385,7 @@ def reader_block():
     document it knows, and the fraud entries."""
     lines = []
     for e in entries():
-        if "reader" not in e["used_by"]:
+        if "reader" not in e["used_by"] or e["kind"] == "company":     # company documents: the KYB reader's (fincrime/kyb)
             continue
         if e["reader_note"]:
             lines.append(f"- {e['title']}: {e['reader_note']}" + (f" Prints: {', '.join(e['fields'])}." if e.get("fields") else ""))
@@ -624,19 +645,24 @@ def impact(scans):
 # time, its entries and the gaps.
 
 STEPS = (("read", "Reading the ID"), ("checks", "The checks"), ("reject", "Rejecting by itself"),
-         ("photo", "Asking for a new photo"), ("across", "Comparing applications"), ("hits", "Deciding watchlist hits"))
-STEP_CLASS = {"read": "blue", "checks": "violet", "reject": "rose", "photo": "amber", "across": "orange", "hits": "emerald"}
+         ("photo", "Asking for a new photo"), ("across", "Comparing applications"), ("hits", "Deciding watchlist hits"),
+         ("owners", "Identifying a business's owners"))
+STEP_CLASS = {"read": "blue", "checks": "violet", "reject": "rose", "photo": "amber", "across": "orange", "hits": "emerald",
+              "owners": "primary"}
 HOLDS = {"document": "what the document prints and its formats; its number's format and check digit; how long it runs; "
                      "what rejects it; what to tell a customer whose photo of it could not be used",
          "names": "how the names of a country's people are ordered, spelt and transliterated",
          "addresses": "how a country writes an address; places renamed or merged",
          "fraud": "the signs of a fake; what every new ID is compared on with the other applications",
-         "lessons": "the analysts' corrections of the AI, approved by the QC lead"}
+         "lessons": "the analysts' corrections of the AI, approved by the QC lead",
+         "company": "what a country's company register extract prints; its company number's format; over what share an owner "
+                    "is identified"}
 TIED_BY = {"document": "the document type the AI reads, and the country that issued it",
            "names": "the country that issued the ID, and the holder's nationality",
            "addresses": "the country that issued the ID, and the holder's nationality",
            "fraud": "every ID, whatever its country",
-           "lessons": "every watchlist hit, or a country's own customers"}
+           "lessons": "every watchlist hit, or a country's own customers",
+           "company": "the country of the business's registry (a KYB case)"}
 
 
 def feeds(entry):
@@ -644,7 +670,7 @@ def feeds(entry):
     out = []
     if "reader" in entry["used_by"]:
         out.append("read")
-    if ("checks" in entry["used_by"] and entry["countries"] != ["*"]
+    if ("checks" in entry["used_by"] and (entry["countries"] != ["*"] or entry["kind"] == "company")
             and (entry.get("number_format") or entry.get("number_check") or entry.get("valid_years"))):
         out.append("checks")
     if entry.get("rejects_on"):
@@ -655,6 +681,8 @@ def feeds(entry):
         out.append("across")
     if "decision" in entry["used_by"]:
         out.append("hits")
+    if entry.get("owner_threshold") is not None:
+        out.append("owners")
     return out
 
 
@@ -674,6 +702,8 @@ def _facts(entry):
         out.append("rejects on nothing by itself")
     if entry.get("compares"):
         out.append("compares: the document number")
+    if entry.get("owner_threshold") is not None:
+        out.append(f"owners over {entry['owner_threshold']}% are identified")
     return out
 
 
@@ -694,7 +724,7 @@ def ontology():
         if found:
             kinds.append({"kind": kind, "label": label, "n": len(found), "holds": HOLDS[kind], "tied_by": TIED_BY[kind],
                           "feeds": [k for k, _ in STEPS if any(k in feeds(e) for e in found)]})
-    every = [_node(e) for e in entries() if e["countries"] == ["*"]]
+    every = [_node(e) for e in entries() if e["countries"] == ["*"] and e["kind"] != "company"]
     countries = []
     for row in coverage()["documents"]:
         code = row["code"]
@@ -706,7 +736,7 @@ def ontology():
         if not addresses:
             gaps.append("no addresses entry: its customers' hits are decided without its address conventions")
         countries.append({"code": code, "name": row["name"], "documents": docs, "names": names, "addresses": addresses,
-                          "lessons": own("lessons"), "gaps": gaps})
+                          "lessons": own("lessons"), "companies": own("company"), "gaps": gaps})
     return {"steps": STEPS, "step_class": STEP_CLASS, "kinds": kinds, "countries": countries, "every": every}
 
 
