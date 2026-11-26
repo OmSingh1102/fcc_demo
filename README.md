@@ -559,6 +559,48 @@ cannot tell a copy from two genuine documents of a type; the same face
 under two names needs a face-matching service. A thirteenth sample,
 *Another person with the clean passport's number*, shows it: upload the
 clean passport first.
+
+**More of what the AI knows.** Entries for the UK driving licence (its
+driver number must carry the printed date of birth: `number_check: dvla`),
+the German ID card and the French ID card (an old adult card is valid 15
+years though it prints 10, so its entry does not reject an expired card by
+itself); French, German, Swedish and Dutch names; their addresses and the
+UK's. Each says it is written from public sources and not yet reviewed by
+compliance.
+
+**Businesses (KYB)** (`fincrime/kyb.py`, `/kyb`, three made-up samples in
+`documents/company_samples.py`). The AI reads a company register extract
+under the context layer's company entries (kind `company`: what the extract
+prints, the number's format, and `owner_threshold`, the share over which an
+owner is identified: 25%; nobody over it, the senior managing official).
+Code checks the number, the status (dissolved fails) and the incorporation
+date; owners and officers are screened by name from the register; each
+owner who must be identified sends an ID, a case of its own through the ID
+flow, which must name the owner the register lists. An analyst approves
+once each owner's ID case is closed clear, or rejects with a reason. Not in
+the slice: corporate owners' owners, a registry API, the company name's own
+screening (the stand-in holds people only; the page says so).
+
+**Send decisions out** (`fincrime/outbound.py`, Settings' *Send decisions
+out*). A decided case or business is posted to the client's receiver as
+JSON signed with HMAC-SHA256 (`X-FCC-Signature`), tried up to 3 times, each
+try kept on the case (its SOP checklist says whether it arrived). It carries
+the outcome and the entries that decided it, never the image or the
+document number. The console's own test receiver (`/api/v1/webhook-test`)
+checks each signature, for a demo; Architecture shows where the console
+fits in the client's process.
+
+**The AI's reading mistakes** (*Report a misread field* on the case page).
+A field the AI read wrong, with what the document prints, goes to the QC
+lead as a lesson for the document's entry; once approved, the AI reading
+that document is given the entry's lessons (`context.learned_lines`).
+
+**The proof set** (`fincrime/context_proof.py`, Model evaluation). Six
+made-up hits whose right answer turns on an entry (a province merged in
+2025, a reversed Vietnamese name, two Spanish surnames, a Tamil initial, an
+umlaut, Jr and Sr), decided without and with the context layer when the QC
+lead runs it (paid, two calls a case): the page says which the context put
+right. Built, not run.
 **Learning loop** (`fincrime/lessons.py`, *Lessons from analysts* on
 `/context`). The context layer learns from the cases, through the QC lead.
 Three things an analyst does become a lesson (StateStore kind `lesson`):
