@@ -4,6 +4,7 @@ kind: fraud
 countries: *
 used_by: checks
 compares: number
+min_number: 5
 ---
 One identity document belongs to one person. When the same document turns up on another person's application, one of the two is not who it says it is. A vendor that checks one ID at a time cannot see this; the console holds every application, so every new ID is compared with the others.
 
@@ -21,3 +22,6 @@ One identity document belongs to one person. When the same document turns up on 
 
 ## Not compared yet
 - Pictures. A picture fingerprint cannot tell a re-saved copy of one ID from two genuine documents of the same type, which share one layout. The same face under two names needs a face-matching service.
+
+## How long a number must be
+- min_number above: a document number shorter than this (spaces and dashes removed) is not compared: too short to belong to one document only.

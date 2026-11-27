@@ -126,7 +126,7 @@ class RuleTests(unittest.TestCase):
         o = ctx.ontology()
         kinds = {k["kind"]: k for k in o["kinds"]}
         self.assertEqual(kinds["document"]["feeds"], ["read", "checks", "reject", "photo", "hits"])
-        self.assertEqual(kinds["fraud"]["feeds"], ["read", "across"])
+        self.assertEqual(kinds["fraud"]["feeds"], ["read", "reject", "across"])        # fraud_findings: what a rejection tells
         self.assertEqual(kinds["names"]["feeds"], ["hits"])
         countries = {c["code"]: c for c in o["countries"]}
         india = countries["IND"]

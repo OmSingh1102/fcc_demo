@@ -1,9 +1,9 @@
 """Today vs our tool: the team's process now, as the review meeting
 described it, step by step beside what the console does, who does it, and
-what it costs. The "today" column is that description (correct it here
-where the client's process differs); the "with the tool" column, the
-person and the cost come from Settings, so they say what the console does
-now.
+what it costs. The "today" column is that description, as a default: the
+QC lead corrects it on the page where the client's process differs
+(Settings' "today", {step: words}); the "with the tool" column, the person
+and the cost come from Settings, so they say what the console does now.
 """
 from fincrime import across, auto_reject, outbound, photo_request
 
@@ -31,9 +31,30 @@ def _money(x):
     return f"${float(x or 0):.2f}"
 
 
+def today(settings):
+    """{step: words}: the Today column, the QC lead's corrections over TODAY."""
+    said = (settings or {}).get("today") or {}
+    return {k: (said.get(k) or "").strip() or words for k, words in TODAY.items()}
+
+
+def edit(settings, form, actor, at):
+    """The QC lead's Today column from the form (today_<step>): a step left
+    empty, or as the default, keeps the default. Returns the steps changed."""
+    said = {}
+    for k, words in TODAY.items():
+        text = " ".join((form.get(f"today_{k}") or "").split())[:600]
+        if text and text != words:
+            said[k] = text
+    changed = sorted(set(said.items()) ^ set(((settings.get("today") or {})).items()))
+    settings["today"] = said
+    settings["today_by"] = {"by": actor, "at": at} if said else None
+    return sorted({k for k, _ in changed})
+
+
 def rows(settings, reader, decider, source, sop_version, didit_on, read_cost):
-    """[{key, step, today, tool, who, cost, new}]: new is True where the tool
-    takes a person's work off them."""
+    """[{key, step, today, tool, who, cost, new, edited}]: new is True where
+    the tool takes a person's work off them; edited where the Today column is
+    the QC lead's words."""
     s, most = settings, photo_request.most(settings)
     dd = s.get("didit") or {}
     bar, qc = s.get("auto_min_confidence", 90), s.get("auto_qc_pct", 0)
@@ -86,5 +107,6 @@ def rows(settings, reader, decider, source, sop_version, didit_on, read_cost):
         ("learn", "Learn", "When an analyst decides otherwise than the AI, reports a fake ID or a field the AI read wrong, the QC lead "
          "approves it as a lesson in the context layer, and the AI reads it on the next case.", "Analysts, approved by the QC lead", "Free", True),
     ]
-    return [{"key": k, "step": step, "today": TODAY[k], "tool": tool, "who": who, "cost": cost, "new": new}
-            for k, step, tool, who, cost, new in out]
+    now, said = today(s), s.get("today") or {}
+    return [{"key": k, "step": step, "today": now[k], "tool": tool, "who": who, "cost": cost, "new": new, "edited": bool(said.get(k)),
+             "default": TODAY[k]} for k, step, tool, who, cost, new in out]

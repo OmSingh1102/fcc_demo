@@ -2035,11 +2035,21 @@ def _workflow_words():
 
 
 # ─── Today vs our tool: the team's process now beside the console's ──────────
-@app.route("/today-vs-tool")
+@app.route("/today-vs-tool", methods=["GET", "POST"])
 def today_vs_tool_page():
     """The review meeting's question, answered step by step: what the team
     does today, what the console does, who does it, what it costs; on top,
-    what the console's own cases show so far."""
+    what the console's own cases show so far. The QC lead corrects the Today
+    column here: it is the client's process, in the client's words."""
+    if request.method == "POST":
+        if "QC" not in _levels():
+            flash("Only the QC lead corrects the Today column.", "error")
+            return redirect(url_for("today_vs_tool_page"))
+        changed = today_vs_tool.edit(SCREEN_SETTINGS, request.form, _actor(), dates.now_str())
+        _save("settings", SCREEN_SETTINGS)
+        flash(f"The Today column saved: {len(changed)} step{'s' if len(changed) != 1 else ''} changed." if changed
+              else "Nothing changed in the Today column.", "success")
+        return redirect(url_for("today_vs_tool_page") + "#tv-steps")
     scans = _scans()
     costs = [s["model"]["cost"] for s in scans if isinstance((s.get("model") or {}).get("cost"), (int, float)) and s["model"]["cost"] > 0]
     read_cost = f"${sum(costs) / len(costs):.2f}" if costs else ""
@@ -2047,7 +2057,8 @@ def today_vs_tool_page():
     s = _rules_view()
     qa = ai_qa.page(scans, s)
     return render_template("today_vs_tool.html", rows=today_vs_tool.rows(s, read_cost=read_cost, **words),
-                           T=qa["totals"], photos=qa["photos"], s=s, words=words,
+                           T=qa["totals"], photos=qa["photos"], s=s, words=words, can_edit="QC" in _levels(),
+                           today_by=SCREEN_SETTINGS.get("today_by"),
                            most=photo_request.most(SCREEN_SETTINGS), nth=photo_request.nth)
 
 
@@ -2328,7 +2339,7 @@ def _new_business(data, filename, actor, sample=None):
         rec["error"] = "No model is configured (LLM_FOUNDRY_KEY): the document was not read."
     else:
         try:
-            rec["read"], rec["model"] = kyb.read(jpeg, model)
+            rec["read"], rec["model"] = kyb.read(jpeg, model, SCREEN_SETTINGS.get("kyb_reader_instructions") or "")
         except Exception as exc:                    # the page shows the reason
             rec["error"] = f"{model['label']} could not read the document: {type(exc).__name__}: {str(exc)[:200]}"
     if rec["read"]:
@@ -3743,6 +3754,7 @@ def screening_settings():
                            source_ready={"stand-in": True, "world_check": world_check.configured(s["world_check"]),
                                          "didit_aml": didit.configured(s["didit"])},
                            providers=MODEL_PROVIDERS, reader_instructions=s.get("reader_instructions") or id_scan.SYSTEM,
+                           kyb_reader_instructions=s.get("kyb_reader_instructions") or kyb.SYSTEM,
                            team=s.get("team") or [{"name": a["name"], "email": a["email"], "roles": a["roles"]} for a in ANALYSTS],
                            team_roles=TEAM_ROLES,
                            check_rules=id_scan.RULES, severities=id_scan.SEVERITIES, severity_label=dict(id_scan.SEVERITIES), always_on=id_scan.ALWAYS_ON,
@@ -3857,8 +3869,12 @@ def _models_update(s, f):
     text = f.get("reader_instructions", "").replace("\r\n", "\n").strip()
     if text and len(text) < 100:
         return "The reader's instructions are too short to read an ID from: keep the whole text (empty: the default)."
+    kyb_text = f.get("kyb_reader_instructions", s.get("kyb_reader_instructions") or kyb.SYSTEM).replace("\r\n", "\n").strip()
+    if kyb_text and len(kyb_text) < 100:
+        return "The company reader's instructions are too short to read a register extract from: keep the whole text (empty: the default)."
     s.update(models=out, llm_retries=retries, llm_retry_wait=wait, screen_workers=workers,
-             reader_instructions="" if text == id_scan.SYSTEM.strip() else text)
+             reader_instructions="" if text == id_scan.SYSTEM.strip() else text,
+             kyb_reader_instructions="" if kyb_text == kyb.SYSTEM.strip() else kyb_text)
     return ""
 
 

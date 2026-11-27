@@ -41,6 +41,7 @@ from fincrime import benchmark, context as ctx
 KIND = "business"
 DOC_TYPES = ("Company register extract", "Certificate of incorporation")
 NOT_COMPANY = "Not a company document"
+# A status that cannot be onboarded: the company entry's bad_status (the country's own, else the every-country one); these when none says.
 BAD_STATUS = ("dissolved", "liquidation", "struck off", "removed", "administration", "closed", "inactive")
 TITLES = {"MR", "MRS", "MS", "MISS", "MX", "DR", "SIR", "DAME", "LORD", "LADY"}
 DEFAULT_THRESHOLD = 25
@@ -100,6 +101,15 @@ def entry_for(read):
     return sorted(found, key=lambda e: e["countries"] == ["*"])[0] if found else None
 
 
+def bad_status(entry):
+    """(the words of a status that cannot be onboarded, the entry that says
+    or None): the document's own entry, else an every-country one."""
+    for e in [entry] + [x for x in entries() if x["countries"] == ["*"]]:
+        if e and e.get("bad_status"):
+            return list(e["bad_status"]), e
+    return list(BAD_STATUS), None
+
+
 # ── the read ──────────────────────────────────────────────────────────────────
 
 def clean_name(name):
@@ -137,14 +147,15 @@ def normalise(raw):
     return r
 
 
-def read(jpeg, model):
+def read(jpeg, model, instructions=""):
     """(read, used) for one prepared image of a company document, read by
-    `model` (one of the catalogue's readers); the read keeps the context
+    `model` (one of the catalogue's readers) told `instructions` (Settings;
+    empty: SYSTEM) and the company entries; the read keeps the context
     version and the entry that matched it."""
     content = [{"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": base64.b64encode(jpeg).decode("ascii")}},
                {"type": "text", "text": f"Read this company document. Today is {date.today().isoformat()}."}]
     started = time.monotonic()
-    raw, t_in, t_out = benchmark.call(model, content, SYSTEM + reader_block(), SCHEMA)
+    raw, t_in, t_out = benchmark.call(model, content, (instructions or SYSTEM) + reader_block(), SCHEMA)
     out = normalise(raw)
     entry = entry_for(out)
     out["context"] = {"version": ctx.version(), "entries": [entry["id"]] if entry else []}
@@ -189,8 +200,10 @@ def checks(read, entry, today=None):
             (f"Fits {entry['title']}'s format" if good else f"{read['company_number']} is not in {entry['title']}'s format: "
              + (entry.get("number_note") or entry["number_format"])) + v + ".")
     status = read.get("company_status") or ""
-    if any(w in status.lower() for w in BAD_STATUS):
-        add("Company status", "fail", f"{status}: a company that no longer trades cannot be onboarded.")
+    words, said_by = bad_status(entry)
+    if any(w in status.lower() for w in words):
+        add("Company status", "fail", f"{status}: a company that no longer trades cannot be onboarded"
+            + (f" ({said_by['title']}{v})." if said_by else "."))
     elif status.lower().startswith("active"):
         add("Company status", "ok", status + ".")
     else:

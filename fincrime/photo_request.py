@@ -17,15 +17,17 @@ A person takes over instead of the customer being asked again:
 A new photo that names someone else than the photo before is a check of
 its own (SAME_CHECK): a person looks.
 
-Words, not a model call: the message is written by code from what the
-reader found (the problems, the fields it is unsure of) and from what the
-context layer knows of the document (its entry's photo_tips: photograph an
-Indian passport's photo page, not the address page), so asking costs
-nothing; the request keeps which entry and version gave the tips. Reading the new photo is one more read. Settings has the switch
+Words, not a model call: the message is the context layer's messages entry
+(fincrime/customer_words: the client's wording, a country's own first),
+filled in by code from what the reader found (the problems, the fields it is
+unsure of) and from what the context layer knows of the document (its
+entry's photo_tips: photograph an Indian passport's photo page, not the
+address page), so asking costs nothing; the request keeps which entries and
+versions gave the words and the tips. Reading the new photo is one more read. Settings has the switch
 (photo_request) and the number of bad photos before a person
 (photo_request_max).
 """
-from fincrime import context as ctx
+from fincrime import context as ctx, customer_words
 from fincrime.documents import id_scan
 from fincrime.filebook import similarity
 
@@ -34,17 +36,6 @@ WAITING, ANSWERED, TAKEN = "waiting", "answered", "taken over"
 SAME_CHECK = "Same person as the photo before"
 MAX_RANGE = (2, 5)
 
-# What the reader's problems are, to the customer, and what fixes each.
-WORDS = {"blurred": "blurred", "glare": "has glare on it", "cut off": "cut off at the edge", "covered": "partly covered",
-         "too dark": "too dark", "low resolution": "too small to read", "not the data page": "not of the page with your details"}
-TIPS = {"blurred": "hold the phone still and let it focus before you take the photo",
-        "glare": "turn the flash off and tilt the ID away from the light, so no shine covers the print",
-        "cut off": "fit the whole ID in the photo, with all four corners showing",
-        "covered": "keep your fingers, and anything else, off the ID",
-        "too dark": "take it in good light",
-        "low resolution": "take it closer, so the ID fills the photo",
-        "not the data page": "photograph the page with your photo and details"}
-GENERAL_TIP = "take it in good light, hold the phone still, and fit the whole ID in the photo"
 MAIN_FIELDS = ("full_name", "date_of_birth", "document_number")
 # What an archived photo keeps (the case's own keys for its current photo).
 KEPT = ("file", "image", "info", "read", "model", "checks", "verdict", "error", "fallback", "extracted")
@@ -81,7 +72,7 @@ def problem(case):
     unsure = [id_scan.FIELD_LABEL.get(u, u) for u in read.get("uncertain") or []]
     missing = [id_scan.FIELD_LABEL[k] for k in MAIN_FIELDS if not f.get(k)]
     fields = list(dict.fromkeys(missing + unsure))
-    return {"kind": "photo", "problems": [p for p in read.get("problems") or [] if p in WORDS],
+    return {"kind": "photo", "problems": [p for p in read.get("problems") or [] if p in id_scan.PROBLEMS],
             "readable": read.get("readable", True) is not False, "fields": [x.lower() for x in fields][:4]}
 
 
@@ -124,28 +115,32 @@ def plan(case, settings):
 
 
 def message(case, found):
-    """What the customer reads: what is wrong, and how to take a better photo."""
+    """What the customer reads: what is wrong, and how to take a better photo,
+    in the words of the context layer's messages entry."""
+    texts, lists, _ = customer_words.words(case.get("read"))
     doc = _doc_words(case.get("read"))
     if found["kind"] == "not_id":
-        return ("Thank you for your upload. The file you sent is not an identity document, so we cannot check it yet. "
-                "Please send a clear photo of your passport, national ID card or driving licence: the page with your photo "
-                "and details, with all four corners showing.")
-    what = _join([WORDS[p] for p in found["problems"]]) or "too poor to read"
-    said = f"we could not read it, as it is {what}" if not found["readable"] else f"it is {what}"
-    fields = f", so we could not read {_join(['the ' + x for x in found['fields']])} for certain" if found["fields"] and found["readable"] else ""
-    tips = "; ".join(TIPS[p] for p in found["problems"]) or GENERAL_TIP
+        return customer_words.fill(texts["not_id"], document=doc)
+    problems, tips = lists["problems"], lists["tips"]
+    what = _join([problems[p] for p in found["problems"] if p in problems]) or problems["any"]
+    fields = (", " + customer_words.fill(texts["unsure"], fields=_join(["the " + x for x in found["fields"]]))
+              if found["fields"] and found["readable"] else "")
+    how = "; ".join(tips[p] for p in found["problems"] if p in tips) or tips["any"]
     entry = ctx.decision_entry(case.get("read"))
-    known = f" Photograph {entry['photo_tips'].rstrip('.')}." if entry and entry.get("photo_tips") else ""
-    return (f"Thank you for sending your {doc}. We could not use the photo: {said}{fields}. "
-            f"Please send a new photo of the same {doc}: {tips}.{known}")
+    known = (" " + customer_words.fill(texts["document_tip"], photo_tip=entry["photo_tips"].rstrip("."))
+             if entry and entry.get("photo_tips") else "")
+    return customer_words.fill(texts["photo" if found["readable"] else "unreadable"], document=doc, problems=what, unsure=fields,
+                               tips=how, document_tip=known)
 
 
 def ask(case, found, at):
     """The request, on the case: it now waits on the customer."""
     entry = ctx.decision_entry(case.get("read"))
+    words = customer_words.entry_for(case.get("read"))
     case["photo_request"] = {"n": bad_photos(case), "at": at, "by": ACTOR, "status": WAITING, "kind": found["kind"],
                              "problems": found["problems"], "fields": found["fields"], "message": message(case, found),
-                             "context": ctx.cite(entry) if entry and entry.get("photo_tips") else None}
+                             "context": ctx.cite(entry) if entry and entry.get("photo_tips") else None,
+                             "words": ctx.cite(words) if words else None}
     return case["photo_request"]
 
 

@@ -21,7 +21,7 @@ No model is called: an answer costs nothing and is the same every time for
 the same version. app.py serves it under /api/v1/context (the intake API's
 keys) and on the Context API page.
 """
-from fincrime import across, auto_reject, context as ctx, decision_rules, kyb
+from fincrime import across, auto_reject, context as ctx, customer_words, decision_rules, kyb
 from fincrime.documents import id_scan, postprocess
 
 FIELDS = [k for k, _ in id_scan.FIELDS]
@@ -46,7 +46,10 @@ def entry(entry_id):
     if not e:
         return None
     head = {k: e.get(k) for k in ("reader_note", "fields", "date_order", "number_format", "number_note", "number_check", "valid_years",
-                                  "rejects_on", "photo_tips", "compares", "owner_threshold") if e.get(k) not in (None, "", [])}
+                                  "rejects_on", "photo_tips", "compares", "min_number", "owner_threshold", "bad_status", "fraud_findings",
+                                  "sanctions_words", "pep_words", "adverse_media_words") if e.get(k) not in (None, "", [])}
+    if e["kind"] == customer_words.KIND:
+        head["messages"] = customer_words.parse_body(e["body"])
     return dict(summary(e), rules=head, knowledge=e["body"], context_version=ctx.version(),
                 versions=[{"version": v.get("n", 1), "by": v.get("by", ""), "at": v.get("at", ""), "note": v.get("note", ""),
                            "source": v.get("source", "")} for v in ctx.history(entry_id)])
@@ -102,7 +105,9 @@ def resolve(body, settings):
                       "would_reject": [{"rule": r["rule"], "label": r["label"], "detail": r["detail"]} for r in reasons]},
         "checks": [{"label": c["label"], "state": c["state"], "detail": c["detail"]} for c in checks],
         "hit_decisions_get": [{"entry": e["id"], "title": e["title"]} for e in found if "decision" in e["used_by"]],
-        "compared_across_applications": {"entry": _cite(seen), "on": compares} if seen else None,
+        "compared_across_applications": {"entry": _cite(seen), "on": compares, "min_number": across.min_number()} if seen else None,
+        "customer_messages": {"entry": _cite(customer_words.entry_for(read)),
+                              "fraud_findings": list(auto_reject.fraud_rule(case)[0]), "fraud_entry": _cite(auto_reject.fraud_rule(case)[1])},
         "closing": {"entry": _cite(closing), "rules": decision_rules.closing_words(closing)} if closing else None,
         "risk_before_screening": ({"level": rated["level"], "because": [label for _, label in rated["because"]], "entry": rated["entry"]}
                                   if rated else None),
@@ -120,6 +125,7 @@ def resolve_company(body):
     e = kyb.entry_for(read)
     people = kyb.owners_from(read, e)
     return {"context_version": ctx.version(), "entry": _cite(e), "owner_threshold": kyb.threshold(e),
+            "bad_status": (lambda words, said: {"words": words, "entry": _cite(said)})(*kyb.bad_status(e)),
             "checks": kyb.checks(read, e),
             "people": [{"name": p["name"], "roles": p["roles"], "share": p["share"], "must_be_identified": p["must"], "why": p["why"]}
                        for p in people]}

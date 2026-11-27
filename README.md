@@ -736,11 +736,30 @@ How it works and Today vs our tool. A twelfth sample, a screenshot of a
 passport open in a photo viewer, shows the image check.
 **Today vs our tool** (`/today-vs-tool`, `fincrime/today_vs_tool.py`). The
 review meeting's question, step by step: what the team does today (as the
-meeting described it; one line each to correct), what the console does,
+meeting described it, as a default: the QC lead corrects it on the page,
+*Correct the Today column*, and a corrected step is marked "the client's
+words"), what the console does,
 who does it and what it costs, with what the console's own cases show so
 far, *Who handles what* (the AI alone, fixed rules in code, a person, and
 why the AI does not take every case; also on How it works), and what is
 free and what is paid in catching fraud.
+**The last knowledge out of code** (`fincrime/customer_words.py`; the
+entries `customer-messages`, `fraud-signs`, `risk-methodology`,
+`across-applications`, `company-any`). What customers are told is a context
+entry of its own kind (*Customer messages*): each message under its heading
+with the words the console fills in between braces, and the lists of photo
+problems, tips and rejection reasons; a country may have its own entry (its
+customers' language), and a heading left out keeps the console's wording.
+Which rejections tell the customer no reason is the fraud entry's
+`fraud_findings`; the words that make a watchlist record a sanctions, PEP or
+adverse-media one are the risk methodology's `sanctions_words`, `pep_words`
+and `adverse_media_words` (a vendor names its lists its own way); the
+shortest number compared across applications is that entry's `min_number`;
+the company statuses that cannot be onboarded are a company entry's
+`bad_status`. Day one they say what the code said. Every new-photo request
+and rejection cites the entries that worded and decided it. The company
+reader's instructions are on Settings beside the ID reader's. A demo script
+is in `docs/DEMO_SCRIPT.md`.
 **The SOP in three parts** (Screening SOP, `fincrime/sop_parts.py`). A ·
 Data rules: every rule an ID is checked against, what each finding does
 (the rules card), who checks it and what it costs; the context layer's

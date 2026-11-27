@@ -26,12 +26,15 @@ lands after the upload, in the background.
 
 The customer is told why for an SOP reason (expired, under age). For a
 fraud reason they are told only that their identity could not be verified,
-never what gave it away. The case closes as "Rejected" (closed.auto and
+never what gave it away. Which findings count as fraud is the context
+layer's fraud entry's (fraud_findings; FRAUD when none says), and the words
+are its messages entry's (fincrime/customer_words); the rejection keeps
+which entries and versions. The case closes as "Rejected" (closed.auto and
 closed.rejected), with its reasons on the case (rejection). An analyst can
 reopen it for a person (reopen), and a reopened case is not rejected again.
 Nothing here calls a model: the reader's findings are already on the case.
 """
-from fincrime import context as ctx, photo_request
+from fincrime import context as ctx, customer_words, photo_request
 from fincrime.documents import id_scan
 
 ACTOR = "AI screening rule"          # as id_screening.AUTO_ACTOR
@@ -130,22 +133,39 @@ def didit_found(case, settings):
     return [{"rule": "didit", "label": RULE_LABEL["didit"], "detail": "; ".join(why[:3]) or "Declined."}]
 
 
+def fraud_rule(case=None):
+    """(the findings that count as fraud, the fraud entry that says, or None
+    when none does and FRAUD stands): the case's country's own entry first."""
+    read = (case or {}).get("read") or {}
+    codes = [ctx.country(read.get("issuing_country")), ctx.country((read.get("fields") or {}).get("nationality"))]
+    found = [e for e in ctx.entries("fraud") if e.get("fraud_findings") is not None
+             and ("*" in e["countries"] or any(c and c in e["countries"] for c in codes))]
+    entry = sorted(found, key=lambda e: e["countries"] == ["*"])[0] if found else None
+    return (tuple(entry["fraud_findings"]) if entry else FRAUD), entry
+
+
+def is_fraud(case, reasons):
+    keys, _ = fraud_rule(case)
+    return any(r["rule"] in keys for r in reasons)
+
+
 def message(case, reasons, settings=None):
-    """What the customer reads: why, for an SOP reason; for a fraud reason,
-    only that the identity could not be verified."""
+    """What the customer reads, in the words of the context layer's messages
+    entry: why, for an SOP reason; for a fraud reason, only that the identity
+    could not be verified."""
+    texts, lists, _ = customer_words.words(case.get("read"))
     doc = photo_request._doc_words(case.get("read"))
-    if any(r["rule"] in FRAUD for r in reasons):
-        return (f"Thank you for your application. We could not verify your identity with the {doc} you sent, so we cannot go "
-                "on with this application. If you think this is a mistake, please contact us.")
+    if is_fraud(case, reasons):
+        return customer_words.fill(texts["fraud"], document=doc)
     f = (case.get("read") or {}).get("fields") or {}
-    parts = []
+    said, parts = lists["reasons"], []
     for r in reasons:
         if r["rule"] == "expired":
-            parts.append(f"it expired on {f['date_of_expiry']}" if f.get("date_of_expiry") else "it has expired")
+            parts.append(customer_words.fill(said["expired"], date_of_expiry=f["date_of_expiry"]) if f.get("date_of_expiry")
+                         else customer_words.fill(said["expired_undated"]))
         elif r["rule"] == "under_age":
-            parts.append(f"the holder is under {(settings or {}).get('min_age', 18)}, the youngest age we can accept")
-    return (f"Thank you for your application. We cannot accept the {doc} you sent: {photo_request._join(parts) or 'it is not valid'}. "
-            "Please apply again with an identity document that is in date and in your name.")
+            parts.append(customer_words.fill(said["under_age"], min_age=(settings or {}).get("min_age", 18)))
+    return customer_words.fill(texts["rejected"], document=doc, reasons=photo_request._join(parts) or said["other"])
 
 
 def reject(case, reasons, settings, at):
@@ -157,8 +177,11 @@ def reject(case, reasons, settings, at):
     case["status"] = "closed"
     case["closed"] = {"outcome": "Rejected", "by": ACTOR, "at": at, "auto": True, "rejected": True,
                       "note": f"Rejected by the AI screening rule, {under}: " + "; ".join(r["label"] for r in reasons) + "."}
-    case["rejection"] = {"at": at, "reasons": reasons, "fraud": any(r["rule"] in FRAUD for r in reasons),
-                         "message": message(case, reasons, settings), "context": source}
+    _, fraud_entry = fraud_rule(case)
+    words = customer_words.entry_for(case.get("read"))
+    case["rejection"] = {"at": at, "reasons": reasons, "fraud": is_fraud(case, reasons),
+                         "message": message(case, reasons, settings), "context": source,
+                         "fraud_entry": ctx.cite(fraud_entry) if fraud_entry else None, "words": ctx.cite(words) if words else None}
     return case["rejection"]
 
 

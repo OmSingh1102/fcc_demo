@@ -57,7 +57,7 @@
         {% for r in rows %}
         <tr id="tv-{{ r.key }}"{% if r.new %} class="new"{% endif %}>
             <td>{{ r.step }}</td>
-            <td class="today">{{ r.today }}</td>
+            <td class="today">{{ r.today }}{% if r.edited %}<br><span class="tag tv-edited" title="The QC lead's words; the default was: {{ r.default }}">the client's words</span>{% endif %}</td>
             <td class="tool">{{ r.tool }}{% if r.new %}<br><span class="badge emerald tv-new">Less work for a person</span>{% endif %}</td>
             <td>{{ r.who }}</td>
             <td class="nowrap-ish">{{ r.cost }}</td>
@@ -66,7 +66,19 @@
         </tbody>
     </table>
     </div>
-    <div class="card-body tiny muted" style="padding:10px 16px">The Today column is the client's process as the review meeting described it; where the client's process differs, it is one line each to correct (fincrime/today_vs_tool.py). The prices are list prices from Settings.</div>
+    <div class="card-body tiny muted" style="padding:10px 16px">The Today column is the client's process{% if today_by %}, as the QC lead corrected it ({{ today_by.by|who }}, {{ today_by.at[:16] }}){% else %} as the review meeting described it{% endif %}; {% if can_edit %}correct it below where the client's process differs{% else %}the QC lead corrects it where the client's process differs{% endif %}. The prices are list prices from Settings.</div>
+    {% if can_edit %}
+    <details class="card-body" id="tv-edit" style="padding:0 16px 14px"><summary class="small strong">Correct the Today column</summary>
+        <form method="post" class="mt-8">
+            {% for r in rows %}
+            <label class="small strong" style="display:block;margin-top:8px">{{ r.step }}
+                <textarea class="textarea small" name="today_{{ r.key }}" rows="2" style="display:block;width:100%;margin-top:4px">{{ r.today }}</textarea></label>
+            {% endfor %}
+            <div class="row mt-8" style="gap:8px"><button class="btn btn-primary btn-sm" type="submit">{{ icon('check') }} Save the Today column</button>
+                <span class="tiny muted">a step emptied goes back to the meeting's description</span></div>
+        </form>
+    </details>
+    {% endif %}
 </div>
 
 {{ who_decides(s, most, nth, 'tv-who') }}

@@ -33,7 +33,7 @@ from fincrime import context as ctx
 
 CHECK = "Seen in another application"
 COMPARES = ("number",)
-MIN_NUMBER = 5                                  # shorter than this is not a document number worth comparing
+MIN_NUMBER = 5                                  # shorter is not a document number worth comparing (the entry's min_number rules)
 
 
 def rule():
@@ -43,6 +43,13 @@ def rule():
         if e.get("compares"):
             return e, list(e["compares"])
     return None, []
+
+
+def min_number():
+    """The shortest document number worth comparing: the entry's min_number,
+    else MIN_NUMBER."""
+    entry, _ = rule()
+    return (entry or {}).get("min_number") or MIN_NUMBER
 
 
 def _is_id(read):
@@ -56,7 +63,7 @@ def number_key(read):
         return None
     f = read.get("fields") or {}
     number = re.sub(r"[\s-]", "", f.get("document_number") or "").upper()
-    if len(number) < MIN_NUMBER:
+    if len(number) < min_number():
         return None
     where = ctx.country(read.get("issuing_country")) or (read.get("issuing_country") or "").strip().upper()
     return read.get("document_type"), where, number

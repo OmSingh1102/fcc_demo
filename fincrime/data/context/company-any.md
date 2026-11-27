@@ -6,6 +6,7 @@ document: Company register extract, Certificate of incorporation
 used_by: reader, checks
 reader_note: a registry's extract or certificate for a company of any country: read the company's name and registration number, its status, the incorporation date, the registered office, its directors and its owners (beneficial owners) with their shares, as printed.
 owner_threshold: 25
+bad_status: dissolved, liquidation, struck off, removed, administration, closed, inactive
 ---
 Source: FATF's beneficial ownership guidance and the EU's anti-money laundering directives, written for the demo; not yet reviewed by compliance.
 
@@ -14,3 +15,6 @@ Source: FATF's beneficial ownership guidance and the EU's anti-money laundering 
 - When nobody passes that line, the senior managing official (a director or the chief executive) is identified instead.
 - A company that no longer trades (dissolved, struck off, in liquidation) cannot be onboarded.
 - Where the country has its own entry (a number format, its registry's bands), that entry decides; this one is the general rule for a country with none.
+
+## A company that cannot be onboarded
+- bad_status above: a status holding one of these words fails the company status check (a country's own entry may give its registry's words; without them, these apply). A status that is neither one of these nor Active goes to an analyst.

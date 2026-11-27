@@ -51,13 +51,16 @@ from markupsafe import Markup, escape
 KIND = "context"
 DIR = Path(__file__).parent / "data" / "context"
 KINDS = (("document", "Documents"), ("names", "Names"), ("addresses", "Addresses"), ("fraud", "Fraud signs"),
-         ("lessons", "Lessons from analysts"), ("company", "Company documents"), ("rules", "Decision rules"))
-USES = (("reader", "the AI reading an ID"), ("decision", "the AI deciding a watchlist hit"), ("checks", "the document checks"))
+         ("lessons", "Lessons from analysts"), ("company", "Company documents"), ("rules", "Decision rules"),
+         ("messages", "Customer messages"))
+USES = (("reader", "the AI reading an ID"), ("decision", "the AI deciding a watchlist hit"), ("checks", "the document checks"),
+        ("customers", "what customers are told"))
 CHECKS = ("verhoeff", "dvla")
 HEADER_KEYS = ("title", "kind", "countries", "document", "used_by", "reader_note", "fields", "number_format", "number_note",
                "number_check", "valid_years", "date_order", "rejects_on", "photo_tips", "compares", "owner_threshold",
                "close_no_hit", "clear_confidence", "clear_needs_dob_differs", "always_person", "risk_high", "risk_medium",
-               "high_risk_countries")
+               "high_risk_countries", "sanctions_words", "pep_words", "adverse_media_words", "fraud_findings", "min_number",
+               "bad_status")
 ID_RE = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 MIN_BODY = 40
 
@@ -227,8 +230,37 @@ def parse(text, entry_id=""):
         if date_order not in postprocess.ORDERS or kind != "document":
             raise ValueError("date_order is for a document entry: day first (03/04/1991 is 3 April) or month first (4 March), "
                              "how the document prints a date in numbers.")
+    fraud_findings = None                           # not said: the console's list (auto_reject.FRAUD)
+    if "fraud_findings" in head:
+        from fincrime import auto_reject           # the findings that can reject
+        fraud_findings = [x.strip() for x in head["fraud_findings"].split(",") if x.strip()]
+        fraud_findings = [] if fraud_findings == ["none"] else fraud_findings
+        allowed = auto_reject.REJECTABLE + ("didit",)
+        bad = [x for x in fraud_findings if x not in allowed]
+        if bad:
+            raise ValueError(f"fraud_findings: {bad[0]} is not a finding that rejects ({', '.join(allowed)}, or none).")
+        if kind != "fraud":
+            raise ValueError("fraud_findings is for a fraud entry: the findings whose rejection tells the customer no reason.")
+    min_number = None
+    if head.get("min_number"):
+        try:
+            min_number = int(head["min_number"])
+        except ValueError:
+            min_number = -1
+        if not 1 <= min_number <= 20 or kind != "fraud":     # it applies while the entry compares (a line of compares)
+            raise ValueError("min_number is for a fraud entry that compares applications: the shortest document number worth "
+                             "comparing, 1 to 20 characters.")
+    bad_status = None
+    if "bad_status" in head:
+        bad_status = [" ".join(x.lower().split()) for x in head["bad_status"].split(",") if x.strip()]
+        if kind != "company" or not bad_status:
+            raise ValueError("bad_status is for a company entry: the words of a company status that cannot be onboarded "
+                             "(dissolved, liquidation …), comma-separated.")
+    if kind == "messages":
+        from fincrime import customer_words        # the headings and the words the console fills in
+        customer_words.validate(body)
     rules = _rules(head, kind)
-    return {**rules, "date_order": date_order, "id": entry_id, "title": title, "kind": kind, "countries": countries, "documents": documents, "used_by": used_by,
+    return {**rules, "date_order": date_order, "fraud_findings": fraud_findings, "min_number": min_number, "bad_status": bad_status, "id": entry_id, "title": title, "kind": kind, "countries": countries, "documents": documents, "used_by": used_by,
             "reader_note": head.get("reader_note", ""), "fields": fields, "rejects_on": rejects_on,
             "photo_tips": head.get("photo_tips", ""), "compares": compares, "owner_threshold": owner_threshold,
             "number_format": number_format, "number_note": head.get("number_note", ""),
@@ -247,7 +279,7 @@ def _rules(head, kind):
     when the entry does not say."""
     from fincrime import decision_rules
     keys = ("close_no_hit", "clear_confidence", "clear_needs_dob_differs", "always_person", "risk_high", "risk_medium",
-            "high_risk_countries")
+            "high_risk_countries") + tuple(decision_rules.CATEGORY_WORDS_KEYS)
     out = {k: None for k in keys}
     given = [k for k in keys if k in head]
     if given and kind != "rules":
@@ -277,6 +309,11 @@ def _rules(head, kind):
         bad = [x for x in out["high_risk_countries"] if x not in COUNTRIES]
         if bad:
             raise ValueError(f"high_risk_countries: {', '.join(bad)} is not a three-letter country code this console knows.")
+    for k in decision_rules.CATEGORY_WORDS_KEYS:
+        if k in head:
+            out[k] = [" ".join(x.lower().split()) for x in head[k].split(",") if x.strip()]
+            if not out[k]:
+                raise ValueError(f"{k}: the words in a watchlist record's category that mean it, comma-separated.")
     return out
 
 
@@ -290,6 +327,9 @@ def template(kind="document"):
     if kind == "rules":
         return ("---\ntitle: \nkind: rules\ncountries: *\nused_by: checks\nclose_no_hit: yes\nclear_confidence: 90\n"
                 "clear_needs_dob_differs: yes\nalways_person: Sanctions, PEP\n---\n## When a case closes without a person\n- \n")
+    if kind == "messages":
+        from fincrime import customer_words
+        return customer_words.template()
     if kind == "company":
         return ("---\ntitle: \nkind: company\ncountries: \ndocument: Company register extract\nused_by: reader, checks\n"
                 "reader_note: \nnumber_format: \nnumber_note: \nowner_threshold: 25\n---\n"
@@ -750,14 +790,17 @@ HOLDS = {"document": "what the document prints and its formats; its number's for
          "company": "what a country's company register extract prints; its company number's format; over what share an owner "
                     "is identified",
          "rules": "the client's decision rules: when a case closes without a person, when a hit may be cleared, which lists always "
-                  "go to a person, how risky a customer is"}
+                  "go to a person, how risky a customer is",
+         "messages": "what customers are told, in the client's words: a photo that could not be used, a file that is not an ID, "
+                     "a rejection"}
 TIED_BY = {"document": "the document type the AI reads, and the country that issued it",
            "names": "the country that issued the ID, and the holder's nationality",
            "addresses": "the country that issued the ID, and the holder's nationality",
            "fraud": "every ID, whatever its country",
            "lessons": "every watchlist hit, or a country's own customers",
            "company": "the country of the business's registry (a KYB case)",
-           "rules": "every case, a country's own rules first"}
+           "rules": "every case, a country's own rules first",
+           "messages": "every customer, a country's own entry first (its customers' language)"}
 
 
 def feeds(entry):
@@ -766,11 +809,11 @@ def feeds(entry):
     if "reader" in entry["used_by"]:
         out.append("read")
     if ("checks" in entry["used_by"] and (entry["countries"] != ["*"] or entry["kind"] == "company")
-            and (entry.get("number_format") or entry.get("number_check") or entry.get("valid_years"))):
+            and (entry.get("number_format") or entry.get("number_check") or entry.get("valid_years") or entry.get("bad_status"))):
         out.append("checks")
-    if entry.get("rejects_on"):
+    if entry.get("rejects_on") or entry.get("fraud_findings") is not None or entry["kind"] == "messages":
         out.append("reject")
-    if entry.get("photo_tips"):
+    if entry.get("photo_tips") or entry["kind"] == "messages":
         out.append("photo")
     if entry.get("compares"):
         out.append("across")
@@ -802,7 +845,13 @@ def _facts(entry):
     elif entry["kind"] == "document" and entry.get("rejects_on") == []:
         out.append("rejects on nothing by itself")
     if entry.get("compares"):
-        out.append("compares: the document number")
+        out.append("compares: the document number" + (f" ({entry['min_number']} characters or more)" if entry.get("min_number") else ""))
+    if entry.get("fraud_findings"):
+        out.append("the customer is told no reason for: " + ", ".join(auto_reject.SHORT.get(k, "Didit's decline") for k in entry["fraud_findings"]))
+    if entry.get("bad_status"):
+        out.append("cannot be onboarded: " + ", ".join(entry["bad_status"]))
+    if entry["kind"] == "messages":
+        out.append("the words to the customer: a new photo, a rejection")
     if entry.get("owner_threshold") is not None:
         out.append(f"owners over {entry['owner_threshold']}% are identified")
     if entry.get("clear_confidence") is not None:
@@ -812,6 +861,10 @@ def _facts(entry):
         out.append("always a person: " + ", ".join(entry["always_person"]))
     if entry.get("risk_high"):
         out.append(f"{len(entry['risk_high'])} high and {len(entry.get('risk_medium') or [])} medium risk factors")
+    words = [f"{k.replace('_words', '').replace('_', ' ')}: {', '.join(entry[k])}" for k in ("sanctions_words", "pep_words", "adverse_media_words")
+             if entry.get(k)]
+    if words:
+        out.append("a record's category means " + "; ".join(words))
     return out
 
 

@@ -9,6 +9,7 @@
     <ul class="reject-why">{% for r in rj.reasons %}<li><b>{{ r.label }}</b>{% if r.detail %}<div class="tiny muted">{{ r.detail }}</div>{% endif %}</li>{% endfor %}</ul>
     <div class="tiny muted">What the customer is told{% if rj.fraud %} (a fraud reason: never what gave it away){% endif %}:</div>
     <blockquote class="photo-msg" id="rejection-message">{{ rj.message }}</blockquote>
+    {% if rj.words or rj.fraud_entry %}<div class="tiny" id="rejection-words-source">{% if rj.words %}The wording: <a href="{{ url_for('context_entry', entry_id=rj.words.entry) }}">{{ rj.words.title }}</a> ({{ rj.words.version }}){% endif %}{% if rj.words and rj.fraud_entry %} · {% endif %}{% if rj.fraud_entry %}what counts as fraud: <a href="{{ url_for('context_entry', entry_id=rj.fraud_entry.entry) }}">{{ rj.fraud_entry.title }}</a> ({{ rj.fraud_entry.version }}){% endif %}</div>{% endif %}
     <form method="post" action="{{ url_for('scan_reopen', scan_id=s.id) }}" id="rejection-reopen"
           onsubmit="return confirm('Reopen the case for a person? It is screened, its hits go to the AI, and a person decides; it is not rejected again.');">
         {% if back %}<input type="hidden" name="back" value="{{ back }}">{% endif %}

@@ -31,6 +31,11 @@ FACTORS = {"sanctions": "a sanctions record not cleared", "pep": "a PEP record n
            "seen_elsewhere": "its document on another person's application", "fake_reported": "reported as a fake ID",
            "check_failed": "an ID check failed", "high_risk_country": "a high-risk country (issuing or nationality)"}
 LEVELS = ("High", "Medium", "Low")
+# The words in a watchlist record's category that make it a sanctions, PEP or adverse-media record: the risk
+# entry's (sanctions_words, pep_words, adverse_media_words); these when it does not say. A screening vendor
+# names its lists its own way ("SIP", "Enforcement", "Politically exposed"): the client's entry says how.
+CATEGORY_WORDS = {"sanctions": ["sanction"], "pep": ["pep"], "adverse_media": ["adverse"]}
+CATEGORY_WORDS_KEYS = {"sanctions_words": "sanctions", "pep_words": "pep", "adverse_media_words": "adverse_media"}
 
 
 def _codes(case):
@@ -85,20 +90,28 @@ def risk_entry(case=None):
     return _entry(case, ("risk_high", "risk_medium"))
 
 
+def category_words(entry=None):
+    """{factor: [words]}: the words in a record's category that make it a
+    sanctions, PEP or adverse-media record, the entry's over the defaults."""
+    out = {k: list(v) for k, v in CATEGORY_WORDS.items()}
+    for key, factor in CATEGORY_WORDS_KEYS.items():
+        if entry and entry.get(key):
+            out[factor] = list(entry[key])
+    return out
+
+
 def factors(case, entry=None):
     """The factors present on the case: [(key, label)]."""
     found = set()
+    words = category_words(entry)
     for h in (case.get("screening") or {}).get("hits") or []:
         res = (h.get("resolution") or {}).get("status")
         if res == "False positive":
             continue
         cat = (h.get("category") or "").lower()
-        if "sanction" in cat:
-            found.add("sanctions")
-        if "pep" in cat:
-            found.add("pep")
-        if "adverse" in cat:
-            found.add("adverse_media")
+        for factor, said in words.items():
+            if any(w in cat for w in said):
+                found.add(factor)
         found.add({"True match": "true_match", "Possible match": "possible_match"}.get(res, "open_hit"))
     from fincrime import across                    # across imports the context layer too
     if across.flagged(case):
