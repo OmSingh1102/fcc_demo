@@ -394,4 +394,22 @@ curl "{{ api_base }}/cases?reference=CUST-1042" -H "X-API-Key: &lt;key&gt;"</pre
         {% endfor %}
     </div>
 </div>
+
+{% if reset_counts %}{% set n_cases, n_businesses = reset_counts %}
+<div class="card mt-12" id="settings-reset">
+    <div class="card-head"><div><div class="card-title">Reset the demo</div>
+        <div class="card-sub">empties the sandbox for the next run: deletes every case and every business, and their images. The knowledge, its versions and lessons, the SOP versions and these settings stay</div></div></div>
+    <div class="card-body">
+        <div class="small">Now: <b>{{ n_cases }}</b> case{{ '' if n_cases == 1 else 's' }} and <b>{{ n_businesses }}</b> business{{ '' if n_businesses == 1 else 'es' }}.</div>
+        {% if can_edit %}
+        <form method="post" action="{{ url_for('reset_demo') }}" class="mt-8" style="margin-bottom:0"
+              onsubmit="return confirm('Reset the demo? {{ n_cases }} case(s) and {{ n_businesses }} business(es), and their images, are deleted and cannot be brought back. The knowledge and the settings stay.')">
+            <button type="submit" class="btn btn-outline btn-sm" id="settings-reset-button"{% if not (n_cases or n_businesses) %} disabled title="Nothing to delete"{% endif %}>{{ icon('refresh-cw') }} Reset the demo</button>
+        </form>
+        {% else %}
+        <div class="small muted mt-8">Only the QC lead resets the demo.</div>
+        {% endif %}
+    </div>
+</div>
+{% endif %}
 {% endblock %}

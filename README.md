@@ -520,7 +520,9 @@ direction: the product is the knowledge layer, not another case workflow.
 The menu says so: *The knowledge* (What the AI knows, How it learns,
 Screening SOP, Context API, Does it help?) comes first; Cases, Businesses,
 How it works, Today vs our tool and AI QA sit under *See it at work*, a
-sandbox. Any workflow or AI agent the client already has asks the layer with
+sandbox. The top bar carries no "Case Management" tab, the logo opens What
+the AI knows, and Reset demo is a card on Settings for the QC lead (the
+other books keep it in the header). Any workflow or AI agent the client already has asks the layer with
 an intake key: `POST /api/v1/context/resolve` with an ID as it read it
 answers the entries that match, the document's rules and findings, what
 would reject it and which entry says so, the photo tip, what a hit decision

@@ -666,12 +666,14 @@ def _inject_nav():
         "tenants": vocab.TENANTS,
         "tenant": _tenant() if signed_in else "ttlive",
         "analyst_tenants": a.get("tenants") or ["ttlive"],
-        "top_tabs": [dict(t, endpoint=_home_endpoint(), active=True) for t in TOP_TABS],
+        # The ID screening demo leads with the knowledge: no "Case Management" tab, the logo opens
+        # what the AI knows, and the reset sits on Settings for the QC lead, not on every page.
+        "top_tabs": [] if CASE_BOOK == "screening" else [dict(t, endpoint=_home_endpoint(), active=True) for t in TOP_TABS],
         "side_nav": _side_nav() if signed_in else [],
         "role_label": " / ".join(a.get("roles", [])),
         "user_initials": initials(a.get("name", "")),
-        "home_url": url_for(_home_endpoint()) if signed_in else url_for("portal"),
-        "demo_mode": DEMO_MODE,
+        "home_url": _landing_url() if signed_in else url_for("portal"),
+        "demo_mode": DEMO_MODE and CASE_BOOK != "screening",
         "switch_users": ANALYSTS if (DEMO_MODE and signed_in) else [],
         "all_analysts": ANALYSTS,
         "status_tone": vocab.STATUS_TONE,
@@ -3741,7 +3743,8 @@ def screening_settings():
             session.clear()
             return redirect(url_for("login"))
         return redirect(url_for("screening_settings"))
-    return render_template("screening_settings.html", s=s, wc=s["world_check"], secret_shown=_masked(s["world_check"]["api_secret"]),
+    return render_template("screening_settings.html", reset_counts=(len(_scans()), len(_businesses())) if DEMO_MODE and CASE_BOOK == "screening" else None,
+                           s=s, wc=s["world_check"], secret_shown=_masked(s["world_check"]["api_secret"]),
                            wh=s["webhook"], wh_secret_shown=_masked(s["webhook"].get("secret", "")), wh_live=outbound.configured(s["webhook"]),
                            wh_test_url=url_for("api_webhook_test", _external=True), deliveries=_recent_deliveries(), inbox=_inbox()[:5],
                            wh_header=outbound.HEADER,
@@ -4208,6 +4211,9 @@ def reset_demo():
     if not DEMO_MODE:
         abort(404)
     if CASE_BOOK == "screening":            # its cases and their images; the SOP versions and settings stay
+        if "QC" not in _levels():           # from Settings, the QC lead's: one click empties the sandbox
+            flash("Only the QC lead resets the demo, from Settings.", "error")
+            return redirect(url_for("screening_settings"))
         scans = _scans()
         for rec in scans:
             try:

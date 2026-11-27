@@ -1342,9 +1342,23 @@ class ScreeningBookPageTests(unittest.TestCase):
         c = self.client()
         self.upload(c, a_read())
         fcc.SCREEN_SETTINGS["examples"] = 2
-        c.post("/reset")
+        page = c.post("/reset", follow_redirects=True).data.decode("utf-8")    # an analyst may not: the QC lead's, from Settings
+        self.assertIn("Only the QC lead resets the demo", page)
+        self.assertEqual(len(StateStore.records("scan")), 1)
+        qc = self.client("leah.fernandez")
+        settings = qc.get("/screening/settings").data.decode("utf-8")
+        self.assertIn('id="settings-reset-button"', settings)
+        self.assertIn("<b>1</b> case and", settings)
+        self.assertNotIn('id="settings-reset-button"', c.get("/screening/settings").data.decode("utf-8"))
+        qc.post("/reset")
         self.assertEqual(StateStore.records("scan"), [])
         self.assertEqual(fcc.SCREEN_SETTINGS["examples"], 2)
+
+    def test_top_bar_leads_with_the_knowledge(self):
+        page = self.client().get("/scan").data.decode("utf-8")
+        self.assertNotIn("Case Management", page)                                # no workflow tab on top
+        self.assertNotIn("Reset demo</button>", page)                             # the reset is on Settings, not every page
+        self.assertIn('class="brand" href="/context"', page)                       # the logo opens what the AI knows
 
 
 if __name__ == "__main__":

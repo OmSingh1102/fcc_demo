@@ -11,15 +11,16 @@ About 15 minutes, plus questions. The one line to land:
    - **"Screen on": the stand-in** (it is now). The watchlist samples hit its records.
    - **Didit's "Verify every uploaded ID": off** (it is now). Didit declines every drawn sample ID.
    - **Auto-verify: untick "and Didit approved this very document"** (it is ticked now). Otherwise, with Didit off, the clean passport waits for a person instead of closing by itself. Tick it again after the demo if you want it back.
-3. **Upload four samples in advance** (Cases → "Or a sample ID", click a tile). Each read takes 10 to 30 seconds and costs a few cents on LLM Foundry:
+3. **Optional: start from an empty Cases list.** Settings → *Reset the demo* (bottom of the page, as Leah). It deletes every case and business and their images, the ones there now included, and cannot be undone. The knowledge, lessons and settings stay.
+4. **Upload four samples in advance** (Cases → "Or a sample ID", click a tile). Each read takes 10 to 30 seconds and costs a few cents on LLM Foundry:
    - **Clean passport**: passes every check, matches no record, closes by itself.
    - **A sanctions match, among namesakes**: a hit the AI suggests on; a person always decides sanctions.
    - **A screenshot of a passport on a screen**: rejected by itself.
    - **Expired passport**: rejected by itself, with the customer told why.
 
    Keep **Another person with the clean passport's number** to upload live.
-4. **Correct the Today column** on Today vs our tool (as Leah) if you know how the client's team works today. It currently holds my wording from the review meeting.
-5. **Don't run** "Does it help?" or a proof-set run in the meeting. They are paid runs, and the results are already on the page.
+5. **Correct the Today column** on Today vs our tool (as Leah) if you know how the client's team works today. It currently holds my wording from the review meeting.
+6. **Don't run** "Does it help?" or a proof-set run in the meeting. They are paid runs, and the results are already on the page.
 
 ## 1. What the AI knows (3 min)
 
