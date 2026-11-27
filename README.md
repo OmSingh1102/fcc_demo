@@ -666,8 +666,15 @@ document prints, now a `fields` line in each document entry of the context
 layer and given to the reader, is a start, not the whole list; and
 `derived`, the values it works out (age, years valid, ISO codes, a one-line
 name split). Then code, not the AI: dates the AI gave in the document's own
-format become YYYY-MM-DD before the checks run (month first in the US; the
-answer is kept as `as_read`); the code works out again what it can (age,
+format become YYYY-MM-DD before the checks run (the answer is kept as
+`as_read`); each date is held to how the AI says it was printed
+(`dates_as_printed`), and a print that reads two ways (03/04/1991) is put in
+order by the MRZ, else by another date on the document with a day over 12,
+else by the `date_order` of the document's context entry (or of the
+country's other documents: a US passport follows the US licence's month
+first); when none says, the date is marked unsure (`date_order` on the
+read, the check *Printed dates*, under the "unsure" rule on Settings) and a
+person looks, never a silent guess; the code works out again what it can (age,
 days to expiry, years valid, ISO codes, the number without spaces, the
 MRZ's own number, dates, sex and nationality) and holds the AI's values to
 it (agrees, or differs and the code's is kept); and the fields the context

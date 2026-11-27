@@ -4,6 +4,7 @@ kind: document
 countries: VNM
 document: Passport
 used_by: reader, decision, checks
+date_order: day first
 reader_note: the name prints family name first with diacritics (NGUYỄN VĂN AN) and without them in the MRZ; the holder's 12-digit personal identification number is printed on the data page; dates DD/MM/YYYY; runs 10 years for holders 14 and over and 5 years under 14.
 fields: Full name, Document number, Nationality, Date of birth, Place of birth, Sex, Personal / national number, Date of issue, Date of expiry, Issuing authority
 valid_years: 5, 10

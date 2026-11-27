@@ -55,7 +55,7 @@ KINDS = (("document", "Documents"), ("names", "Names"), ("addresses", "Addresses
 USES = (("reader", "the AI reading an ID"), ("decision", "the AI deciding a watchlist hit"), ("checks", "the document checks"))
 CHECKS = ("verhoeff", "dvla")
 HEADER_KEYS = ("title", "kind", "countries", "document", "used_by", "reader_note", "fields", "number_format", "number_note",
-               "number_check", "valid_years", "rejects_on", "photo_tips", "compares", "owner_threshold",
+               "number_check", "valid_years", "date_order", "rejects_on", "photo_tips", "compares", "owner_threshold",
                "close_no_hit", "clear_confidence", "clear_needs_dob_differs", "always_person", "risk_high", "risk_medium",
                "high_risk_countries")
 ID_RE = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
@@ -221,8 +221,14 @@ def parse(text, entry_id=""):
             raise ValueError("compares is for a fraud entry: what every new ID is compared on with the other applications.")
         if "checks" not in used_by:
             raise ValueError("The entry compares applications (compares): add checks to used_by.")
+    date_order = " ".join(head.get("date_order", "").lower().split())
+    if date_order:
+        from fincrime.documents import postprocess  # the orders post-processing knows
+        if date_order not in postprocess.ORDERS or kind != "document":
+            raise ValueError("date_order is for a document entry: day first (03/04/1991 is 3 April) or month first (4 March), "
+                             "how the document prints a date in numbers.")
     rules = _rules(head, kind)
-    return {**rules, "id": entry_id, "title": title, "kind": kind, "countries": countries, "documents": documents, "used_by": used_by,
+    return {**rules, "date_order": date_order, "id": entry_id, "title": title, "kind": kind, "countries": countries, "documents": documents, "used_by": used_by,
             "reader_note": head.get("reader_note", ""), "fields": fields, "rejects_on": rejects_on,
             "photo_tips": head.get("photo_tips", ""), "compares": compares, "owner_threshold": owner_threshold,
             "number_format": number_format, "number_note": head.get("number_note", ""),
@@ -278,7 +284,7 @@ def template(kind="document"):
     """A new entry's starting text."""
     if kind == "document":
         return ("---\ntitle: \nkind: document\ncountries: \ndocument: Passport\nused_by: reader, decision, checks\n"
-                "reader_note: \nfields: \nnumber_format: \nnumber_note: \nvalid_years: \n"
+                "reader_note: \nfields: \ndate_order: \nnumber_format: \nnumber_note: \nvalid_years: \n"
                 "rejects_on: expired, mrz_differs, image_signs\nphoto_tips: \n---\n"
                 "## How to recognise it\n- \n\n## What it prints\n- \n\n## Rules\n- \n\n## Signs of a fake\n- \n")
     if kind == "rules":
@@ -446,6 +452,7 @@ def reader_block():
         if e["reader_note"]:
             learned = learned_lines(e["body"])         # the analysts' lessons on reading it (fincrime/lessons)
             lines.append(f"- {e['title']}: {e['reader_note']}" + (f" Prints: {', '.join(e['fields'])}." if e.get("fields") else "")
+                         + (f" Dates in numbers: {e['date_order']}." if e.get("date_order") else "")
                          + (" Learned from cases: " + " ".join(x[2:] for x in learned) if learned else ""))
         else:
             lines.append(f"- {e['title']}:\n" + "\n".join("  " + x for x in e["body"][:3000].splitlines() if x.strip()))
@@ -788,6 +795,8 @@ def _facts(entry):
                              ("validity", entry.get("valid_years"))) if on]
     if rules and "checks" in feeds(entry):
         out.append("rules: " + ", ".join(rules))
+    if entry.get("date_order"):
+        out.append(f"dates {entry['date_order']}")
     if entry.get("rejects_on"):
         out.append("rejects on: " + ", ".join(auto_reject.SHORT[k] for k in entry["rejects_on"]))
     elif entry["kind"] == "document" and entry.get("rejects_on") == []:

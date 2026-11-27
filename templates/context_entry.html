@@ -42,6 +42,7 @@
             <div class="card-body"><dl class="ctx-rules" style="margin:0">
                 {% if entry.reader_note %}<dt>The AI reading an ID is told</dt><dd>{{ entry.title }}: {{ entry.reader_note }}</dd>{% endif %}
                 {% if entry.fields %}<dt>What it prints (the AI's starting list, not the whole list)</dt><dd id="ctx-fields">{{ entry.fields|join(', ') }}<div class="tiny muted">Post-processing lists any of them not read on a case (a note).</div></dd>{% endif %}
+                {% if entry.date_order %}<dt>Dates in numbers</dt><dd id="ctx-date-order">{{ entry.date_order|capitalize }}: 03/04/1991 is {{ '3 April' if entry.date_order == 'day first' else '4 March' }} 1991<div class="tiny muted">Post-processing puts a date that reads two ways in this order (after the MRZ and the document's other dates); with no order known, the date is marked unsure.</div></dd>{% endif %}
                 {% if entry.number_format %}<dt>Number format (checked)</dt><dd>{{ entry.number_note or 'as the pattern says' }} <div class="tiny muted"><code>{{ entry.number_format }}</code></div></dd>{% endif %}
                 {% if entry.number_check == 'verhoeff' %}<dt>Check digit (checked)</dt><dd>Verhoeff: the number's last digit</dd>{% elif entry.number_check == 'dvla' %}<dt>Date of birth in the number (checked)</dt><dd>DVLA: characters 6 to 11 carry the holder's date of birth</dd>{% endif %}
                 {% if entry.valid_years %}<dt>Years from issue to expiry (checked)</dt><dd>{% for lo, hi in entry.valid_years %}{{ '%g'|format(lo) }}{% if hi != lo %} to {{ '%g'|format(hi) }}{% endif %}{% if not loop.last %}, {% endif %}{% endfor %} years</dd>{% endif %}
@@ -95,6 +96,7 @@
                 <li><code>used_by</code>: reader (the AI reading an ID), decision (the AI deciding a watchlist hit), checks (the rules below).</li>
                 <li><code>reader_note</code>: one line the reader is given; without it the reader gets the whole entry.</li>
                 <li><code>fields</code> (a document entry): what the document prints, comma-separated (Surname, Given names, Place of issue …): the reader's starting list, never the whole list; post-processing notes those not read.</li>
+                <li><code>date_order</code> (a document entry): day first or month first, how it prints a date in numbers; a country's other documents follow it when theirs says nothing. Without one, a date such as 03/04/1991 is marked unsure.</li>
                 <li><code>number_format</code>: the number's pattern (a regular expression, spaces and dashes removed first); <code>number_note</code>: the same in words. <code>number_check</code>: verhoeff (Aadhaar's check digit) or dvla (a UK driver number carries the date of birth). <code>valid_years</code>: years from issue to expiry, such as 5, 10-10.75.</li>
             </ul>
         </details>

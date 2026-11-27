@@ -77,6 +77,9 @@ EXTRA_HELP = ("every other field the document prints that is not one of the fiel
               "and file number, a licence's class, restrictions, height or eye colour): the label as printed (the English one when "
               "it prints two languages) and the value as printed. The list of what a document prints that you are given is a guide, "
               "not the whole list: add whatever else is printed. [] when there is nothing more; never the MRZ, never a field twice.")
+DATES_HELP = ("each of the three dates exactly as the document prints it, before you turn it into YYYY-MM-DD (03/04/1991, "
+              "14 MAR 1991, 14.03.1991); empty when the document prints none. Code holds your YYYY-MM-DD to it: a print "
+              "whose day and month could be either way is put in order by the MRZ, another date or the context layer, or marked unsure.")
 DERIVED_HELP = ("values you work out from what is printed rather than read off it, each with the field(s) it comes from: age "
                 "(whole years on today's date), years_valid (issue to expiry), issuing_country_code and nationality_code (ISO 3166 "
                 "alpha-3); when the document prints the name on one line, surname and given_names as you would split them; and any "
@@ -86,6 +89,7 @@ SYSTEM = """You read one photo or scan of an identity document for a KYC onboard
 
 - document_type: the kind of document; issuing_country: the country (or state, for a US driving licence: "United States (California)") that issued it.
 - fields: each value exactly as printed, in Latin script, keeping diacritics (NGUYỄN, not NGUYEN). Empty when the document does not print it or it is not legible. full_name: the holder's name in the order the document prints it. Dates as YYYY-MM-DD (a US document prints MM/DD/YYYY; elsewhere DD/MM/YYYY is usual: read the document's own format). sex: M, F or X as printed. nationality: as printed (a code such as IND or a word).
+- dates_as_printed: """ + DATES_HELP + """
 - mrz: the machine-readable lines exactly as printed, one string per line, with every < filler; [] when there is none.
 - uncertain: the names of the fields you read but are not sure of (a character you could not make out, glare over a digit).
 - readable: false when the photo is too poor to read the document's main fields. problems: what spoils the photo, from the list; [] for a good photo. A slight angle or a scan is fine.
@@ -97,7 +101,7 @@ SYSTEM = """You read one photo or scan of an identity document for a KYC onboard
 SCHEMA = {
     "type": "object", "additionalProperties": False,
     "required": ["document_type", "issuing_country", "readable", "problems", "altered", "image_signs", "fields", "mrz", "uncertain",
-                 "note", "extra_fields", "derived", "review"],
+                 "note", "extra_fields", "derived", "review", "dates_as_printed"],
     "properties": {
         "document_type": {"type": "string", "enum": list(DOC_TYPES)},
         "issuing_country": {"type": "string"},
@@ -107,6 +111,9 @@ SCHEMA = {
         "image_signs": {"type": "array", "description": IMAGE_HELP, "items": {"type": "string", "enum": list(IMAGE_SIGNS)}},
         "fields": {"type": "object", "additionalProperties": False, "required": [k for k, _ in FIELDS],
                    "properties": {k: {"type": "string"} for k, _ in FIELDS}},
+        "dates_as_printed": {"type": "object", "additionalProperties": False, "description": DATES_HELP,
+                             "required": list(postprocess.DATE_FIELDS),
+                             "properties": {k: {"type": "string"} for k in postprocess.DATE_FIELDS}},
         "mrz": {"type": "array", "items": {"type": "string"}},
         "uncertain": {"type": "array", "items": {"type": "string"}},
         "note": {"type": "string"},
@@ -156,7 +163,12 @@ def _model_read(jpeg, model, system=None):
                         "from": str(x.get("from") or "").strip()[:200]}
                        for x in (read.get("derived") or []) if isinstance(x, dict)
                        and str(x.get("name") or "").strip() and str(x.get("value") or "").strip()][:20]
-    postprocess.clean(read)                         # the AI's dates in the document's format, as YYYY-MM-DD (as_read keeps them)
+    printed = read.get("dates_as_printed")
+    if isinstance(printed, dict):                   # how each date is printed: post-processing holds the AI's YYYY-MM-DD to it
+        read["dates_as_printed"] = {k: str(printed.get(k) or "").strip()[:40] for k in postprocess.DATE_FIELDS}
+    else:
+        read.pop("dates_as_printed", None)
+    postprocess.clean(read)                         # the AI's dates as YYYY-MM-DD (as_read keeps them), put in order or marked unsure
     read["altered"] = read.get("altered") is True
     read["image_signs"] = [x for x in dict.fromkeys(read.get("image_signs") or []) if x in IMAGE_SIGNS]
     review = read.get("review")
@@ -207,7 +219,7 @@ RULES = (
     ("altered", "The reader sees signs of editing: a field covered on purpose, a pasted portrait, digits in another font", "warn"),
     ("image_signs", "The image is not a camera photo of the document: a screen capture, a printed copy, a photo of a photo", "warn"),
     ("fields_missing", "Name, date of birth or document number not read", "warn"),
-    ("uncertain", "A field the reader is unsure of", "warn"),
+    ("uncertain", "A field the reader is unsure of, or a printed date whose day and month could be either way", "warn"),
     ("expired", "The document has expired", "fail"),
     ("expiry_unreadable", "The expiry date is not a readable date", "warn"),
     ("under_age", "The holder is under the age limit", "warn"),
@@ -331,6 +343,9 @@ def checks(read, today=None, min_age=18, rules=None):
         elif read.get("uncertain"):
             names = [FIELD_LABEL.get(u, u) for u in read["uncertain"]]
             add("Fields the model is unsure of", rule["uncertain"], ", ".join(names) + ": check them against the image.")
+        unsure_dates = [d for d in read.get("date_order") or [] if d.get("unsure")]
+        if unsure_dates and not off("uncertain"):  # 03/04/1991 with nothing to say which comes first (documents/postprocess)
+            add(DATES_CHECK, rule["uncertain"], " ".join(d["detail"] for d in unsure_dates))
         exp = _iso(f.get("date_of_expiry"))
         if off("expired", "expiry_unreadable"):
             add("Expiry", OFF, "")
@@ -381,6 +396,7 @@ def checks(read, today=None, min_age=18, rules=None):
 
 
 CONTEXT_CHECK = "Context layer rules"
+DATES_CHECK = "Printed dates"
 ALTERED_CHECK = "Signs of editing"
 IMAGE_CHECK = "Image checks"
 

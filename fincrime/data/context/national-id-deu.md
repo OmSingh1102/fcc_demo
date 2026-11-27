@@ -4,6 +4,7 @@ kind: document
 countries: DEU
 document: National ID card
 used_by: reader, decision, checks
+date_order: day first
 reader_note: credit-card size; the front has the photo, name, birth name (GEB. if it differs), date and place of birth, nationality DEUTSCH, expiry and the 9-character card number; the back has the address, height, eye colour and a 3-line MRZ (TD1) whose nationality code is D, not DEU; dates DD.MM.YYYY.
 fields: Document number, Surname, Given names, Date of birth, Place of birth, Nationality, Date of expiry, Address
 number_format: [CFGHJKLMNPRTVWXYZ0-9]{9}

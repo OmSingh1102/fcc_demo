@@ -4,6 +4,7 @@ kind: document
 countries: GBR
 document: Driving licence
 used_by: reader, decision, checks
+date_order: day first
 reader_note: a pink photocard issued by the DVLA (Northern Ireland: DVA); fields are numbered as on every EU-format licence (1 surname, 2 given names, 3 date and place of birth, 4a issue date, 4b expiry date, 4c issuing authority, 5 driver number, 8 address, 9 categories); dates DD.MM.YYYY; no MRZ.
 fields: Document number, Surname, Given names, Date of birth, Place of birth, Date of issue, Date of expiry, Issuing authority, Address
 number_format: [A-Z9]{5}[0-9]{6}[A-Z9]{2}[0-9][A-Z0-9]{2}([0-9]{2})?

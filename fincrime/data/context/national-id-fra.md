@@ -4,6 +4,7 @@ kind: document
 countries: FRA
 document: National ID card
 used_by: reader, decision, checks
+date_order: day first
 reader_note: two designs are in use: the credit-card size card since 2021 (a 9-character number, a 3-line MRZ on the back) and the older laminated card (a 12-digit number, a 2-line MRZ of 36 characters, not the passport format); the married name is printed as "ép." (épouse) or "Nom d'usage" beside the birth surname; dates DD MM YYYY.
 fields: Document number, Surname, Given names, Sex, Date of birth, Place of birth, Nationality, Date of expiry
 number_format: [0-9]{12}|[A-Z0-9]{9}

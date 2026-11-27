@@ -15,6 +15,7 @@
             {% if c.agree %}<span class="badge emerald">AI agrees on {{ c.agree }}</span>{% endif %}
             {% if c.differ %}<span class="badge amber">AI differs on {{ c.differ }}</span>{% endif %}
             {% if c.missing %}<span class="badge amber">{{ c.missing }} listed, not read</span>{% endif %}
+            {% if c.unsure_dates %}<span class="badge amber">{{ c.unsure_dates }} date order unsure</span>{% endif %}
         </div>
     </div>
     <div class="tbl-scroll">
@@ -22,7 +23,7 @@
         <thead><tr><th>Field</th><th>Value</th><th>Source</th><th>Post-processing</th></tr></thead>
         <tbody>
         {% for r in x.fields %}<tr><td>{{ r.label }}</td><td class="strong">{{ r.value }}</td><td><span class="tag">Printed</span></td>
-            <td class="small muted">{% if r.as_read %}The AI gave "{{ r.as_read }}": turned into YYYY-MM-DD{% else %}-{% endif %}</td></tr>{% endfor %}
+            <td class="small muted">{% if r.order and r.order.unsure %}<span class="badge amber">day and month unsure</span> {{ r.order.detail }}{% elif r.order %}Printed "{{ r.order.printed }}", which reads two ways: {{ r.order.order }}, by {{ r.order.by }}{% if r.as_read %}; the AI gave "{{ r.as_read }}", code corrected it{% endif %}{% elif r.as_read %}The AI gave "{{ r.as_read }}": turned into YYYY-MM-DD{% else %}-{% endif %}</td></tr>{% endfor %}
         {% for r in x.extra %}<tr class="x-extra"><td>{{ r.label }}</td><td class="strong">{{ r.value }}</td><td><span class="tag" title="Printed on the document, though not one of the standard fields">Printed · beyond the list</span></td>
             <td class="small muted">-</td></tr>{% endfor %}
         {% for d in x.derived %}<tr class="x-derived"><td>{{ d.label }}</td><td class="strong">{{ d.value }}</td><td><span class="tag">{{ 'MRZ, by code' if d.source == 'mrz' else 'Worked out by code' }}</span></td>

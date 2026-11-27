@@ -4,6 +4,7 @@ kind: document
 countries: USA
 document: Driving licence, National ID card
 used_by: reader, decision
+date_order: month first
 reader_note: issued by a state (name the state); no MRZ, a PDF417 barcode on the back; dates MM/DD/YYYY; the number's format and the validity (often 4 to 8 years, ending on a birthday) are each state's own; a star marks a REAL ID; cards of holders under 21 are often vertical.
 fields: Document number, Surname, Given names, Address, Date of birth, Date of issue, Date of expiry, Sex, Height, Eye colour
 rejects_on: expired, image_signs

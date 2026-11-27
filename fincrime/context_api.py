@@ -22,7 +22,7 @@ the same version. app.py serves it under /api/v1/context (the intake API's
 keys) and on the Context API page.
 """
 from fincrime import across, auto_reject, context as ctx, decision_rules, kyb
-from fincrime.documents import id_scan
+from fincrime.documents import id_scan, postprocess
 
 FIELDS = [k for k, _ in id_scan.FIELDS]
 
@@ -45,7 +45,7 @@ def entry(entry_id):
     e = ctx.get(entry_id)
     if not e:
         return None
-    head = {k: e.get(k) for k in ("reader_note", "fields", "number_format", "number_note", "number_check", "valid_years",
+    head = {k: e.get(k) for k in ("reader_note", "fields", "date_order", "number_format", "number_note", "number_check", "valid_years",
                                   "rejects_on", "photo_tips", "compares", "owner_threshold") if e.get(k) not in (None, "", [])}
     return dict(summary(e), rules=head, knowledge=e["body"], context_version=ctx.version(),
                 versions=[{"version": v.get("n", 1), "by": v.get("by", ""), "at": v.get("at", ""), "note": v.get("note", ""),
@@ -92,6 +92,9 @@ def resolve(body, settings):
         "matched": [{"entry": e["id"], "title": e["title"], "kind": e["kind"], "feeds": ctx.feeds(e)} for e in found],
         "document": ({"entry": _cite(doc), "reader_note": doc.get("reader_note", ""), "prints": doc.get("fields") or [],
                       "photo_tip": doc.get("photo_tips", "")} if doc else None),
+        "dates": (lambda order, e: {"order": order, "entry": _cite(e)} if order else
+                  {"order": "", "entry": None, "note": "The context layer gives no date order for this document or country: a date "
+                                                       "printed 03/04/1991 is marked unsure."})(*postprocess.known_order(read)),
         "rules": ({"entry": _cite(rules_entry), "passed": passed, "findings": findings} if rules_entry
                   else {"entry": None, "note": "The context layer has no rules yet for this document type and country."}),
         "rejection": {"decided_by": source if source.get("settings") else {"entry": source},

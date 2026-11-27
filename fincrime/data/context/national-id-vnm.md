@@ -4,6 +4,7 @@ kind: document
 countries: VNM
 document: National ID card
 used_by: reader, decision, checks
+date_order: day first
 reader_note: 12-digit personal identification number (digits 1-3 the province code, digit 4 the sex and century, digits 5-6 the birth year's last two digits); valid until the 25th, 40th or 60th birthday and with no expiry after 60; a three-line MRZ on the back; the name family-name first with diacritics.
 fields: Document number, Full name, Date of birth, Sex, Nationality, Place of origin, Place of residence, Date of expiry
 number_format: [0-9]{12}

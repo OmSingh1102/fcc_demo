@@ -598,6 +598,7 @@ _READ_CHECKS = {"Identity document": "It is an identity document", "Photo": "Pho
                 "Main fields": "Name, date of birth and number read", "Fields the model is unsure of": "No field the reader is unsure of"}
 _DOC_CHECKS = {"Expiry": "Not expired", "Printed fields against the MRZ": "Printed details match the MRZ",
                "MRZ": "Machine-readable zone (MRZ)"}
+DATES_RULE = "Each date's day and month in the right order"
 RULE_EFFECT = {"fail": "Fail: the case never closes by itself", "warn": "Check: a person looks", "info": "Note only"}
 
 
@@ -664,6 +665,15 @@ def checklist(case, settings):
                          else _row(_READ_CHECKS["Fields the model is unsure of"], "ok", "None.", reader))
         state, detail = postprocess.row(case.get("extracted") or postprocess.process(read))
         read_rows.append(_row("The AI's JSON post-processed by code", state, detail, "Code, on the AI's JSON"))
+        c, orders = found.get(id_scan.DATES_CHECK), read.get("date_order") or []
+        if c:
+            read_rows.append(_row(DATES_RULE, c["state"], c["detail"], "Code, on the AI's JSON"))
+        elif any(d.get("unsure") for d in orders):   # the finding is switched off on Settings
+            read_rows.append(_row(DATES_RULE, "na", id_scan.OFF_NOTE, "Code, on the AI's JSON"))
+        elif "dates_as_printed" in read:            # read since the reader says how each date is printed
+            read_rows.append(_row(DATES_RULE, "ok", " ".join(f"{d['label']} printed {d['printed']}: {d['order']}, by {d['by']}."
+                                                             for d in orders) or "No printed date could be read two ways.",
+                                  "Code, on the AI's JSON"))
     for p in case.get("photos") or []:              # the photos before this one: each a request the customer answered
         req = p.get("request") or {}
         what = ", ".join(req.get("problems") or []) or ("not an identity document" if req.get("kind") == "not_id" else "too poor to read")
