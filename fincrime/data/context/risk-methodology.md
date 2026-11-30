@@ -3,7 +3,7 @@ title: Risk methodology
 kind: rules
 countries: *
 used_by: checks
-risk_high: sanctions, true_match, seen_elsewhere, fake_reported, high_risk_country
+risk_high: sanctions, true_match, seen_elsewhere, fake_reported, high_risk_country, listed_place
 risk_medium: pep, adverse_media, possible_match, open_hit, check_failed
 high_risk_countries: PRK, IRN, MMR
 sanctions_words: sanction
@@ -15,7 +15,7 @@ How risky a customer is, from what their case shows. The header lines decide; th
 Source: written for the demo from common practice; the client's own methodology replaces it.
 
 ## High risk
-- A sanctions record not cleared, a hit confirmed as a true match, the customer's document on another person's application, an ID reported as fake, or a high-risk country.
+- A sanctions record not cleared, a hit confirmed as a true match, the customer's document on another person's application, an ID reported as fake, a high-risk country, or a sanctioned or prohibited place (Sanctioned and prohibited places: the ID's country, the nationality, the address or the place of birth).
 
 ## Medium risk
 - A PEP or adverse-media record not cleared, a hit left as a possible match or not decided yet, or a failed ID check.

@@ -62,10 +62,16 @@ SCHEMA = {
 
 
 def rules(case=None):
+    """The proof-of-address rules for the case. The restricted countries are
+    the entry's own list, else the sanctioned and prohibited places
+    (fincrime/places)."""
     entry = decision_rules.rules_entry(case, KEYS)
     out = dict(DEFAULTS)
     if entry:
         out.update({k: entry[k] for k in KEYS if entry.get(k) is not None})
+    if not (entry and entry.get("restricted_countries") is not None):
+        from fincrime import places                 # the client's list of places (places imports decision_rules too)
+        out["restricted_countries"] = places.countries(case)
     out["_entry"] = ctx.cite(entry) if entry else None
     out["_body"] = entry["body"] if entry else ""
     return out

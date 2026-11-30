@@ -10,3 +10,11 @@ used_by: decision
 - In some Latin American countries a married woman adds de and her husband's surname (Ana López de García); in Spain women keep their own names.
 - Particles (de, del, de la, dos, da) may be written apart, joined or dropped: De la Cruz, Delacruz, Cruz.
 - Accents and Ñ drop in the MRZ and in many records: Muñoz is MUNOZ.
+
+## Deciding the name on a hit
+The client's verdicts, from its screening guidance, in our words:
+- The same names in another order (Lucia Fernanda Ortega against Fernanda Lucia Ortega): can't conclude.
+- The customer's name with a surname the record lacks (Lucia Fernanda Ortega Ruiz against Lucia Fernanda Ortega): a name mismatch, the customer's name is the longer one.
+- The record with a surname the customer's ID lacks (Lucia Fernanda Ortega against Lucia Fernanda Ortega Ruiz), or the customer keeping only one of the record's surnames (Lucia Fernanda Ruiz against Lucia Fernanda Ortega Ruiz): can't conclude; a surname is often dropped in a country where two are not the custom.
+- A different given name (Marta Fernanda Ortega Ruiz against Lucia Fernanda Ortega Ruiz): a name mismatch.
+- A married woman keeps her own surnames; civil and public records keep them too.

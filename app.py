@@ -48,8 +48,8 @@ from fincrime.analytics.routing_console import RoutingConsole
 from fincrime.analytics.trackers import TrackerConsole, to_csv
 from fincrime.analytics.work import WorkConsole
 from fincrime import (across, ai_qa, auto_reject, benchmark, context as context_layer, context_api, context_proof, decision_rules, kyb,
-                      outbound, context_eval, decision_model, escalation, id_screening, lessons,
-                      photo_request, poa, sop_parts, today_vs_tool, upload_eval, watchlist)
+                      outbound, context_eval, decision_model, escalation, hit_rules, id_screening, lessons, name_request, payout,
+                      photo_request, places, poa, sop_parts, today_vs_tool, upload_eval, watchlist)
 from fincrime.data import vocab
 from fincrime.data import recon_book
 from fincrime.data.loader import SEED_VERSION, book_from, index_by_id, load_seed, relabel
@@ -2252,6 +2252,9 @@ def _screen_search(rec):
     """The World-Check search for the person the ID names (hits confirmed
     before keep their confirmation)."""
     who = id_screening.person(rec.get("read"))
+    given = ((rec.get("screening") or {}).get("person") or {}).get("full_name_given")
+    if given:                                       # the full name the customer gave when asked (fincrime/name_request)
+        who["full_name_given"] = given
     hits, source, error, csid, aml = id_screening.search(who, SCREEN_SETTINGS, rec.get("id", ""))
     before = {h["uid"]: h for h in (rec.get("screening") or {}).get("hits") or []}
     for h in hits:
@@ -2259,7 +2262,8 @@ def _screen_search(rec):
             h.update(ai=before[h["uid"]].get("ai"), resolution=before[h["uid"]]["resolution"])
     rec["screening"] = {"person": who, "source": source, "source_label": id_screening.source_label(SCREEN_SETTINGS),
                         "at": dates.now_str(), "hits": hits, "error": error, "case_system_id": csid, "aml": aml,
-                        "searched": {k: who[k] for k in ("name", "dob", "sex", "nationality")}}
+                        "searched": {k: who[k] for k in ("name", "dob", "sex", "nationality")},
+                        "candidates": id_screening.candidates(who, SCREEN_SETTINGS, hits, source)}
 
 
 @app.route("/scan", methods=["GET", "POST"])
@@ -2436,6 +2440,49 @@ def kyb_owner_id(kyb_id, n):
             flash(message, "error")
     flash(f"{person['name']}'s ID is case {case['id']}: read, checked and screened as any customer's.", "success")
     return back
+
+
+@app.route("/kyb/<kyb_id>/register", methods=["POST"])
+def kyb_register(kyb_id):
+    """A company register search on the business (fincrime/kyb): what the
+    state's register shows, and its screenshot when the company entry asks."""
+    rec = _business_or_none(kyb_id) or abort(404)
+    back = redirect(url_for("kyb_case", kyb_id=kyb_id) + "#register")
+    f = request.files.get("screenshot")
+    has_file = bool(f and f.filename)
+    try:                                            # the form first, so a screenshot is kept only with a search that will do
+        kyb.register_search(json.loads(json.dumps(rec)), request.form, "pending" if has_file else "", _actor(), dates.now_str())
+    except ValueError as exc:
+        flash(str(exc), "error")
+        return back
+    shot = ""
+    if has_file:
+        try:
+            jpeg, _ = uploads.prepare(f.read(), "The screenshot")
+        except WorkflowError as exc:
+            flash(str(exc), "error")
+            return back
+        shot = uploads.store(kyb_id, f"register-{len(rec.get('register_searches') or []) + 1}", jpeg)
+    err = []
+
+    def apply(r):
+        try:
+            kyb.register_search(r, request.form, shot, _actor(), dates.now_str())
+        except ValueError as exc:
+            err.append(str(exc))
+    _business_update(kyb_id, apply)
+    flash(err[0] if err else "Register search kept on the business" + (" with its screenshot." if shot else "."), "error" if err else "success")
+    return back
+
+
+@app.route("/kyb/<kyb_id>/register/<int:n>/screenshot")
+def kyb_register_screenshot(kyb_id, n):
+    rec = _business_or_none(kyb_id) or abort(404)
+    found = next((x for x in rec.get("register_searches") or [] if x.get("n") == n and x.get("screenshot")), None) or abort(404)
+    try:
+        return Response(uploads.load(found["screenshot"]), mimetype="image/jpeg")
+    except (OSError, KeyError):
+        abort(404)
 
 
 @app.route("/kyb/<kyb_id>/decide", methods=["POST"])
@@ -3216,6 +3263,129 @@ def scan_reopen(scan_id):
     return redirect(_photo_back(scan_id))
 
 
+# ─── The hit-decision rules on a case: the customer's full name, rejected as inconclusive, who is paid ───
+def _back_to(scan_id):
+    """The case page, or its alerts page when the form came from there."""
+    return url_for("scan_alerts", scan_id=scan_id) if request.form.get("back") == "alerts" else _case_back(scan_id)
+
+
+@app.route("/scan/<scan_id>/name-request", methods=["POST"])
+def scan_name_request(scan_id):
+    """Ask the customer for their full name (the hits whose AI answer asks for
+    it; fincrime/name_request), give the customer's answer, or withdraw it."""
+    _scan(scan_id)
+    action, err, again, at = request.form.get("action", "ask"), [], [], dates.now_str()
+
+    def apply(r):
+        try:
+            if action == "answer":
+                again.extend(name_request.answer(r, request.form.get("full_name", ""), _actor(), at))
+            elif action == "withdraw":
+                name_request.withdraw(r, _actor(), at)
+            else:
+                name_request.ask(r, request.form.getlist("uid"), _actor(), at)
+        except ValueError as exc:
+            err.append(str(exc))
+    _screen_update(scan_id, apply)
+    if not err and again:
+        _screen_queue(scan_id, again, why="the customer's full name")
+    flash(err[0] if err else {"answer": "The customer's full name is on the case: the hits it was asked for are with the AI again.",
+                              "withdraw": "Request withdrawn: the hits are the analyst's to decide."}.get(
+        action, "The customer is asked for their full name: the case waits on the answer."), "error" if err else "success")
+    return redirect(_back_to(scan_id))
+
+
+@app.route("/scan/<scan_id>/inconclusive", methods=["POST"])
+def scan_inconclusive(scan_id):
+    """Reject the application as inconclusive (the hit-decision rules'
+    inconclusive_*): every hit without an outcome a potential match."""
+    _scan(scan_id)
+    err = []
+
+    def apply(r):
+        try:
+            hit_rules.reject_inconclusive(r, request.form.get("note", ""), _actor(), _levels(), dates.now_str())
+            r["closed"]["message"] = escalation.fraud_message(r)
+        except ValueError as exc:
+            err.append(str(exc))
+    _screen_update(scan_id, apply)
+    flash(err[0] if err else "Rejected as inconclusive: every hit without an outcome is closed as a potential match, and the "
+          "customer gets the message without the reason.", "error" if err else "success")
+    return redirect(_back_to(scan_id))
+
+
+@app.route("/scan/<scan_id>/payouts", methods=["POST"])
+def scan_payout(scan_id):
+    """Who is paid (fincrime/payout): a payout's name held to the verified ID;
+    L2 rejects or allows an escalated one."""
+    _scan(scan_id)
+    err, got = [], []
+
+    def apply(r):
+        try:
+            if request.form.get("n"):
+                got.append(payout.decide(r, int(request.form["n"]), request.form.get("decision", ""), request.form.get("note", ""),
+                                         _actor(), _levels(), dates.now_str()))
+            else:
+                got.append(payout.check(r, request.form.get("name", ""), _actor(), dates.now_str()))
+        except (ValueError, TypeError) as exc:
+            err.append(str(exc))
+    _screen_update(scan_id, apply)
+    if err:
+        flash(err[0], "error")
+    elif got[0].get("decided"):
+        flash(f"Payout {got[0]['n']} {got[0]['status']} by L2.", "success")
+    else:
+        flash(got[0]["why"], "success" if got[0]["match"] else "error")
+    return redirect(_case_back(scan_id) + "#payouts")
+
+
+@app.route("/api/v1/cases/<scan_id>/full-name", methods=["POST"])
+def api_case_full_name(scan_id):
+    """The customer's full name, from the client's system, for a case whose
+    name_request is waiting (its message is what to show the customer): JSON
+    `full_name`. The case as /api/v1/cases/<id> returns it, 200; 409 when it
+    waits on no name."""
+    if not _intake_key():
+        return _api_error(401, "A valid intake API key is required: the X-API-Key header, or Authorization: Bearer.")
+    rec = _scan_or_none(scan_id)
+    if not rec:
+        return _api_error(404, f"No case {scan_id}.")
+    if not name_request.waiting(rec):
+        return _api_error(409, "This case does not wait on the customer's full name.")
+    body, err, again = request.get_json(silent=True) or {}, [], []
+
+    def apply(r):
+        try:
+            again.extend(name_request.answer(r, str(body.get("full_name") or ""), "Intake API", dates.now_str()))
+        except ValueError as exc:
+            err.append(str(exc))
+    _screen_update(scan_id, apply)
+    if err:
+        return _api_error(400, err[0])
+    _screen_queue(scan_id, again, why="the customer's full name")
+    return jsonify(_scan_export(_scan(scan_id)))
+
+
+@app.route("/api/v1/cases/<scan_id>/payouts", methods=["POST"])
+def api_case_payout(scan_id):
+    """Who is paid: JSON `name`, the payout's beneficiary, held to the case's
+    verified ID. 201 with the check; an escalated one waits for L2."""
+    if not _intake_key():
+        return _api_error(401, "A valid intake API key is required: the X-API-Key header, or Authorization: Bearer.")
+    if not _scan_or_none(scan_id):
+        return _api_error(404, f"No case {scan_id}.")
+    body, err, got = request.get_json(silent=True) or {}, [], []
+
+    def apply(r):
+        try:
+            got.append(payout.check(r, str(body.get("name") or ""), "Intake API", dates.now_str()))
+        except ValueError as exc:
+            err.append(str(exc))
+    _screen_update(scan_id, apply)
+    return _api_error(400, err[0]) if err else (jsonify(got[0]), 201)
+
+
 def _case_back(scan_id):
     return url_for("application_case" if request.form.get("back") == "application" else "scan_result", scan_id=scan_id)
 
@@ -3404,7 +3574,7 @@ def screening_trackers():
                              [[r.get(k, "") for k, _ in cols] for r in rows[which]])
     tab = request.args.get("tab", "fincrime")
     return render_template("screening_trackers.html", rows=rows, columns=escalation.TRACKER_COLUMNS, titles=escalation.TRACKER_TITLES,
-                           tab=tab if tab in ("fincrime", "fraud", "edd", "qc") else "fincrime",
+                           tab=tab if tab in ("fincrime", "fraud", "edd", "resubmit", "qc") else "fincrime",
                            qc=escalation.qc_sample(scans), qc_errors=escalation.QC_ERRORS, levels=_levels(),
                            rules=escalation.rules(), poa_rules=poa.rules())
 
@@ -3422,6 +3592,9 @@ def _process_stage(rec):
     edd = escalation.open_edd_step(rec)
     if edd:
         return {"label": "Waiting on L2 approval" if edd["status"] == "approval" else "With EDD", "tone": "amber", "title": edd.get("why", "")}
+    if name_request.waiting(rec):
+        return {"label": "Waiting on the full name", "tone": "blue",
+                "title": "The customer was asked for their full name: shorter than a listed name"}
     if poa.waiting(rec) and not photo_request.waiting(rec):
         asked = (rec.get("poa") or {}).get("outcome") == "resubmit"
         return {"label": "Proof of address asked again" if asked else "Waiting on proof of address", "tone": "blue",
@@ -3434,7 +3607,11 @@ app.jinja_env.globals.update(process_stage=_process_stage, sla_of=escalation.sla
                              fraud_typologies=escalation.TYPOLOGIES, skopenow_compare=escalation.SKOPENOW_COMPARE,
                              qc_errors=escalation.QC_ERRORS, qc_picked=escalation.qc_picked, my_levels=_levels,
                              can=lambda *levels: bool(_levels() & {x for x in levels if x}),
-                             holders=lambda levels: ", ".join(a["name"] for a in ANALYSTS if set(levels) & set(a["roles"])))
+                             holders=lambda levels: ", ".join(a["name"] for a in ANALYSTS if set(levels) & set(a["roles"])),
+                             # the hit-decision rules on a case: the full name to ask for, rejecting as inconclusive, who is paid
+                             askable_names=name_request.askable, inconclusive_of=lambda case: hit_rules.inconclusive(case, _levels()),
+                             country_name=context_layer.country_name, payout_decides=payout.DECIDES, verified_name_of=payout.verified_name,
+                             register_fields=kyb.REGISTER_FIELDS, register_link=kyb.search_link, register_needs=kyb.needs_screenshot)
 
 
 @app.route("/scan/<scan_id>/photo/takeover", methods=["POST"])
@@ -3608,6 +3785,9 @@ def _scan_export(rec):
             "photos_before": [{"n": p.get("n"), "at": p.get("at"), "file": p.get("file"), "verdict": p.get("verdict"),
                                "request": p.get("request")} for p in rec.get("photos") or []],
             "photo_handoff": rec.get("photo_handoff"),
+            # the customer's full name asked for (its message is what to show them), and the payouts checked
+            "waiting_on_full_name": name_request.waiting(rec), "name_request": rec.get("name_request"),
+            "payouts": rec.get("payouts") or [], "places": places.case_places(rec),
             "sample": (rec.get("sample") or {}).get("id", "")}
     return body
 

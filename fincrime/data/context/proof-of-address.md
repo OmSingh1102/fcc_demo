@@ -5,7 +5,6 @@ countries: *
 used_by: checks
 poa_required: yes
 poa_max_months: 6
-restricted_countries: CUB, IRN, PRK, SYR, RUS
 ---
 What a proof of address must be before a case can close. The header lines decide; the words below explain them, and the AI reading a proof of address is given them.
 
@@ -17,10 +16,10 @@ Source: the client's FinCrime SOP (version 2, August 2026): the definition of a 
 - Issued within the last 6 months (poa_max_months), fully legible, not cropped, in the customer's name.
 
 ## Restricted countries
-- restricted_countries: a proof of address issued in one of these is not accepted. The customer is asked for another one, issued elsewhere.
+- A proof of address issued in a sanctioned or prohibited country (Sanctioned and prohibited places) is not accepted. The customer is asked for another one, issued elsewhere. A line restricted_countries in the header would give this entry a list of its own instead.
 - An ID from a restricted country with a proof of address from a country that is not: the case goes on as usual.
 - An ID and a proof of address both from a restricted country: escalated to the PIC.
-- The list is a stand-in (the countries under comprehensive US sanctions, and Russia from the review meeting) until the client sends its own list of sanctioned and prohibited countries.
+- The list is the client's own (its screening and sanctions guidance), kept in one entry for every rule that needs it.
 
 ## Asked again
 - Too old, cropped, illegible or unreadable, not a proof of address, or in another person's name: the customer is asked for a new one, told what to fix (What customers are told: A proof of address we could not accept).

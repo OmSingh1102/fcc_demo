@@ -29,7 +29,8 @@ FACTORS = {"sanctions": "a sanctions record not cleared", "pep": "a PEP record n
            "adverse_media": "an adverse-media record not cleared", "true_match": "a hit confirmed as a true match",
            "possible_match": "a hit left as a possible match", "open_hit": "a watchlist hit not decided yet",
            "seen_elsewhere": "its document on another person's application", "fake_reported": "reported as a fake ID",
-           "check_failed": "an ID check failed", "high_risk_country": "a high-risk country (issuing or nationality)"}
+           "check_failed": "an ID check failed", "high_risk_country": "a high-risk country (issuing or nationality)",
+           "listed_place": "a sanctioned or prohibited place (the ID's country, the nationality, the address, the place of birth)"}
 LEVELS = ("High", "Medium", "Low")
 # The words in a watchlist record's category that make it a sanctions, PEP or adverse-media record: the risk
 # entry's (sanctions_words, pep_words, adverse_media_words); these when it does not say. A screening vendor
@@ -128,6 +129,9 @@ def factors(case, entry=None):
         found.add("check_failed")
     if entry and set(_codes(case)) & set(entry.get("high_risk_countries") or []):
         found.add("high_risk_country")
+    from fincrime import places                     # places imports this module
+    if places.case_places(case):
+        found.add("listed_place")
     return [(k, FACTORS[k]) for k in FACTORS if k in found]
 
 

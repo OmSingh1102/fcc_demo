@@ -67,7 +67,8 @@ class RuleTests(unittest.TestCase):
                           r["qc_closed_pct"]), ("escalate", ["Possible match", "True match"], True, "L2", 48, 14, 10))
         self.assertEqual(r["_entry"]["entry"], "escalation-rules")
         p = poa.rules(a_case())
-        self.assertEqual((p["poa_required"], p["poa_max_months"], p["restricted_countries"]), (True, 6, ["CUB", "IRN", "PRK", "SYR", "RUS"]))
+        self.assertEqual((p["poa_required"], p["poa_max_months"]), (True, 6))
+        self.assertEqual(p["restricted_countries"], ["PRK", "CUB", "IRN", "SYR", "SSD", "SDN", "YEM", "COD", "SOM", "RUS"])   # the places entry
         head = "---\ntitle: T\nkind: rules\ncountries: *\nused_by: checks\n{}\n---\n" + "The client's process, in a few words at least here."
         for line, words in (("fraud_action: maybe", "fraud_action"), ("edd_on: Possible match, Cleared", "edd_on"),
                             ("pep_approver: MLRO", "pep_approver"), ("sla_hours: 0", "sla_hours"), ("qc_closed_pct: 120", "qc_closed_pct"),

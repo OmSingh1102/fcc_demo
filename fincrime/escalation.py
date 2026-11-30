@@ -339,10 +339,44 @@ def _l1_outcome(case):
         or "Not decided"
 
 
+def _resubmit_rows(c):
+    """Every request to the customer on a case (a new photo, another proof of
+    address, the full name), oldest first: the Resubmit requests tracker."""
+    rows, name, uid = [], _name(c), c.get("reference", "")
+
+    def row(at, what, why, by, status, answered):
+        rows.append({"case": c["id"], "uid": uid, "name": name, "requested": at, "what": what, "why": why, "by": by,
+                     "status": status, "answered": answered})
+    photo_words = {"waiting": "Waiting on the customer", "answered": "Answered", "taken over": "Taken over by an analyst"}
+    for p in c.get("photos") or []:
+        req = p.get("request") or {}
+        if req:
+            row(req.get("at", ""), "A new photo of the ID", ", ".join(req.get("problems") or []) or req.get("kind", ""),
+                req.get("by", ""), "Answered", req.get("answered_at", ""))
+    req = c.get("photo_request") or {}
+    if req:
+        row(req.get("at", ""), "A new photo of the ID", ", ".join(req.get("problems") or []) or req.get("kind", ""), req.get("by", ""),
+            photo_words.get(req.get("status"), req.get("status", "")), req.get("answered_at") or req.get("taken_at", ""))
+    poa_now = c.get("poa") or {}
+    sent = [x for x in reversed([{k: v for k, v in poa_now.items() if k != "history"}] + (poa_now.get("history") or [])) if x]
+    for i, e in enumerate(sent):
+        if e.get("outcome") == "resubmit":
+            later = sent[i + 1] if i + 1 < len(sent) else None
+            row(e.get("at", ""), "Another proof of address", "; ".join(e.get("problems") or []), "AI",
+                "Answered" if later else "Closed" if c.get("status") == "closed" else "Waiting on the customer",
+                (later or {}).get("at", ""))
+    for r in c.get("requests") or []:
+        if r.get("kind") == "full_name":
+            row(r.get("at", ""), "The full name (middle name)", "Shorter than the listed name", r.get("by", ""),
+                "Answered" if r.get("answered_at") else "Withdrawn" if r.get("withdrawn_at") else
+                "Closed" if c.get("status") == "closed" else "Waiting on the customer", r.get("answered_at", ""))
+    return sorted(rows, key=lambda r: r["requested"])
+
+
 def tracker_rows(cases):
-    """{"fincrime": [...], "fraud": [...], "edd": [...]}: one row a case, the
-    SOP's columns."""
-    fincrime, fraud, edd = [], [], []
+    """{"fincrime": [...], "fraud": [...], "edd": [...], "resubmit": [...]}:
+    one row a case (a request, for resubmit), the SOP's columns."""
+    fincrime, fraud, edd, resubmit = [], [], [], []
     for c in sorted(cases, key=lambda c: c.get("at", ""), reverse=True):
         closed, esc, e, sk = c.get("closed") or {}, c.get("escalation") or {}, c.get("edd") or {}, c.get("skopenow") or {}
         clock = sla(c)
@@ -369,7 +403,8 @@ def tracker_rows(cases):
                         "status": {"open": "With EDD", "approval": "Waiting on L2 approval", "approved": "Approved",
                                    "rejected": "Rejected"}.get(e.get("status"), "SKOPENOW" if sk else ""),
                         "pic": decided.get("by", ""), "sar": "Yes" if decided.get("sar") else ""})
-    return {"fincrime": fincrime, "fraud": fraud, "edd": edd}
+        resubmit += _resubmit_rows(c)
+    return {"fincrime": fincrime, "fraud": fraud, "edd": edd, "resubmit": sorted(resubmit, key=lambda r: r["requested"], reverse=True)}
 
 
 TRACKER_COLUMNS = {
@@ -382,4 +417,6 @@ TRACKER_COLUMNS = {
             ("us_person", "US person"), ("skopenow", "SKOPENOW"), ("skopenow_ref", "SKOPENOW report"), ("pep", "PEP"),
             ("escalated", "Escalated"), ("due", "Due"), ("status", "Status"), ("pic", "PIC"), ("sar", "SAR/STR recommended")),
 }
-TRACKER_TITLES = {"fincrime": "FinCrime tracker", "fraud": "Fraud tracker", "edd": "EDD tracker"}
+TRACKER_COLUMNS["resubmit"] = (("case", "Case ID"), ("uid", "Client UID"), ("name", "Client name"), ("requested", "Requested"),
+                               ("what", "Asked for"), ("why", "Why"), ("by", "Asked by"), ("status", "Status"), ("answered", "Answered"))
+TRACKER_TITLES = {"fincrime": "FinCrime tracker", "fraud": "Fraud tracker", "edd": "EDD tracker", "resubmit": "Resubmit requests"}

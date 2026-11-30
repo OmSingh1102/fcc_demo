@@ -28,8 +28,8 @@ settings (kind "settings", id "screening"), not code.
 import hashlib
 import time
 
-from fincrime import (across, auto_reject, benchmark, context as ctx, decision_model, decision_rules, escalation, outbound,
-                      photo_request, poa, watchlist)
+from fincrime import (across, auto_reject, benchmark, context as ctx, decision_model, decision_rules, escalation, hit_rules,
+                      name_request, outbound, photo_request, places, poa, watchlist)
 from fincrime.adapters import azure_docintel, didit, world_check
 from fincrime.data import vocab
 from fincrime.documents import id_scan, postprocess
@@ -183,6 +183,17 @@ def search(who, settings, reference=""):
             "stand-in", "", "", None)
 
 
+def candidates(who, settings, hits, source_name):
+    """[{uid, places}]: every record the search found for the person, not only
+    the hits kept (the stand-in keeps the best max_hits); a live list's own
+    answer is its hits. Rejecting an application as inconclusive counts them
+    (fincrime/hit_rules)."""
+    if source_name != "stand-in":
+        return [{"uid": h["uid"], "places": h.get("places", "")} for h in hits]
+    found = watchlist.search(who, int(settings["name_threshold"]), 500, settings.get("strength_bands"))
+    return [{"uid": h["uid"], "places": h.get("places", "")} for h in found]
+
+
 # ── the SOP ──────────────────────────────────────────────────────────────────
 
 def sop_versions(stored):
@@ -222,6 +233,8 @@ def facts(who, hit):
         f"place of birth: {who['place_of_birth'] or 'not printed'}",
         f"  address on the ID: {who['address'] or 'none printed'}",
     ]
+    if who.get("full_name_given"):
+        lines.append(f"  full name the customer gave when asked for it: {who['full_name_given']}")
     if who.get("father_or_spouse_name"):
         lines.append(f"  father's / spouse's name: {who['father_or_spouse_name']}")
     lines += [
@@ -302,6 +315,7 @@ def decide(case_id, who, hit, sop, settings, use_context=True):
     offered = decision_models(settings)
     model = next((m for m in offered if m["id"] == settings["decision_model"]), offered[0])
     found = ctx.for_person(who) if use_context else []     # the context layer's entries for this person's document and country
+    rules = hit_rules.rules_of(hit_rules.entry_in(found))   # how a hit is decided (a rules entry): the answer is held to it
     base = {"model": model["id"], "model_label": model["label"], "sop": sop["version"], "at": dates.now_str(),
             "context": ctx.stamp([e for e in found if "decision" in e["used_by"]]) if use_context else None}
     if not llm.KEY:
@@ -310,7 +324,9 @@ def decide(case_id, who, hit, sop, settings, use_context=True):
     started = time.monotonic()
     try:
         ans, t_in, t_out = benchmark.call(model, [{"type": "text", "text": text}],
-                                          decision_model.instructions(sop["text"]) + ctx.decision_block(found), decision_model.schema())
+                                          decision_model.instructions(sop["text"]) + ctx.decision_block(found)
+                                          + hit_rules.answer_block(rules),
+                                          hit_rules.schema(decision_model.schema()) if rules else decision_model.schema())
     except Exception as exc:                        # the page offers "Ask the AI again"
         return dict(base, status="failed", error=f"{type(exc).__name__}: {str(exc)[:200]}",
                     seconds=round(time.monotonic() - started, 1))
@@ -319,9 +335,14 @@ def decide(case_id, who, hit, sop, settings, use_context=True):
     if outcome not in decision_model.OUTCOME_KEYS:
         return dict(base, status="failed", error=f"The model answered {outcome!r}, not one of the four outcomes.")
     price_in, price_out = model["price"]
+    chk = hit_rules.check(who, hit, ans, rules)     # the reasons held to the rules; None for an answer without a name verdict
+    outcome, request, overruled = hit_rules.settle(outcome, str(ans.get("request", ""))[:300], chk, rules)
     return dict(base, status="done", outcome=outcome, label=decision_model.OUTCOME_LABEL[outcome], suggested=suggestion(outcome, settings),
                 confidence=ans.get("confidence"), reasons=[str(x)[:300] for x in (ans.get("reasons") or [])][:4],
-                dob_finding=str(ans.get("dob_finding", ""))[:300], request=str(ans.get("request", ""))[:300],
+                dob_finding=str(ans.get("dob_finding", ""))[:300], request=request,
+                name_verdict=str(ans.get("name_verdict") or ""), rule_check=chk, overruled=overruled,
+                risk=("Low" if outcome == "clear" else hit_rules.hit_risk(hit, outcome)) if chk else "",
+                narrative=hit_rules.narrative(chk, hit, outcome, rules, request),
                 name_variance=decision_model._closest(ans.get("name_variance"), ref["name"]),
                 address_variance=decision_model._closest(ans.get("address_variance"), ref["address"]),
                 examples=used, tokens_in=t_in, tokens_out=t_out, cost=round((t_in * price_in + t_out * price_out) / 1e6, 4),
@@ -338,7 +359,10 @@ def open_hits(case):
 
 
 def outcome(case):
-    """The case's outcome from its confirmed hits."""
+    """The case's outcome from its confirmed hits (an application rejected as
+    inconclusive says so)."""
+    if (case.get("closed") or {}).get("inconclusive"):
+        return case["closed"]["outcome"]
     hits = (case.get("screening") or {}).get("hits") or []
     if not hits:
         return "No match"
@@ -498,13 +522,30 @@ def hit_is_safe(case, hit, settings):
         return False, f"the AI was {conf}% sure, under the {bar}% bar"
     if settings.get("auto_dob_differs") and hit.get("dob_result") != "Not matched":
         return False, "the record's date of birth does not differ from the ID's"
+    close = _year_too_close(case, hit)
+    if settings.get("auto_dob_differs") and close:
+        return False, close
     if listed:
         return False, f"a {listed} record always goes to an analyst"
+    where = places.case_words(case)
+    if where:
+        return False, "a sanctioned or prohibited place: " + where
     return True, (f"the AI said false positive at {conf}% (bar {bar}%)"
                   + (f"; {idv['provider']} approved the document" if idv and needs_idv else "")
                   + ("; the record's date of birth differs from the ID's" if settings.get("auto_dob_differs") else "")
                   + (f"; not a {' or '.join(_person_lists(settings))} record" if _person_lists(settings) else "")
                   + "; every ID check passed")
+
+
+def _year_too_close(case, hit):
+    """Why a listed year of birth is too close to the customer's to count
+    (the hit-decision rules' year_gap_min); "" when it is not."""
+    rules = hit_rules.for_case(case)
+    if not rules:
+        return ""
+    who = (case.get("screening") or {}).get("person") or person(case.get("read"))
+    relation, why = hit_rules.dob_relation(who, hit, int(rules["year_gap_min"]))
+    return f"the record's year of birth is too close to the ID's: {why}" if relation == "too close" else ""
 
 
 def _hit_reason(hit, settings):
@@ -546,6 +587,12 @@ def case_summary(case, settings):
         return {"label": "Waiting on the customer", "tone": "blue", "waiting_on_customer": True,
                 "reasons": [f"The AI asked the customer for a new photo (photo {asked.get('n', 1)}: {what}) on {asked.get('at', '')[:16]}",
                             "Nobody is screened until it comes; an analyst can take the case over instead"]}
+    named = case.get("name_request") or {}
+    if named.get("status") == name_request.WAITING:  # the hit-decision rules asked for the customer's full name
+        return {"label": "Waiting on the customer", "tone": "blue", "waiting_on_customer": True,
+                "reasons": [f"The customer was asked for their full name on {named.get('at', '')[:16]}: their name is shorter than "
+                            f"the listed {', '.join(named.get('listed') or [])}",
+                            "The hits it was asked for go to the AI again with the answer; an analyst can withdraw the request"]}
     held = _held_summary(case)                      # the client's process (fincrime/escalation): the PIC, SKOPENOW or EDD
     if held:
         return held
@@ -602,6 +649,10 @@ def case_summary(case, settings):
                        + ("" if settings.get("auto_verify") else " (auto-verify is off on Settings)") + ": "
                        + "; ".join(f"{h['name']}: {_hit_reason(h, settings)}" for h in decided[:3])
                        + ("; …" if len(decided) > 3 else ""))
+    where = places.case_words(case)
+    if where:
+        reasons.append("A sanctioned or prohibited place: " + where + ". The console never closes it: a person decides")
+        severe = True
     if case.get("qc_sample"):
         reasons.append("A QC sample: the AI screening rule would have closed it; an analyst checks the AI")
     on_poa = poa.waiting(case)
@@ -1007,6 +1058,10 @@ def auto_verify(case, settings):
         return ""
     if escalation.holding(case):
         return ""                                   # the PIC, SKOPENOW or EDD decides it
+    if places.case_places(case):
+        return ""                                   # a sanctioned or prohibited place: a person decides (fincrime/places)
+    if name_request.waiting(case):
+        return ""                                   # the customer's full name is asked for (fincrime/name_request)
     if (sc.get("aml") or {}).get("sandbox"):
         return ""                                   # a sandbox's fixed answer screened no one
     pending = open_hits(case)

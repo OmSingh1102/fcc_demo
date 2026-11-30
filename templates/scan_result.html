@@ -45,7 +45,7 @@
     </div>
 
     <div class="rail-section rail-actions">
-        {% include "_photo_request.html" %}{% include "_rejection.html" %}{% include "_process_actions.html" %}
+        {% include "_photo_request.html" %}{% include "_rejection.html" %}{% include "_process_actions.html" %}{% include "_name_request.html" %}
         {% if not closed and ns.open %}
         <a class="btn btn-primary btn-sm btn-block" id="review-btn" href="{{ url_for('scan_alerts', scan_id=s.id) }}" title="The {{ wl }} hits: the AI's assessment, and the alert outcome">Review</a>
         {% else %}
@@ -237,6 +237,7 @@
             </div>
             {% endif %}
             {% include "_poa_card.html" %}
+            {% include "_payouts.html" %}
         </div>
     </div>
 

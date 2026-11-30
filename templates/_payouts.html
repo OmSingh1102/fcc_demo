@@ -1,0 +1,31 @@
+{# Who is paid (fincrime/payout): a payout's name held to the verified ID before its alert is worked. Contained in the
+   verified name: the same person. Not contained: escalated, and L2 rejects the payout (or allows it, with the reason). #}
+<details class="card pad-0 mb-12 ck-fold mt-12" id="payouts" {% if s.payouts %}open{% endif %}>
+    <summary class="card-head" title="Check who a payout goes to"><div><div class="card-title">Payouts to this customer</div>
+        <div class="card-sub">who is paid: the payout's name held to the verified ID</div></div>
+        <div class="row" style="gap:6px;align-items:center">{% if s.payouts %}<span class="badge slate">{{ s.payouts|length }} checked</span>{% endif %}<span class="caret">{{ icon('chevron-down') }}</span></div></summary>
+    <div style="padding:12px 16px">
+        <p class="small muted">Before a payout's watchlist alert is worked, the name it is paid to must be the verified customer's: contained in the name on the ID{% if s.screening and s.screening.person %} ({{ verified_name_of(s) }}){% endif %}. Otherwise L1 escalates it and L2 rejects the payout.</p>
+        {% if s.read %}
+        <form method="post" action="{{ url_for('scan_payout', scan_id=s.id) }}" class="row" style="gap:6px;flex-wrap:wrap" id="payout-form">
+            <input class="input input-sm" name="name" placeholder="The name the payout goes to" required style="flex:1;min-width:200px">
+            <button class="btn btn-outline btn-sm" type="submit">Check the name</button></form>
+        {% endif %}
+        {% if s.payouts %}
+        <table class="tbl mt-8" id="payout-table"><thead><tr><th>#</th><th>Paid to</th><th>Result</th><th>Checked</th><th></th></tr></thead><tbody>
+        {% for p in s.payouts|reverse %}
+        <tr><td class="mono tiny">{{ p.n }}</td><td class="small">{{ p.name }}</td>
+            <td class="small">{% if p.status == 'matched' %}<span class="badge emerald">Same person</span>{% elif p.status == 'escalated' %}<span class="badge amber">Escalated to L2</span>{% elif p.status == 'rejected' %}<span class="badge rose">Rejected by L2</span>{% else %}<span class="badge blue">Allowed by L2</span>{% endif %}
+                <div class="tiny muted">{{ p.why }}</div>{% if p.decided %}<div class="tiny">{{ p.decided.by|who }}, {{ p.decided.at[:16] }}{% if p.decided.note %}: {{ p.decided.note }}{% endif %}</div>{% endif %}</td>
+            <td class="tiny nowrap">{{ p.at[:16] }}<br>{{ p.by|who }}</td>
+            <td>{% if p.status == 'escalated' %}{% if can(*payout_decides) %}
+                <form method="post" action="{{ url_for('scan_payout', scan_id=s.id) }}" style="margin:0">
+                    <input type="hidden" name="n" value="{{ p.n }}">
+                    <input class="input input-sm" name="note" placeholder="Note (needed to allow)" style="width:150px">
+                    <button class="btn btn-primary btn-xs" name="decision" value="reject" type="submit">Reject</button>
+                    <button class="btn btn-outline btn-xs" name="decision" value="allow" type="submit">Allow</button></form>
+                {% else %}<span class="tiny muted">{{ holders(payout_decides) or 'L2' }} decides</span>{% endif %}{% endif %}</td></tr>
+        {% endfor %}</tbody></table>
+        {% endif %}
+    </div>
+</details>

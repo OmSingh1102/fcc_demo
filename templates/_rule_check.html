@@ -1,0 +1,19 @@
+{# The AI's answer held to the hit-decision rules (fincrime/hit_rules): the name verdict, the reasons that count and
+   those that do not, whether the hit meets the rules, and the disposition in the rules' own sentences.
+   Takes `ai` (a hit's AI record). Nothing for an answer from before the rules. #}
+{% set rc = ai.rule_check %}
+{% if rc %}
+<div class="rule-check small mt-8">
+    <div><span class="muted">Under <a href="{{ url_for('context_entry', entry_id=rc.entry.entry) }}">{{ rc.entry.title }}</a> ({{ rc.entry.version }}):</span>
+        <b>{{ rc.verdict_words }}</b>{% if rc.forced %} <span class="tiny muted">· set by code: {{ rc.forced }}</span>{% endif %}</div>
+    <div class="mt-4">Strong: {% for x in rc.strong %}<span class="badge emerald" title="{{ x.customer }} / {{ x.listed }}{% if x.source %} · {{ x.source }}{% endif %}">{{ x.label }}</span> {% else %}<span class="muted">none</span>{% endfor %}
+        · Weak: {% for x in rc.weak %}<span class="badge blue" title="{{ x.customer }} / {{ x.listed }}{% if x.source %} · {{ x.source }}{% endif %}">{{ x.label }}</span> {% else %}<span class="muted">none</span>{% endfor %}<span class="tiny muted">({{ rc.weak_needed }} needed)</span>
+        · {% if rc.met %}<span class="badge emerald">Meets the rules: may be approved</span>{% else %}<span class="badge amber">Does not meet the rules</span>{% endif %}</div>
+    {% if rc.dropped %}<div class="tiny muted mt-4">Not counted: {% for d in rc.dropped %}{{ d.label }} ({{ d.why }}){{ '; ' if not loop.last }}{% endfor %}</div>{% endif %}
+    {% if ai.overruled %}<div class="tiny mt-4"><span class="badge amber">Held to the rules</span> {{ ai.overruled }}</div>{% endif %}
+</div>
+{% endif %}
+{% if ai.narrative %}
+<div class="narrative small mt-8"><span class="muted">Disposition, in the rules' words:</span>
+    <p class="mt-4" id="narrative-{{ uid }}">{{ ai.narrative|join(' ') }}</p></div>
+{% endif %}

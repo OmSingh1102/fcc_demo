@@ -90,7 +90,7 @@
                 <tr data-outcome="{{ label }}"{% if loop.first %} class="open"{% endif %}>
                     <td><button type="button" class="row-toggle" aria-expanded="false" aria-label="Show the AI's assessment and the {{ wl }} record behind {{ h.name }}" title="Show or hide the AI's assessment and the record" onclick="adToggle(this)">+</button></td>
                     <td><input type="checkbox" name="pick" value="{{ h.uid }}" aria-label="Tick {{ h.name }}" data-name="{{ h.name }}" {% if res %}disabled title="Has an outcome"{% endif %}
-                               data-ai="{% if ai.status == 'done' %}{{ outcomes[ai.suggested] }} ({{ ai.label }}), {{ ai.confidence }}% — {{ ai.reasons|join('; ') }}{% endif %}" data-ai-outcome="{{ outcomes[ai.suggested] if ai.status == 'done' else '' }}" onchange="afPick()"></td>
+                               data-ai="{% if ai.status == 'done' %}{{ outcomes[ai.suggested] }} ({{ ai.label }}), {{ ai.confidence }}% — {{ ai.reasons|join('; ') }}{% endif %}" data-ai-outcome="{{ outcomes[ai.suggested] if ai.status == 'done' else '' }}" data-ai-risk="{{ ai.risk or '' }}" data-narrative="{{ (ai.narrative or [])|join(' ') }}" onchange="afPick()"></td>
                     <td><span class="badge emerald">WC</span></td>
                     <td class="mono">{{ h.uid }}</td>
                     <td>{{ outcome_badge(label) }}</td>
@@ -125,6 +125,7 @@
                             {% if ai.dob_finding %}<p class="small"><span class="muted">Date of birth:</span> {{ ai.dob_finding }}</p>{% endif %}
                             {% if ai.reasons %}<ul class="small screen-reasons">{% for x in ai.reasons %}<li>{{ x }}</li>{% endfor %}</ul>{% endif %}
                             {% if ai.request %}<p class="small"><span class="muted">Ask the customer for:</span> <b>{{ ai.request }}</b></p>{% endif %}
+                            {% with uid=h.uid %}{% include "_rule_check.html" %}{% endwith %}
                             {% if ai.name_variance or ai.address_variance %}<p class="tiny muted">Name discrepancy: {{ ai.name_variance or '—' }} · address discrepancy: {{ ai.address_variance or '—' }}</p>{% endif %}
                             {% if res and res.auto %}<p class="small"><span class="badge violet">{{ icon('check-circle') }} Cleared by the AI screening rule</span> {{ res.note }}</p>
                             {% elif res and res.ai_suggested %}<p class="small">{% if res.agreed %}<span class="badge emerald">The analyst agreed</span>{% else %}<span class="badge amber">The analyst decided {{ outcomes[res.status] }}</span>{% endif %}</p>{% endif %}
@@ -304,6 +305,16 @@
         ai.textContent = aiText ? 'AI assessment: ' + aiText : '';
         var sel = document.getElementById('ao-outcome');
         sel.value = (p.every(function (b) { return b.dataset.aiOutcome === first.dataset.aiOutcome; }) && first.dataset.aiOutcome) || '';
+        // the comment starts as the disposition in the hit-decision rules' sentences, when the AI's answer has one
+        var comment = document.querySelector('#alert-outcome textarea[name=comment]');
+        if (!comment.value.trim() && p.length === 1 && first.dataset.narrative) {
+            comment.value = first.dataset.narrative;
+            document.getElementById('ao-count').textContent = comment.value.length;
+        }
+        var risk = document.getElementById('ao-risk');
+        if (!risk.value && p.every(function (b) { return b.dataset.aiRisk && b.dataset.aiRisk === first.dataset.aiRisk; })) {
+            risk.value = first.dataset.aiRisk;
+        }
         // "Teach the AI": shown once the outcome chosen differs from the AI's on a ticked alert
         var teach = document.getElementById('ao-teach');
         sel.onchange = function () {

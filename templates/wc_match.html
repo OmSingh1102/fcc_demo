@@ -78,7 +78,7 @@
                         <div><h5>Risk level</h5>{% for s in risk_levels %}<label><input type="radio" name="risk" value="{{ s }}" {% if r.risk == s %}checked{% endif %}>{{ s }}</label>{% endfor %}</div>
                         <div><h5>Reason</h5>
                             <select class="input input-sm" name="reason"><option value="">Select a Reason</option>{% for s in alert_reasons %}<option {% if r.reason == s %}selected{% endif %}>{{ s }}</option>{% endfor %}</select>
-                            <textarea class="textarea mt-8" name="comment" rows="3" placeholder="Review comment (required)" required>{{ r.comment if r.by != vocab.SYSTEM_USER else '' }}</textarea>
+                            <textarea class="textarea mt-8" name="comment" rows="3" placeholder="Review comment (required)" required>{{ r.comment if r.comment and r.by != vocab.SYSTEM_USER else ((m.ai.narrative or [])|join(' ') if m.ai is defined and r.status == 'Unresolved' else '') }}</textarea>
                             <button type="submit" class="btn btn-sm mt-8" style="background:#3a3f4a;color:#fff;border:1px solid #4a5060" {% if not can_resolve %}disabled title="{{ resolve_hint or 'Handle the screening case first' }}"{% endif %}>Resolve</button>
                         </div>
                     </div>
@@ -102,6 +102,7 @@
                 {% if ai.dob_finding %}<div class="small mt-8"><span class="muted">Date of birth:</span> {{ ai.dob_finding }}</div>{% endif %}
                 {% if ai.reasons %}<ul class="small screen-reasons">{% for x in ai.reasons %}<li>{{ x }}</li>{% endfor %}</ul>{% endif %}
                 {% if ai.request %}<div class="small"><span class="muted">Ask the customer for:</span> <b>{{ ai.request }}</b></div>{% endif %}
+                {% with uid=m.id %}{% include "_rule_check.html" %}{% endwith %}
                 {% if ai.name_variance or ai.address_variance %}<div class="tiny muted mt-8">Name discrepancy: {{ ai.name_variance or '—' }} · address discrepancy: {{ ai.address_variance or '—' }}</div>{% endif %}
             {% else %}
                 <div class="small muted">Not sent to the AI.</div>

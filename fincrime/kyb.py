@@ -393,3 +393,61 @@ def knew(business):
         rows.append({"id": entry["id"], "title": entry["title"], "kind": entry["kind"], "uses": uses})
     return {"rows": rows, "versions": [(read.get("context") or {}).get("version")] if read.get("context") else [],
             "general_reject": False, "before": False}
+
+
+# ── the company register search (a state's register, the client's US step) ──
+# When more is needed to decide a hit on a US company, the analyst searches the register of the state it is in (its
+# Secretary of State's business search): the entity's name and address must match, or its agent or signatory must be
+# listed; the formation date, the trade and former names and the filings help decide the hit. A search cited on a
+# decision is kept with a screenshot of the register's page when the country's company entry says so
+# (register_screenshot). The console keeps the search; reading a register by API needs an account with a vendor.
+
+REGISTER_FIELDS = (("state", "State"), ("entity_number", "Entity number"), ("entity_status", "Status"),
+                   ("filed", "Formation or filing date"), ("agent", "Agent or signatory"), ("other_names", "Trade or former names"),
+                   ("filings", "Filings seen"))
+YES_NO = ("yes", "no", "")
+
+
+def needs_screenshot(business):
+    """Does the company entry for this business keep a register search only
+    with its screenshot? (the entry, or None)"""
+    entry = entry_for(business.get("read"))
+    return bool(entry and entry.get("register_screenshot")), entry
+
+
+def register_matched(rec):
+    """The register's entity is the customer: the name and the address match,
+    or the name matches and the agent or signatory is listed."""
+    return rec.get("name_matches") == "yes" and (rec.get("address_matches") == "yes" or rec.get("signatory_listed") == "yes")
+
+
+def register_search(business, form, screenshot, actor, at):
+    """A register search on the business (form: REGISTER_FIELDS, name_matches,
+    address_matches, signatory_listed, note; screenshot: the stored image's
+    path or ""). ValueError when it will not do."""
+    if business.get("status") == "closed":
+        raise ValueError("This business is decided already.")
+    rec = {k: " ".join(str(form.get(k) or "").split())[:200] for k, _ in REGISTER_FIELDS}
+    if not rec["state"] or not rec["entity_number"]:
+        raise ValueError("Write the state searched and the entity number the register gives.")
+    for k in ("name_matches", "address_matches", "signatory_listed"):
+        rec[k] = str(form.get(k) or "").strip().lower()
+        if rec[k] not in YES_NO:
+            raise ValueError(f"{k.replace('_', ' ')}: yes or no.")
+    if not rec["name_matches"]:
+        raise ValueError("Say whether the register's name matches the customer's.")
+    must, entry = needs_screenshot(business)
+    if must and not screenshot:
+        raise ValueError(f"Attach a screenshot of the register's page: {entry['title']} keeps a register search only with one.")
+    rec.update(n=len(business.get("register_searches") or []) + 1, screenshot=screenshot, by=actor, at=at,
+               note=str(form.get("note") or "").strip()[:1000], matched=False,
+               rules=ctx.cite(entry) if entry else None)
+    rec["matched"] = register_matched(rec)
+    business.setdefault("register_searches", []).append(rec)
+    return rec
+
+
+def search_link(state):
+    """A web search for the state's register (its Secretary of State's business search)."""
+    from urllib.parse import quote_plus
+    return "https://www.google.com/search?q=" + quote_plus(f"{state or 'state'} secretary of state business search")

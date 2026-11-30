@@ -1,0 +1,50 @@
+{# The customer's full name asked for (fincrime/name_request): the hit-decision rules ask for it when the customer's
+   name is shorter than a listed name and nothing else settles the hit. The button when a hit's AI answer asks for
+   it; the request while it waits, with the message and the answer (from the client's system by the API, or typed by
+   the analyst from the customer's reply). `back`: the page to return to. #}
+{% set nr = s.name_request or {} %}
+{% set ask_hits = askable_names(s) %}
+{% if nr.status == 'waiting' and s.status != 'closed' %}
+<div class="note info small mt-8" id="name-request">
+    <div><b>{{ icon('send') }} Waiting on the customer's full name</b> <span class="tiny muted">asked {{ nr.at[:16] }} by {{ nr.by|who }}</span></div>
+    <div class="tiny mt-4">Their name is shorter than the listed {{ nr.listed|join(', ') }}: the rules cannot tell them apart without it.</div>
+    <div class="tiny muted mt-4">What the customer is told{% if nr.words %} ({{ nr.words.title }}, {{ nr.words.version }}){% endif %}:</div>
+    <blockquote class="photo-msg">{{ nr.message }}</blockquote>
+    <form method="post" action="{{ url_for('scan_name_request', scan_id=s.id) }}" class="mt-8" id="name-answer-form">
+        {% if back %}<input type="hidden" name="back" value="{{ back }}">{% endif %}
+        <input type="hidden" name="action" value="answer">
+        <input class="input input-sm" name="full_name" placeholder="The full name the customer gave" required style="width:100%">
+        <button class="btn btn-primary btn-xs mt-4" type="submit">Record the answer</button>
+        <span class="tiny muted">or the client's system sends it: POST /api/v1/cases/{{ s.id }}/full-name</span>
+    </form>
+    <form method="post" action="{{ url_for('scan_name_request', scan_id=s.id) }}" class="mt-4">
+        {% if back %}<input type="hidden" name="back" value="{{ back }}">{% endif %}
+        <input type="hidden" name="action" value="withdraw">
+        <button class="btn btn-outline btn-xs" type="submit">Withdraw: decide without it</button></form>
+</div>
+{% elif ask_hits and s.status != 'closed' %}
+<div class="note warn small mt-8" id="name-request-ask">
+    <div><b>Ask the customer for their full name?</b></div>
+    <div class="tiny mt-4">{% for h in ask_hits %}{{ h.name }}{{ ', ' if not loop.last }}{% endfor %}: the customer's name is inside the listed one, which has a name more. Under {{ ask_hits[0].ai.rule_check.entry.title }} the customer is asked for their middle name, or for an ID that shows more of their name.</div>
+    <form method="post" action="{{ url_for('scan_name_request', scan_id=s.id) }}" class="mt-8">
+        {% if back %}<input type="hidden" name="back" value="{{ back }}">{% endif %}
+        {% for h in ask_hits %}<input type="hidden" name="uid" value="{{ h.uid }}">{% endfor %}
+        <button class="btn btn-primary btn-xs" type="submit" id="name-request-btn">Ask the customer</button></form>
+</div>
+{% elif nr.status == 'answered' %}
+<div class="tiny muted mt-8" id="name-request-done">The customer gave their full name, {{ nr.answer }}, {{ nr.answered_at[:16] }}.</div>
+{% endif %}
+
+{% set inc = inconclusive_of(s) %}
+{% if inc and inc.eligible %}
+<div class="note warn small mt-8" id="inconclusive">
+    <div><b>Reject as inconclusive?</b></div>
+    <div class="tiny mt-4">{{ inc.n }} hits from {% for c in inc.from %}{{ country_name(c) }}{{ ', ' if not loop.last }}{% endfor %} and no ID that would settle it: under {{ inc.rules.title }} ({{ inc.rules.cite.version }}) the alert may be closed as a potential match and the application rejected as inconclusive, by {{ inc.by|join(' or ') }} only.</div>
+    {% if inc.allowed %}
+    <form method="post" action="{{ url_for('scan_inconclusive', scan_id=s.id) }}" class="mt-8" onsubmit="return confirm('Close every hit as a potential match and reject the application as inconclusive?');">
+        {% if back %}<input type="hidden" name="back" value="{{ back }}">{% endif %}
+        <textarea class="input input-sm" name="note" rows="2" placeholder="What you searched, and why nothing settles it" required style="width:100%"></textarea>
+        <button class="btn btn-primary btn-xs mt-4" type="submit" id="inconclusive-btn">Reject: inconclusive</button></form>
+    {% else %}<div class="tiny muted mt-4">{{ holders(inc.by) or inc.by|join(' or ') }} decides it.</div>{% endif %}
+</div>
+{% endif %}

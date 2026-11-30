@@ -77,7 +77,7 @@ class RuleTests(unittest.TestCase):
         self.assertEqual(dr.risk(a_case(verdict="Fail"))["level"], "Medium")
         self.assertEqual([k for k, _ in ctx.STEPS][-2:], ["closing", "risk"])
         rules = {k["kind"]: k["feeds"] for k in ctx.ontology()["kinds"]}["rules"]
-        self.assertEqual(rules, ["closing", "risk"])
+        self.assertEqual(rules, ["hits", "closing", "risk"])               # how a hit is decided feeds the hits
 
     def test_auto_verify_cites_the_rules_and_the_checklist_shows_them(self):
         s = dict(id_screening.default_settings(), auto_verify=True, auto_qc_pct=0, auto_needs_idv=False)

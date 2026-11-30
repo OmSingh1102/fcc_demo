@@ -40,6 +40,9 @@ TEXTS = (
     ("fraud", "Rejected, without the reason", ("document",),
      "Thank you for your application. We could not verify your identity with the {document} you sent, so we cannot go on with "
      "this application. If you think this is a mistake, please contact us."),
+    ("full_name", "Your full name", (),
+     "Thank you for your application. To finish checking it, we need your full name as it is written on your official "
+     "documents, with any middle names. Please reply with your full name, or send a photo of an ID that shows all of it."),
     ("poa", "A proof of address we could not accept", ("problems", "months"),
      "Thank you for sending your proof of address. We could not accept it: {problems}. Please send another one: a utility "
      "bill, a bank statement or a tax letter in your name, showing your home address, issued in the last {months} months."),

@@ -61,7 +61,13 @@ HEADER_KEYS = ("title", "kind", "countries", "document", "used_by", "reader_note
                "close_no_hit", "clear_confidence", "clear_needs_dob_differs", "always_person", "risk_high", "risk_medium",
                "high_risk_countries", "sanctions_words", "pep_words", "adverse_media_words", "fraud_findings", "min_number",
                "bad_status", "fraud_action", "edd_on", "us_person_check", "pep_approver", "sla_hours", "sla_edd_days",
-               "qc_closed_pct", "poa_required", "poa_max_months", "restricted_countries")
+               "qc_closed_pct", "poa_required", "poa_max_months", "restricted_countries",
+               # how a watchlist hit is decided (fincrime/hit_rules) and the sanctioned and prohibited places (fincrime/places)
+               "strong_reasons", "weak_reasons", "weak_needed", "year_gap_min", "legal_forms", "name_particles", "needs_source",
+               "person_only", "inconclusive_min_hits", "inconclusive_countries", "inconclusive_unless_id_from", "inconclusive_by",
+               "sanctioned_countries", "prohibited_countries", "sanctioned_regions", "prohibited_regions",
+               # a names entry: the father's name is part of the person's name; a company entry: a register search needs its screenshot
+               "father_in_name", "register_screenshot")
 ID_RE = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 MIN_BODY = 40
 
@@ -97,6 +103,8 @@ COUNTRIES = {
     "RUS": ("Russia", "RU", "Russian", "Russian Federation"), "UKR": ("Ukraine", "UA", "Ukrainian"),
     "NGA": ("Nigeria", "NG", "Nigerian"),
     "IRN": ("Iran", "IR", "Iranian", "Islamic Republic of Iran"), "PRK": ("North Korea", "KP", "DPRK", "Democratic People's Republic of Korea"),
+    "SSD": ("South Sudan", "SS", "South Sudanese"), "SOM": ("Somalia", "SO", "Somali"),
+    "COD": ("Democratic Republic of the Congo", "CD", "DR Congo", "DRC", "Congo-Kinshasa"),
     "MMR": ("Myanmar", "MM", "Burma", "Burmese"), "LKA": ("Sri Lanka", "LK", "Sri Lankan"), "NPL": ("Nepal", "NP", "Nepali"),
 }
 _ALIAS = {}
@@ -257,11 +265,23 @@ def parse(text, entry_id=""):
         if kind != "company" or not bad_status:
             raise ValueError("bad_status is for a company entry: the words of a company status that cannot be onboarded "
                              "(dissolved, liquidation …), comma-separated.")
+    father_in_name = None
+    if "father_in_name" in head:
+        father_in_name = _yes(head["father_in_name"], "father_in_name")
+        if kind != "names":
+            raise ValueError("father_in_name is for a names entry: yes when the father's name an ID prints is part of the "
+                             "person's name (compared with the listed name as part of it).")
+    register_screenshot = None
+    if "register_screenshot" in head:
+        register_screenshot = _yes(head["register_screenshot"], "register_screenshot")
+        if kind != "company":
+            raise ValueError("register_screenshot is for a company entry: yes when a company register search is kept only "
+                             "with a screenshot of the register's page.")
     if kind == "messages":
         from fincrime import customer_words        # the headings and the words the console fills in
         customer_words.validate(body)
     rules = _rules(head, kind)
-    return {**rules, "date_order": date_order, "fraud_findings": fraud_findings, "min_number": min_number, "bad_status": bad_status, "id": entry_id, "title": title, "kind": kind, "countries": countries, "documents": documents, "used_by": used_by,
+    return {**rules, "father_in_name": father_in_name, "register_screenshot": register_screenshot, "date_order": date_order, "fraud_findings": fraud_findings, "min_number": min_number, "bad_status": bad_status, "id": entry_id, "title": title, "kind": kind, "countries": countries, "documents": documents, "used_by": used_by,
             "reader_note": head.get("reader_note", ""), "fields": fields, "rejects_on": rejects_on,
             "photo_tips": head.get("photo_tips", ""), "compares": compares, "owner_threshold": owner_threshold,
             "number_format": number_format, "number_note": head.get("number_note", ""),
@@ -310,6 +330,76 @@ def _process_rules(head, out):
             raise ValueError(f"restricted_countries: {', '.join(bad)} is not a three-letter country code this console knows.")
 
 
+# How a watchlist hit is decided (fincrime/hit_rules): the reasons that clear a hit alone (strong) and those needed in
+# twos (weak), how far apart two years of birth must be, the words that are not a name (legal forms, particles), the
+# reasons that need a source or a person, and when an application may be rejected as inconclusive.
+HIT_KEYS = ("strong_reasons", "weak_reasons", "weak_needed", "year_gap_min", "legal_forms", "name_particles", "needs_source",
+            "person_only", "inconclusive_min_hits", "inconclusive_countries", "inconclusive_unless_id_from", "inconclusive_by")
+# The sanctioned and prohibited places (fincrime/places): countries by code, regions by the words an address prints.
+PLACE_KEYS = ("sanctioned_countries", "prohibited_countries", "sanctioned_regions", "prohibited_regions")
+_HIT_NUMBERS = {"weak_needed": (1, 5, "weak_needed: how many weak reasons together clear a hit, 1 to 5."),
+                "year_gap_min": (1, 20, "year_gap_min: how many years a year of birth must be from the listed year or range "
+                                        "to count, 1 to 20."),
+                "inconclusive_min_hits": (1, 500, "inconclusive_min_hits: the fewest hits an alert has before it may be "
+                                                  "rejected as inconclusive, 1 to 500.")}
+
+
+def _words(value):
+    return [" ".join(x.lower().split()) for x in value.split(",") if x.strip()]
+
+
+def _codes_of(head, key):
+    codes = [x.strip().upper() for x in head[key].split(",") if x.strip()]
+    bad = [x for x in codes if x not in COUNTRIES]
+    if bad:
+        raise ValueError(f"{key}: {', '.join(bad)} is not a three-letter country code this console knows.")
+    return codes
+
+
+def _hit_rules(head, out):
+    if not any(k in head for k in HIT_KEYS):
+        return
+    from fincrime import hit_rules                  # the reasons a hit can be decided on
+    for key in ("strong_reasons", "weak_reasons", "needs_source", "person_only"):
+        if key in head:
+            out[key] = [x.strip().lower() for x in head[key].split(",") if x.strip()]
+            bad = [x for x in out[key] if x not in hit_rules.FACTORS]
+            if bad:
+                raise ValueError(f"{key}: {', '.join(bad)} is not a reason a hit is decided on ({', '.join(hit_rules.FACTORS)}).")
+    both = set(out.get("strong_reasons") or []) & set(out.get("weak_reasons") or [])
+    if both:
+        raise ValueError(f"{sorted(both)[0]} is both a strong and a weak reason: put it in one of the two.")
+    for k, (lo, hi, why) in _HIT_NUMBERS.items():
+        if k in head:
+            try:
+                out[k] = int(head[k])
+            except ValueError:
+                out[k] = lo - 1
+            if not lo <= out[k] <= hi:
+                raise ValueError(why)
+    for key in ("legal_forms", "name_particles"):
+        if key in head:
+            out[key] = _words(head[key])
+    for key in ("inconclusive_countries", "inconclusive_unless_id_from"):
+        if key in head:
+            out[key] = _codes_of(head, key)
+    if "inconclusive_by" in head:
+        out["inconclusive_by"] = [x.strip().upper() for x in head["inconclusive_by"].split(",") if x.strip()]
+        if not out["inconclusive_by"] or [x for x in out["inconclusive_by"] if x not in LEVELS]:
+            raise ValueError(f"inconclusive_by: the levels that may reject an application as inconclusive ({', '.join(LEVELS)}).")
+
+
+def _place_rules(head, out):
+    for key in ("sanctioned_countries", "prohibited_countries"):
+        if key in head:
+            out[key] = _codes_of(head, key)
+    for key in ("sanctioned_regions", "prohibited_regions"):
+        if key in head:
+            out[key] = _words(head[key])
+            if not out[key]:
+                raise ValueError(f"{key}: the regions, as an address prints them, comma-separated.")
+
+
 def _yes(value, key):
     v = (value or "").strip().lower()
     if v not in ("yes", "no"):
@@ -322,7 +412,7 @@ def _rules(head, kind):
     when the entry does not say."""
     from fincrime import decision_rules
     keys = ("close_no_hit", "clear_confidence", "clear_needs_dob_differs", "always_person", "risk_high", "risk_medium",
-            "high_risk_countries") + tuple(decision_rules.CATEGORY_WORDS_KEYS) + PROCESS_KEYS
+            "high_risk_countries") + tuple(decision_rules.CATEGORY_WORDS_KEYS) + PROCESS_KEYS + HIT_KEYS + PLACE_KEYS
     out = {k: None for k in keys}
     given = [k for k in keys if k in head]
     if given and kind != "rules":
@@ -333,6 +423,8 @@ def _rules(head, kind):
         if k in head:
             out[k] = _yes(head[k], k)
     _process_rules(head, out)
+    _hit_rules(head, out)
+    _place_rules(head, out)
     if "clear_confidence" in head:
         try:
             out["clear_confidence"] = int(head["clear_confidence"])
@@ -496,10 +588,17 @@ def matched(read):
 
 
 def for_person(who):
-    """matched() for a screening's person (id_screening.person)."""
+    """matched() for a screening's person (id_screening.person), with the
+    rules entries the AI deciding a hit reads (how a hit is decided, the
+    sanctioned and prohibited places): the person's countries' own, and the
+    every-country ones."""
     who = who or {}
-    return matched({"document_type": who.get("document_type"), "issuing_country": who.get("issuing_country"),
-                    "fields": {"nationality": who.get("nationality")}})
+    found = matched({"document_type": who.get("document_type"), "issuing_country": who.get("issuing_country"),
+                     "fields": {"nationality": who.get("nationality")}})
+    if not found:
+        return found
+    codes = [country(who.get("issuing_country")), country(who.get("nationality"))]
+    return found + [e for e in entries("rules") if "decision" in e["used_by"] and _covers(e, codes)]
 
 
 def rules_entry(read):
