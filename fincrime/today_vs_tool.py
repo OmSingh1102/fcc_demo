@@ -5,7 +5,7 @@ QC lead corrects it on the page where the client's process differs
 (Settings' "today", {step: words}); the "with the tool" column, the person
 and the cost come from Settings, so they say what the console does now.
 """
-from fincrime import across, auto_reject, outbound, photo_request
+from fincrime import across, auto_reject, escalation, outbound, photo_request
 
 TODAY = {
     "receive": "The customer uploads the ID in the client's app; a case opens in the case system.",
@@ -78,13 +78,16 @@ def rows(settings, reader, decider, source, sop_version, didit_on, read_cost):
          "Code and the AI (free); Didit (paid)", f"Free + {_money(dd.get('price_per_call'))} with Didit", False),
         ("across", "One document, two people", (f"Every new ID is compared with the other applications, as the context layer's "
          f"\u201c{seen['title']}\u201d entry asks: the same document number in another person's name sends both to an analyst, and the "
-         "case names the other one. Not rejected by itself, and the customer is not tipped off.") if seen
+         "case names the other one. Not rejected by itself, and the customer is not tipped off"
+         + ("; under the client's process it goes to the escalation PIC as a suspected fake." if escalation.escalates_fraud() else ".")) if seen
          else "No context entry asks for it: each ID is checked on its own, as today.",
          "Code, under the context layer" if seen else "Nobody", "Free", bool(seen)),
         ("reject", "Reject an ID that cannot be accepted", ("Rejected by itself on what its document's context entry says (a passport: "
          "expired, printed details that differ from the MRZ, a screen capture or a copy; an Aadhaar card has no expiry to reject on), "
          "citing the entry and its version; the customer is told why (for fraud, only that their identity could not be verified), "
-         "and an analyst can reopen it.") if auto_reject.everywhere(s)
+         "and an analyst can reopen it."
+         + (" A fake goes to the escalation PIC instead, as the client's process says (Escalation, EDD and service levels)."
+            if escalation.escalates_fraud() else "")) if auto_reject.everywhere(s)
          else "Switched off on Settings: an analyst rejects it, as today.", "The context layer, applied by the AI screening rule"
          if auto_reject.everywhere(s) else "An analyst", "Free", bool(auto_reject.everywhere(s))),
         ("screen", "Screen the name", f"{source}. The search only finds candidates.", "The watchlist search (it does not decide)",

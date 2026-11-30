@@ -48,8 +48,8 @@ from fincrime.analytics.routing_console import RoutingConsole
 from fincrime.analytics.trackers import TrackerConsole, to_csv
 from fincrime.analytics.work import WorkConsole
 from fincrime import (across, ai_qa, auto_reject, benchmark, context as context_layer, context_api, context_proof, decision_rules, kyb,
-                      outbound, context_eval, decision_model, id_screening, lessons,
-                      photo_request, sop_parts, today_vs_tool, upload_eval, watchlist)
+                      outbound, context_eval, decision_model, escalation, id_screening, lessons,
+                      photo_request, poa, sop_parts, today_vs_tool, upload_eval, watchlist)
 from fincrime.data import vocab
 from fincrime.data import recon_book
 from fincrime.data.loader import SEED_VERSION, book_from, index_by_id, load_seed, relabel
@@ -246,7 +246,7 @@ _NAV_OWNER = (("kyc_", "kyc_list"), ("document", "kyc_list"), ("ns_", "ns_queue"
               ("queue_", "queue_l2"), ("analytics", "analytics"),
               ("work", "work"), ("pipeline", "pipeline"), ("trackers", "trackers"), ("audit_log", "audit_log"),
               ("ai_", "ai_screening"), ("qc_", "qc_sampling"), ("routing_", "routing_console"), ("sop_", "sop_page"), ("architecture", "architecture"), ("model_evaluation", "model_evaluation"), ("scan", "scan_id"),
-              ("screening_sop", "screening_sop"), ("screening_settings", "screening_settings"), ("overview", "overview"), ("quality", "quality"), ("application", "scan_id"),
+              ("screening_sop", "screening_sop"), ("screening_settings", "screening_settings"), ("screening_trackers", "screening_trackers"), ("overview", "overview"), ("quality", "quality"), ("application", "scan_id"),
               ("context_learning", "context_learning"), ("context_lesson", "context_learning"), ("context_api", "context_api_page"),
               ("context", "context_page"), ("today_vs_tool", "today_vs_tool_page"), ("kyb", "kyb_list"))
 
@@ -305,7 +305,10 @@ def _side_nav():
                 {"label": "Today vs our tool", "title": "The team's process now, step by step, beside the console's", "icon": "columns",
                  "endpoint": "today_vs_tool_page", "active": owner == "today_vs_tool_page"},
                 {"label": "AI QA", "title": "Where people checked the AI, and where it acted alone", "icon": "shield-check",
-                 "endpoint": "quality", "active": owner == "quality"}]},
+                 "endpoint": "quality", "active": owner == "quality"},
+                {"label": "Trackers & QC", "title": "The SOP's trackers (FinCrime, Fraud, EDD) and the QC sample of closed cases, "
+                 "filled from the cases", "icon": "list", "endpoint": "screening_trackers", "active": owner == "screening_trackers",
+                 "count": sum(1 for x in _scans() if escalation.holding(x)) or None}]},
             {"title": "Setup", "items": [setup[1], insights[0]]},
         ]
     levels = _levels()
@@ -2577,11 +2580,16 @@ def _after_read(record, at):
     s = SCREEN_SETTINGS
     if across.compare(record, _scans(), at):
         record["verdict"] = id_scan.verdict(record)
+        if escalation.escalates_fraud(record):      # the client's process: another person's document is a suspected fake
+            row = next((c for c in record.get("checks") or [] if c.get("label") == across.CHECK), {})
+            escalation.escalate_fraud(record, [{"rule": "across", "label": "The document is on another person's application",
+                                                "detail": row.get("detail", "")}], at)
+            return
         _screen_now(record, at)
         return
     reasons = auto_reject.found(record, s, auto_reject.IMAGE)
     if reasons:
-        auto_reject.reject(record, reasons, s, at)
+        _refuse(record, reasons, at)
         return
     plan = photo_request.plan(record, s)
     if plan["action"] == "ask":
@@ -2591,9 +2599,23 @@ def _after_read(record, at):
         record["photo_handoff"] = {"at": at, "why": plan["why"]}
     reasons = auto_reject.found(record, s) if plan["problem"] is None else []
     if reasons:
-        auto_reject.reject(record, reasons, s, at)
+        _refuse(record, reasons, at)
         return
     _screen_now(record, at)
+
+
+def _refuse(record, reasons, at):
+    """A finding that rejects: a fraud one goes to the escalation PIC when the
+    client's process says so (fincrime/escalation); the rest (expired, under
+    age) are rejected by the console, the customer told why."""
+    if auto_reject.is_fraud(record, reasons) and escalation.escalates_fraud(record):
+        esc = escalation.open_escalation(record)
+        if esc:                                     # already with the PIC: what Didit found joins the reasons
+            esc["reasons"] += [r for r in reasons if r not in esc["reasons"]]
+        else:
+            escalation.escalate_fraud(record, reasons, at)
+        return
+    auto_reject.reject(record, reasons, SCREEN_SETTINGS, at)
 
 
 def _mark_earlier(record):
@@ -2685,7 +2707,7 @@ def _idv_job(scan_id):
         r["idv"] = res
         reasons = auto_reject.didit_found(r, SCREEN_SETTINGS)      # Didit declined it, and Settings rejects on that
         if reasons:
-            auto_reject.reject(r, reasons, SCREEN_SETTINGS, res["at"])
+            _refuse(r, reasons, res["at"])
         else:
             id_screening.auto_verify(r, SCREEN_SETTINGS)
     _screen_update(scan_id, land)
@@ -3061,6 +3083,9 @@ def scan_hits_outcome(scan_id):
     learned = _learn(rec, uids, request.form.get("teach", ""), request.form.get("comment", ""))
     if rec.get("status") == "closed":
         flash(f"Alert outcome saved. Every hit is confirmed: case closed as {rec['closed']['outcome']}.{learned}", "success")
+    elif not id_screening.open_hits(rec) and (escalation.holding(rec) or poa.waiting(rec)):
+        flash("Alert outcome saved. Every hit is confirmed: " + (escalation.holding(rec) or
+              "the case closes once the customer's proof of address is accepted.") + learned, "success")
     else:
         flash(f"Alert outcome saved on {len(uids)} alert{'s' if len(uids) > 1 else ''}.{learned}", "success")
     return redirect(url_for("scan_alerts", scan_id=scan_id))
@@ -3189,6 +3214,227 @@ def scan_reopen(scan_id):
           + (", and the person was screened." if rec.get("screening") else "; nobody could be screened on this ID."),
           "error" if err else "success")
     return redirect(_photo_back(scan_id))
+
+
+def _case_back(scan_id):
+    return url_for("application_case" if request.form.get("back") == "application" else "scan_result", scan_id=scan_id)
+
+
+def _after_clear(scan_id, rec):
+    """A case the PIC cleared goes on: its hits to the AI, the ID to Didit."""
+    _screen_queue(scan_id, why="cleared by the PIC")
+    if (rec.get("idv") or {}).get("status") == "pending":
+        _idv_start(scan_id)
+
+
+@app.route("/scan/<scan_id>/escalation", methods=["POST"])
+def scan_escalation(scan_id):
+    """The escalation PIC's decision (fincrime/escalation): confirm (the case
+    closes as Rejected) or clear (it goes on; a proof of address it held is
+    accepted)."""
+    _scan(scan_id)
+    err, did, at = [], [], dates.now_str()
+    decision = request.form.get("decision", "")
+
+    def apply(r):
+        esc = escalation.open_escalation(r) or {}
+        from_poa = any(x.get("rule") in ("poa", "restricted") for x in esc.get("reasons") or [])
+        try:
+            did.append(escalation.decide_escalation(r, decision, request.form.get("typology", ""), request.form.get("note", ""),
+                                                    _actor(), _levels(), at))
+        except ValueError as exc:
+            err.append(str(exc))
+            return
+        if did[0] == "cleared":
+            if from_poa and r.get("poa"):
+                r["poa"].update(outcome="accepted", accepted_by=_actor(), accepted_at=at)
+            if not r.get("screening"):
+                _screen_now(r, at)
+            id_screening.finish(r, SCREEN_SETTINGS)
+    rec = _screen_update(scan_id, apply)
+    if not err and did[0] == "cleared":
+        _after_clear(scan_id, rec)
+    flash(err[0] if err else "Fraud confirmed: the case is closed as Rejected, and the Fraud Tracker has it." if did[0] == "confirmed"
+          and (rec.get("escalation") or {}).get("kind") == "fraud" else "Rejected by the PIC: the case is closed."
+          if did[0] == "confirmed" else "Cleared by the PIC: the case goes on, with a person.", "error" if err else "success")
+    return redirect(_case_back(scan_id))
+
+
+@app.route("/scan/<scan_id>/skopenow", methods=["POST"])
+def scan_skopenow(scan_id):
+    """L1's reading of the SKOPENOW report for a US person (fincrime/escalation)."""
+    _scan(scan_id)
+    err, did = [], []
+
+    def apply(r):
+        if request.form.get("outcome") == "Cleared" and poa.waiting(r):
+            err.append("Accept the customer's proof of address first: the case closes as Approved only with one.")
+            return
+        try:
+            did.append(escalation.record_skopenow(r, request.form.get("outcome", ""), request.form.getlist("compared"),
+                                                  request.form.get("reference", ""), request.form.get("note", ""), _actor(), _levels(),
+                                                  dates.now_str()))
+        except ValueError as exc:
+            err.append(str(exc))
+    _screen_update(scan_id, apply)
+    flash(err[0] if err else "SKOPENOW cleared the match: the case is closed as Approved." if did[0] == "closed"
+          else "SKOPENOW was inconclusive: the case is with EDD now.", "error" if err else "success")
+    return redirect(_case_back(scan_id))
+
+
+@app.route("/scan/<scan_id>/edd", methods=["POST"])
+def scan_edd(scan_id):
+    """The EDD PIC's decision (fincrime/escalation); a PEP's approval is L2's."""
+    _scan(scan_id)
+    err, did = [], []
+
+    def apply(r):
+        if request.form.get("decision") == "approve" and poa.waiting(r):
+            err.append("Accept the customer's proof of address first: the case closes as Approved only with one.")
+            return
+        try:
+            did.append(escalation.decide_edd(r, request.form.get("decision", ""), request.form.get("note", ""), _actor(), _levels(),
+                                             dates.now_str(), sar=bool(request.form.get("sar"))))
+        except ValueError as exc:
+            err.append(str(exc))
+    rec = _screen_update(scan_id, apply)
+    flash(err[0] if err else "Approval recommended: L2 approves a PEP." if did[0] == "recommended"
+          else f"EDD decided: the case is closed as {rec['closed']['outcome']}.", "error" if err else "success")
+    return redirect(_case_back(scan_id))
+
+
+@app.route("/scan/<scan_id>/poa", methods=["POST"])
+def scan_poa(scan_id):
+    """The customer's proof of address (the case page stands in for the
+    customer; the client's system would send it): read by the AI, held by
+    code to the context layer's Proof of address, then accepted, asked again,
+    or escalated (fincrime/poa)."""
+    rec = _scan(scan_id)
+    back = _case_back(scan_id)
+    if rec.get("status") == "closed" or escalation.open_escalation(rec) or photo_request.waiting(rec) \
+            or not id_screening.is_id(rec.get("read")) or poa.accepted(rec):
+        flash("This case takes no proof of address now: it is closed, with the PIC, waiting on a new photo of the ID, "
+              "or has one accepted.", "error")
+        return redirect(back)
+    kind = request.form.get("sample", "")
+    if kind:
+        data = poa.sample_png(samples.get((rec.get("sample") or {}).get("id", "")), kind)
+        name = f"sample-poa-{kind}.png"
+        if not data:
+            flash("This case has no sample proof of address: upload the customer's.", "error")
+            return redirect(back)
+    else:
+        f = request.files.get("image")
+        if not f or not f.filename:
+            flash("Choose the customer's proof of address.", "error")
+            return redirect(back)
+        data, name = f.read(), f.filename
+    ok, prepared = _run_action(uploads.prepare, data, "The proof of address")
+    if not ok:
+        return redirect(back)
+    jpeg, _info = prepared
+    reader = (rec.get("model") or {}).get("model")
+    got, used, error = poa.read(jpeg, reader if reader in {m["id"] for m in id_scan.models(SCREEN_SETTINGS.get("models"))}
+                                else SCREEN_SETTINGS["reader_model"], SCREEN_SETTINGS.get("models"), rec)
+    image = uploads.store("scans", scan_id + "-poa", jpeg)
+    at, outcome = dates.now_str(), []
+
+    def apply(r):
+        entry = poa.record(r, got, used, error, image, name, _actor(), at)
+        outcome.append(entry["outcome"])
+        if entry["outcome"] == "accepted":
+            id_screening.finish(r, SCREEN_SETTINGS)
+        elif entry["outcome"] in ("fraud", "escalate"):
+            escalation.escalate(r, "fraud" if entry["outcome"] == "fraud" else "restricted", poa.reasons(entry), at,
+                                cite=entry.get("rules") if entry["outcome"] == "escalate" else None)
+    rec = _screen_update(scan_id, apply)
+    said = {"accepted": "Proof of address accepted." + (f" The case closed as {rec['closed']['outcome']}." if rec.get("status") == "closed" else ""),
+            "resubmit": "Proof of address not accepted: the customer is asked for another (" + "; ".join((rec.get("poa") or {}).get("problems") or []) + ").",
+            "escalate": "The ID and the proof of address are both from a restricted country: escalated to the PIC.",
+            "fraud": "The proof of address shows signs of editing: escalated to the PIC as a suspected fake.",
+            "error": error or "The proof of address was not read."}
+    flash(said.get(outcome[0] if outcome else "error"), "success" if outcome and outcome[0] == "accepted" else "error")
+    return redirect(back)
+
+
+@app.route("/scan/<scan_id>/poa/image")
+def scan_poa_image(scan_id):
+    rec = _scan(scan_id)
+    image = (rec.get("poa") or {}).get("image")
+    if request.args.get("n"):                       # one sent before (history, newest first)
+        try:
+            image = ((rec.get("poa") or {}).get("history") or [])[int(request.args["n"])].get("image")
+        except (ValueError, IndexError):
+            abort(404)
+    if not image:
+        abort(404)
+    try:
+        return Response(uploads.load(image), mimetype="image/jpeg")
+    except (OSError, ValueError):
+        abort(404)
+
+
+@app.route("/scan/<scan_id>/qc", methods=["POST"])
+def scan_qc(scan_id):
+    """The QC lead's review of a closed case in the QC sample (fincrime/escalation)."""
+    _scan(scan_id)
+    err = []
+
+    def apply(r):
+        try:
+            escalation.qc_review(r, request.form.get("result", ""), request.form.get("category", ""), request.form.get("note", ""),
+                                 _actor(), _levels(), dates.now_str())
+        except ValueError as exc:
+            err.append(str(exc))
+    _screen_update(scan_id, apply)
+    flash(err[0] if err else "QC review saved.", "error" if err else "success")
+    return redirect(request.form.get("next") == "trackers" and url_for("screening_trackers", tab="qc") or _case_back(scan_id))
+
+
+@app.route("/screening/trackers")
+def screening_trackers():
+    """The SOP's trackers (FinCrime, Fraud, EDD) and the QC sample, built from
+    the cases: nobody types them. ?download=<tracker> gives the CSV."""
+    scans = _scans()
+    rows = escalation.tracker_rows(scans)
+    which = request.args.get("download", "")
+    if which in escalation.TRACKER_COLUMNS:
+        cols = escalation.TRACKER_COLUMNS[which]
+        return _csv_response(f"{which}-tracker.csv", [label for _, label in cols],
+                             [[r.get(k, "") for k, _ in cols] for r in rows[which]])
+    tab = request.args.get("tab", "fincrime")
+    return render_template("screening_trackers.html", rows=rows, columns=escalation.TRACKER_COLUMNS, titles=escalation.TRACKER_TITLES,
+                           tab=tab if tab in ("fincrime", "fraud", "edd", "qc") else "fincrime",
+                           qc=escalation.qc_sample(scans), qc_errors=escalation.QC_ERRORS, levels=_levels(),
+                           rules=escalation.rules(), poa_rules=poa.rules())
+
+
+def _process_stage(rec):
+    """Where the client's process holds an open case, for the lists:
+    {label, tone, title} or None."""
+    if rec.get("status") == "closed":
+        return None
+    esc = escalation.open_escalation(rec)
+    if esc:
+        return {"label": "Escalated to the PIC", "tone": "rose", "title": escalation.KIND_WORDS.get(esc["kind"], "")}
+    if escalation.waiting_skopenow(rec):
+        return {"label": "SKOPENOW report", "tone": "amber", "title": "A US person with a possible or true match"}
+    edd = escalation.open_edd_step(rec)
+    if edd:
+        return {"label": "Waiting on L2 approval" if edd["status"] == "approval" else "With EDD", "tone": "amber", "title": edd.get("why", "")}
+    if poa.waiting(rec) and not photo_request.waiting(rec):
+        asked = (rec.get("poa") or {}).get("outcome") == "resubmit"
+        return {"label": "Proof of address asked again" if asked else "Waiting on proof of address", "tone": "blue",
+                "title": "; ".join((rec.get("poa") or {}).get("problems") or []) if asked else "no case closes without one"}
+    return None
+
+
+app.jinja_env.globals.update(process_stage=_process_stage, sla_of=escalation.sla, poa_samples=poa.SAMPLE_KINDS,
+                             fraud_to_pic=lambda: escalation.escalates_fraud(None),
+                             fraud_typologies=escalation.TYPOLOGIES, skopenow_compare=escalation.SKOPENOW_COMPARE,
+                             qc_errors=escalation.QC_ERRORS, qc_picked=escalation.qc_picked, my_levels=_levels,
+                             can=lambda *levels: bool(_levels() & {x for x in levels if x}),
+                             holders=lambda levels: ", ".join(a["name"] for a in ANALYSTS if set(levels) & set(a["roles"])))
 
 
 @app.route("/scan/<scan_id>/photo/takeover", methods=["POST"])

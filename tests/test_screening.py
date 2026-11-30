@@ -31,6 +31,8 @@ from fincrime.data.state_store import StateStore  # noqa: E402
 if StateStore.path != os.environ["FCC_STATE_DB"]:
     StateStore.path = os.environ["FCC_STATE_DB"]
 import app as fcc  # noqa: E402
+from tests import process_off  # noqa: E402
+setUpModule, tearDownModule = process_off.module()     # the console's own mechanics, without the client's process
 from fincrime import benchmark, decision_model, id_screening, upload_eval, watchlist  # noqa: E402
 from fincrime.adapters import didit, world_check  # noqa: E402
 import json as _json  # noqa: E402

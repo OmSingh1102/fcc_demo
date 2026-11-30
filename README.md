@@ -549,6 +549,36 @@ switch that lets the console close cases at all, the QC sample, and whether
 the ID vendor must approve first. The entries start with the values Settings
 held, so nothing decides differently on the day they came in.
 
+**The client's own process, as its FinCrime SOP has it** (`fincrime/escalation.py`,
+`fincrime/poa.py`, the rules entries `escalation-rules` and `proof-of-address`).
+The steps are the client's, unchanged; the knowledge and the AI do the work
+in each. A fake ID (a fraud finding, Didit's decline, another person's
+document) is not rejected by the console: it goes to the *escalation PIC*
+(L2) with a suggested fraud typology, unscreened, the customer told nothing
+yet; the PIC confirms it (Rejected, the Fraud tracker keeps the typology) or
+clears it (the case goes on). `fraud_action: reject` gives back the old
+behaviour. No case closes, by itself or by a person, until a *proof of
+address* is accepted: the AI reads it, code holds it to the entry (issued
+within 6 months, legible, in the ID's name, not issued in a restricted
+country: a stand-in list, Russia from the client's review meeting, until the
+client sends its own). Refused, the customer is asked for another in the
+messages entry's words; an ID and a proof of address both from a restricted
+country, or signs of editing, go to the PIC. A sample ID's case offers three
+drawn bills (recent, 8 months old, issued in Russia). A possible or true
+match does not close at L1: a US person first gets a *SKOPENOW* report,
+which L1 records against the name, relatives and connections, location
+history and public records (cleared: Approved; inconclusive: EDD); anyone
+else goes straight to *EDD*, where the EDD PIC approves or rejects (and may
+recommend a SAR/STR); a PEP is approved only by L2 (an EDD investigator
+recommends). Each open case shows its *service level* (48 hours to confirm
+and screen, 14 days for EDD, red once breached), in the list too. *Trackers
+& QC* (`/screening/trackers`) builds the SOP's FinCrime, Fraud and EDD
+trackers from the cases, each a CSV in the SOP's columns, and holds the QC
+lead's sample of 10% of closed cases (each in or out for good), reviewed as
+Correct or an Error with its category. The SOP checklist, the case summary,
+the Screening SOP's Part B and the Context API (`process`) say all of it,
+citing the entries.
+
 **The context layer leads, not the workflow.** The demo opens on *What the
 AI knows* (the context page, first in the menu), because the workflow is
 plumbing anyone can copy and the knowledge is the product. Each document
@@ -585,7 +615,8 @@ document type, country and number, because that entry's header says
 compared). The same name and date of birth is the same person applying
 again: noted on both cases. Another name or date of birth is one document
 for two people: the new case goes to a person (a check row, so it never
-closes by itself), is neither rejected by itself nor sent back to the
+closes by itself; under the client's process, the escalation PIC, as a
+suspected fake), is neither rejected by itself nor sent back to the
 customer, and names the other case as a link; the earlier case is flagged
 too while open, and a closed one says so without being reopened. Pictures
 are not compared: a picture fingerprint measured a re-saved copy of one
@@ -735,7 +766,10 @@ expired on …"); for a fraud reason only that their identity could not be
 verified. Nobody is screened. An analyst can *Reopen for a person*, and a
 reopened case is not rejected again. Rejections are counted apart on AI QA,
 How it works and Today vs our tool. A twelfth sample, a screenshot of a
-passport open in a photo viewer, shows the image check.
+passport open in a photo viewer, shows the image check. Under the client's
+process (above) a fraud finding goes to the escalation PIC instead of being
+rejected here; an expired document or a holder under age is still rejected
+by itself, the customer told why.
 **Today vs our tool** (`/today-vs-tool`, `fincrime/today_vs_tool.py`). The
 review meeting's question, step by step: what the team does today (as the
 meeting described it, as a default: the QC lead corrects it on the page,

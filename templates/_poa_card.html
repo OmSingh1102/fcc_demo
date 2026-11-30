@@ -1,0 +1,44 @@
+{# The customer's proof of address (fincrime/poa): what was read, each rule of the context layer's Proof of
+   address it was held to, and, while the case takes one, the customer's reply sent from here (a file, or
+   for a sample ID a drawn bill: recent, old, or issued in a restricted country). `back`: the page to return to. #}
+{% set pe = s.poa or {} %}
+{% set wanted = process_stage(s) and process_stage(s).label in ('Waiting on proof of address', 'Proof of address asked again') %}
+{% if pe or wanted %}
+<div class="card" id="poa-card" style="grid-column: span 2">
+    <div class="card-head"><div class="card-title">Proof of address</div>
+        {% if pe %}<span class="badge {{ {'accepted': 'emerald', 'resubmit': 'amber'}.get(pe.outcome, 'rose') }}">{{ {'accepted': 'Accepted', 'resubmit': 'Asked again', 'escalate': 'Escalated', 'fraud': 'Escalated: fake?', 'error': 'Not read'}.get(pe.outcome, pe.outcome) }}</span>
+        {% else %}<span class="badge blue">Waiting</span>{% endif %}</div>
+    <div class="card-body">
+        <div class="fact-list">
+        {% if pe %}
+            {% set g = pe.read or {} %}
+            <div><span class="l">Document</span><span class="v">{{ g.document_type or '-' }}{% if g.issuer %} · {{ g.issuer }}{% endif %} · <a href="{{ url_for('scan_poa_image', scan_id=s.id) }}" target="_blank" rel="noopener">image</a></span></div>
+            <div><span class="l">Name</span><span class="v">{{ g.holder_name or '-' }}</span></div>
+            <div><span class="l">Address</span><span class="v">{{ g.address or '-' }}{% if g.country %} · {{ g.country }}{% endif %}</span></div>
+            <div><span class="l">Issued</span><span class="v">{{ g.issued_on or '-' }}{% if g.issued_on_as_printed %} <span class="tiny muted">(printed {{ g.issued_on_as_printed }})</span>{% endif %}</span></div>
+            {% for r in pe.rows or [] %}<div><span class="l">{{ r.label }}</span><span class="v"><span class="badge {{ {'ok': 'emerald', 'fail': 'rose', 'warn': 'amber'}.get(r.state, 'slate') }}">{{ {'ok': 'Pass', 'fail': 'Fail', 'warn': 'Check'}.get(r.state, r.state) }}</span> <span class="tiny">{{ r.detail }}</span></span></div>{% endfor %}
+            {% if pe.error %}<div><span class="l">Reason</span><span class="v">{{ pe.error }}</span></div>{% endif %}
+            <div><span class="l">Sent</span><span class="v">{{ pe.at[:16] }} by {{ pe.by|who }}{% if pe.model %} · read by {{ pe.model.label }}{% if pe.model.cost %} · ${{ '%.3f'|format(pe.model.cost) }}{% endif %}{% endif %}{% if pe.history %} · {{ pe.history|length }} sent before{% endif %}</span></div>
+            {% if pe.rules %}<div><span class="l">Rules</span><span class="v"><a href="{{ url_for('context_entry', entry_id=pe.rules.entry) }}">{{ pe.rules.title }}</a> ({{ pe.rules.version }})</span></div>{% endif %}
+        {% else %}
+            <div><span class="l">Status</span><span class="v">Not received yet: no case closes without one.</span></div>
+        {% endif %}
+        </div>
+        {% if pe.outcome == 'resubmit' and pe.message %}<div class="tiny muted mt-8">What the customer is told:</div><blockquote class="photo-msg" id="poa-message">{{ pe.message }}</blockquote>{% endif %}
+        {% if wanted %}
+        <div class="tiny muted mt-8">Here the demo sends the customer's proof of address; a live client's system sends it with the application. Reading it is one AI read.</div>
+        {% if s.sample %}
+        <form method="post" action="{{ url_for('scan_poa', scan_id=s.id) }}" class="mt-8" id="poa-samples">
+            {% if back %}<input type="hidden" name="back" value="{{ back }}">{% endif %}
+            <div class="btn-row">{% for k, label in poa_samples.items() %}<button class="btn btn-outline btn-xs" type="submit" name="sample" value="{{ k }}" title="A drawn bill (SPECIMEN) for this sample's holder">{{ label }}</button>{% endfor %}</div>
+        </form>
+        {% endif %}
+        <form method="post" action="{{ url_for('scan_poa', scan_id=s.id) }}" enctype="multipart/form-data" class="mt-8" id="poa-upload">
+            {% if back %}<input type="hidden" name="back" value="{{ back }}">{% endif %}
+            <input type="file" name="image" accept="image/*" class="input" required style="width:100%">
+            <button class="btn btn-outline btn-sm mt-4" type="submit">{{ icon('upload') }} Send the customer's proof of address</button>
+        </form>
+        {% endif %}
+    </div>
+</div>
+{% endif %}

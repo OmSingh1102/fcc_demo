@@ -12,15 +12,17 @@ About 15 minutes, plus questions. The one line to land:
    - **Didit's "Verify every uploaded ID": off** (it is now). Didit declines every drawn sample ID.
    - **Auto-verify: untick "and Didit approved this very document"** (it is ticked now). Otherwise, with Didit off, the clean passport waits for a person instead of closing by itself. Tick it again after the demo if you want it back.
 3. **Optional: start from an empty Cases list.** Settings → *Reset the demo* (bottom of the page, as Leah). It deletes every case and business and their images, the ones there now included, and cannot be undone. The knowledge, lessons and settings stay.
-4. **Upload four samples in advance** (Cases → "Or a sample ID", click a tile). Each read takes 10 to 30 seconds and costs a few cents on LLM Foundry:
-   - **Clean passport**: passes every check, matches no record, closes by itself.
+4. **Upload five samples in advance** (Cases → "Or a sample ID", click a tile). Each read takes 10 to 30 seconds and costs a few cents on LLM Foundry:
+   - **Clean passport**: passes every check, matches no record, then waits for its proof of address (the client's SOP: no case closes without one). Leave it waiting; you send the bill live.
    - **A sanctions match, among namesakes**: a hit the AI suggests on; a person always decides sanctions.
-   - **A screenshot of a passport on a screen**: rejected by itself.
+   - **A politically exposed person**: a US person with a PEP hit, for the SKOPENOW and EDD path.
+   - **A screenshot of a passport on a screen**: escalated to the PIC (a suspected fake), not rejected by the console.
    - **Expired passport**: rejected by itself, with the customer told why.
 
-   Keep **Another person with the clean passport's number** to upload live.
-5. **Correct the Today column** on Today vs our tool (as Leah) if you know how the client's team works today. It currently holds my wording from the review meeting.
-6. **Don't run** "Does it help?" or a proof-set run in the meeting. They are paid runs, and the results are already on the page.
+   Keep **Another person with the clean passport's number** to upload live. Each proof of address you send is one more AI read.
+5. **Who signs in:** the analyst is Amara Iyer (L1). The escalation PIC and the PEP approver is **Nisha Rao (L2)**, the EDD investigator **Ryan Lee (EDD)**, the QC lead **Leah Fernandez**. Switch with the name menu in the top bar.
+6. **Correct the Today column** on Today vs our tool (as Leah) if you know how the client's team works today. It currently holds my wording from the review meeting.
+7. **Don't run** "Does it help?" or a proof-set run in the meeting. They are paid runs, and the results are already on the page.
 
 ## 1. What the AI knows (3 min)
 
@@ -41,13 +43,13 @@ About 15 minutes, plus questions. The one line to land:
 
 **Click:** *Cases*, then open the cases you uploaded.
 
-- **Screenshot sample:** rejected by itself. Show the rejection box:
-  - which entry rejected it, with its version;
-  - the message the customer gets, which gives no reason because it's a fraud finding;
-  - which entries gave the wording and decided what counts as fraud.
-- **Expired sample:** the same, but the customer is told the reason.
-- **Clean passport:** closed by itself. (One in 20 such cases is held back for an analyst as the QC sample on Settings. If this one was, say so: it's the spot check working.) Open the **SOP checklist**: every rule it was held to, who checked it (code, the AI, a vendor), what it cost, and "Closed under the client's closing rules (C1)". Then **What the AI knew**: the entries it was given, with versions.
+- **Screenshot sample:** escalated to the PIC, as the client's SOP says, not rejected by the console. Show the box: what the AI found, the suggested fraud typology, and the entry that says "escalate". Switch to **Nisha Rao (L2)**, choose the typology, write a line and **Confirm fraud**: the case closes as Rejected, the customer gets the message without the reason, and the **Fraud tracker** (Trackers & QC) has the row, typology included. Nobody typed it.
+- **Expired sample:** rejected by itself, and the customer is told the reason (expiry is an SOP reason, not fraud).
+- **Clean passport:** every check passed and no record matched, but it waits: **Waiting on proof of address**, with its 48-hour clock. On the case, send **A bill issued in Russia**: refused, and the customer is asked for another from elsewhere, in the client's words (the Russian-passport case from the review meeting). Then send **A recent bill at the ID's address**: accepted, and the case closes by itself. (One in 20 such cases is held back for an analyst as the QC sample on Settings. If this one was, say so: it's the spot check working.) Open the **SOP checklist**: every rule it was held to, the proof of address included, who checked it (code, the AI, a vendor), what it cost, and "Closed under the client's closing rules (C1)". Then **What the AI knew**: the entries it was given, with versions.
 - **Sanctions sample:** the AI's suggestion on each hit with its reasons. The case still waits for a person, because the closing rules say sanctions always go to a person.
+- **PEP sample:** give the hit **Potential Match**. A US person, so the case asks for the **SKOPENOW report** (the four things the SOP compares); record it as inconclusive and it goes to **EDD** with a 14-day clock. As **Ryan Lee (EDD)** you can only recommend approving a PEP; as **Nisha Rao (L2)** approve it. The **EDD tracker** has every step.
+
+**Say:** "It's your process, step for step: Data Confirming with the proof of address, the escalation PIC for fraud, SKOPENOW for US persons, EDD, L2 approving a PEP, 48 hours and 14 days, QC on 10% of closed cases, and the trackers. We didn't change a step. What we add is in each step: the AI reads, checks the vendor, suggests the decision with its reason, writes to the customer, and every rule is a versioned entry the case cites."
 
 **Live:** upload **Another person with the clean passport's number**. The new case is flagged "Seen in another application", the earlier one is named, and both go to a person. **Say:** "A vendor that checks one ID at a time can't see this. The knowledge says to compare every application."
 
@@ -90,6 +92,8 @@ Approve it only if Leah means to; it becomes a permanent version.
 | Question | Answer |
 |---|---|
 | Is this a workflow tool? | No. The knowledge and its API are the product. The case screens are one client of the API, a sandbox. |
+| Does it change our process? | No. Your steps are rules entries (Escalation, EDD and service levels; Proof of address): fraud to the PIC, the proof of address, SKOPENOW, EDD, L2 for a PEP, 48 hours and 14 days, QC on 10% of closed cases. The Context API returns them to your own system. The restricted-country list is a stand-in until you send yours. |
+| Where are our trackers? | Trackers & QC builds the FinCrime, Fraud and EDD trackers from the cases, in your SOP's columns, as CSV. Nobody types a row. |
 | Is anything hardcoded? | Standards stay in code: MRZ check digits, the Aadhaar and UK licence number checks, date arithmetic. The client's knowledge, rules and wording are entries. The operational switches are on Settings. |
 | What does it cost? | A few cents to read an ID and a few cents per watchlist hit the AI decides. The checks, the rules and the API are free. Today vs our tool shows the average on these cases. |
 | Real World-Check, a real ID vendor? | Adapters are written (World-Check One, Azure Document Intelligence, Didit) and need the client's accounts. The demo screens on a 1,000-record stand-in. |

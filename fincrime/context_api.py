@@ -21,7 +21,7 @@ No model is called: an answer costs nothing and is the same every time for
 the same version. app.py serves it under /api/v1/context (the intake API's
 keys) and on the Context API page.
 """
-from fincrime import across, auto_reject, context as ctx, customer_words, decision_rules, kyb
+from fincrime import across, auto_reject, context as ctx, customer_words, decision_rules, escalation, kyb, poa
 from fincrime.documents import id_scan, postprocess
 
 FIELDS = [k for k, _ in id_scan.FIELDS]
@@ -47,7 +47,7 @@ def entry(entry_id):
         return None
     head = {k: e.get(k) for k in ("reader_note", "fields", "date_order", "number_format", "number_note", "number_check", "valid_years",
                                   "rejects_on", "photo_tips", "compares", "min_number", "owner_threshold", "bad_status", "fraud_findings",
-                                  "sanctions_words", "pep_words", "adverse_media_words") if e.get(k) not in (None, "", [])}
+                                  "sanctions_words", "pep_words", "adverse_media_words") + ctx.PROCESS_KEYS if e.get(k) not in (None, "", [])}
     if e["kind"] == customer_words.KIND:
         head["messages"] = customer_words.parse_body(e["body"])
     return dict(summary(e), rules=head, knowledge=e["body"], context_version=ctx.version(),
@@ -111,6 +111,27 @@ def resolve(body, settings):
         "closing": {"entry": _cite(closing), "rules": decision_rules.closing_words(closing)} if closing else None,
         "risk_before_screening": ({"level": rated["level"], "because": [label for _, label in rated["because"]], "entry": rated["entry"]}
                                   if rated else None),
+        "process": _process(case),
+    }
+
+
+def _process(case):
+    """The client's process for this ID: where a fake goes, what a proof of
+    address must be, what happens to a possible or true match, the clocks
+    and the QC share; each citing its entry (None when no entry says)."""
+    flow, where = escalation.rules(case), poa.rules(case)
+    return {
+        "fraud": {"action": flow["fraud_action"], "to": "the escalation PIC (L2)" if flow["fraud_action"] == "escalate" else "rejected by itself",
+                  "entry": flow["_entry"]},
+        "proof_of_address": ({"required": where["poa_required"], "max_months": where["poa_max_months"],
+                              "restricted_countries": where["restricted_countries"],
+                              "id_from_a_restricted_country": bool(poa.id_countries(case) & set(where["restricted_countries"])),
+                              "entry": where["_entry"]} if where["_entry"] else None),
+        "match": ({"goes_to_edd": flow["edd_on"], "us_person": escalation.us_person(case),
+                   "skopenow_first": bool(flow["us_person_check"] and escalation.us_person(case)), "pep_approver": flow["pep_approver"],
+                   "entry": flow["_entry"]} if flow["edd_on"] else None),
+        "service_levels": ({"confirm_and_screen_hours": flow["sla_hours"], "edd_days": flow["sla_edd_days"],
+                            "qc_closed_pct": flow["qc_closed_pct"], "entry": flow["_entry"]} if flow["_entry"] else None),
     }
 
 

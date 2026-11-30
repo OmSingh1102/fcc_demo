@@ -23,6 +23,8 @@ from fincrime.data.state_store import StateStore  # noqa: E402
 if StateStore.path != os.environ["FCC_STATE_DB"]:
     StateStore.path = os.environ["FCC_STATE_DB"]
 import app as fcc  # noqa: E402
+from tests import process_off  # noqa: E402
+setUpModule, tearDownModule = process_off.module()     # the console's own mechanics, without the client's process
 from fincrime import ai_qa, auto_reject, id_screening, sop_parts, today_vs_tool  # noqa: E402
 from fincrime.documents import id_scan, samples  # noqa: E402
 from tests.test_photo_request import a_read, blurred  # noqa: E402

@@ -56,6 +56,12 @@ def closing_entry(case=None):
     return _entry(case, CLOSING)
 
 
+def rules_entry(case, keys):
+    """The rules entry that speaks for this case on any of `keys` (its
+    country's own first): fincrime/escalation's and fincrime/poa's lookups."""
+    return _entry(case, keys)
+
+
 def effective(case, settings):
     """`settings` with the closing rules for this case laid over them, and
     "_closing" citing the entry (None: Settings' own values decide)."""

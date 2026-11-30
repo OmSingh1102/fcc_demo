@@ -13,7 +13,7 @@ A and B are written from Settings and the context layer each time the page
 is drawn, so they always say what the console does now; nothing in them is
 a second copy to keep in step.
 """
-from fincrime import auto_reject, context as ctx, photo_request
+from fincrime import auto_reject, context as ctx, escalation, photo_request, poa
 from fincrime.documents import id_scan
 
 # What code (or the reader) measures for each rule of id_scan.RULES, in words.
@@ -99,6 +99,7 @@ def process(settings, reader, decider, source, sop_version, didit_on):
     otherwise}."""
     s, most = settings, photo_request.most(settings)
     bar, qc = s.get("auto_min_confidence", 90), s.get("auto_qc_pct", 0)
+    flow, where = escalation.rules(), poa.rules()          # the client's process and proof of address (context entries)
     lists = [x.strip() for x in str(s.get("auto_person_lists", "")).split(",") if x.strip()]
     steps = [
         ("Receive the ID", "An upload on Cases, or the client's system by the intake API. The image is checked, turned upright, "
@@ -122,11 +123,21 @@ def process(settings, reader, decider, source, sop_version, didit_on):
          "for fraud only that their identity could not be verified. One on the image itself is judged before any new photo is "
          "asked for.") if auto_reject.everywhere(s)
          else "Switched off on Settings: no case is rejected by itself.", "The context layer, applied by the AI screening rule" if auto_reject.everywhere(s) else "-",
-         "An analyst can reopen a rejected case for a person."),
+         "An analyst can reopen a rejected case for a person."
+         + (f" A fake (a fraud finding, Didit's decline, another person's document) is not rejected: it goes to the escalation PIC, "
+            f"L2, with a suggested fraud typology, under {flow['_entry']['title']} ({flow['_entry']['version']}); the PIC confirms it "
+            "(Rejected) or clears it (the case goes on)." if flow["fraud_action"] == "escalate" and flow["_entry"] else "")),
         ("Is the document genuine?", "Didit checks the document is a real one of its type, not a copy, a capture or an edit."
          if didit_on else "Didit's check is off on Settings: not checked (the free rules of Part A still catch data that does not add up).",
          "Didit (paid)" if didit_on else "-", "Didit does not approve this very document: the case does not close by itself."
          if didit_on and s.get("auto_needs_idv", True) else "-"),
+        ("Proof of address", (f"The customer's proof of address is read by the AI and held by code to {where['_entry']['title']} "
+         f"({where['_entry']['version']}): issued within {where['poa_max_months']} months, legible, in the ID's name, not issued in a "
+         f"restricted country ({', '.join(where['restricted_countries']) or 'none listed'}). No case closes without one.")
+         if where["poa_required"] and where["_entry"] else "Not required by the knowledge: no proof of address is asked for.",
+         "The AI reads it; code decides" if where["poa_required"] else "-",
+         "Too old, unreadable, in another name or from a restricted country: the customer is asked for another. An ID and a proof "
+         "of address both from a restricted country, or signs of editing: the escalation PIC." if where["poa_required"] else "-"),
         ("Screen the name", f"The name, date of birth, sex and nationality are searched on {source}. The search only finds candidates: "
          "it never decides.", "The watchlist search", "The search fails: a person searches again."),
         ("Decide each hit", f"{decider} reads each hit under Part C (SOP {sop_version}), with the context layer's knowledge of the customer's "
@@ -135,9 +146,22 @@ def process(settings, reader, decider, source, sop_version, didit_on):
         ("Close the case", (f"A case closes by itself when every rule passed and {'no record matched, or ' if s.get('auto_no_hit') else ''}"
          f"every hit was cleared: the AI said false positive at {bar}% or more"
          + (", the record's date of birth differs from the ID's" if s.get("auto_dob_differs") else "")
-         + (f", and it is not a {' or '.join(lists)} record" if lists else "") + f". {qc}% of those still go to an analyst (QC sample).")
+         + (f", and it is not a {' or '.join(lists)} record" if lists else "") + f". {qc}% of those still go to an analyst (QC sample)."
+         + (" Never before the proof of address is accepted." if where["poa_required"] else ""))
          if s.get("auto_verify") else "Auto-verify is off on Settings: an analyst closes every case.",
          "The AI screening rule, or an analyst", "Everything else: an analyst gives each hit its outcome, with the AI's suggestion beside it."),
+        ("SKOPENOW and EDD", (f"A possible or true match does not close at L1 ({flow['_entry']['title']}, {flow['_entry']['version']}): "
+         + ("a US person first gets a SKOPENOW report, which L1 compares on the name, relatives and connections, location history "
+            "and public records (cleared: Approved; inconclusive: EDD); anyone else goes straight to EDD. " if flow["us_person_check"]
+            else "it goes to EDD. ")
+         + f"The EDD PIC approves or rejects within {flow['sla_edd_days'] or '-'} days; a PEP is approved only by "
+         f"{flow['pep_approver'] or 'the EDD PIC'}.") if flow["edd_on"] and flow["_entry"]
+         else "Not in the knowledge: a confirmed hit closes the case at L1.", "L1, the EDD PIC, L2" if flow["edd_on"] else "-",
+         "A SAR/STR recommendation goes to the MLRO."),
+        ("Service levels and QC", (f"{flow['sla_hours'] or '-'} hours from intake to confirm and screen; {flow['sla_edd_days'] or '-'} days "
+         f"for EDD; each case shows its clock. The QC lead reviews {flow['qc_closed_pct']}% of the closed cases (Trackers & QC), "
+         "and the trackers are filled from the cases.") if flow["_entry"] else "No clocks and no QC sample of closed cases in the knowledge.",
+         "Code, on the knowledge; the QC lead", "A breached clock shows in red on the case and in the list."),
         ("Learn from the case", "Where an analyst decides otherwise than the AI, or reports a fake ID, what they wrote goes to the QC lead "
          "as a lesson; approved, it joins the context layer the AI reads on the next case.", "The analyst, then the QC lead",
          "Dismissed: kept with the reason, not taught."),

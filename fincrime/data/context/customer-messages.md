@@ -4,7 +4,7 @@ kind: messages
 countries: *
 used_by: customers
 ---
-The client's words to its customers: when the photo of an ID could not be used, when the file is not an ID, and when an application is rejected. The console fills in the words between braces ({document} is "Indian passport", {problems} "blurred and has glare on it"). A country may have an entry of its own, in its customers' language; this one is for everyone else. A heading left out keeps the console's wording.
+The client's words to its customers: when the photo of an ID could not be used, when the file is not an ID, when a proof of address could not be accepted, and when an application is rejected. The console fills in the words between braces ({document} is "Indian passport", {problems} "blurred and has glare on it"). A country may have an entry of its own, in its customers' language; this one is for everyone else. A heading left out keeps the console's wording.
 
 Source: the console's wording, written for the demo; not yet reviewed by compliance or the client's customer team.
 
@@ -28,6 +28,9 @@ Thank you for your application. We cannot accept the {document} you sent: {reaso
 
 ## Rejected, without the reason
 Thank you for your application. We could not verify your identity with the {document} you sent, so we cannot go on with this application. If you think this is a mistake, please contact us.
+
+## A proof of address we could not accept
+Thank you for sending your proof of address. We could not accept it: {problems}. Please send another one: a utility bill, a bank statement or a tax letter in your name, showing your home address, issued in the last {months} months.
 
 ## What is wrong with the photo
 - blurred: blurred

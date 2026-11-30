@@ -41,7 +41,7 @@ from fincrime.documents import raster, svg_cards
 SAMPLES = (
     {"id": "clean-passport", "title": "Clean passport", "group": "Passes",
      "shows": "Every check passes and the name matches no record.",
-     "expect": "With Didit's check off, it closes by itself (auto-verify). With it on, Didit declines it (a made-up document) and an analyst confirms.",
+     "expect": "With Didit's check off, it closes by itself (auto-verify) once its proof of address is accepted (send the sample's recent bill on the case). With it on, Didit declines it (a made-up document) and it goes to the escalation PIC.",
      "kind": "passport", "name": "Elena Marie Castellano", "nationality": "US", "gender": "F", "dob": "1989-04-17",
      "number": "X48213976", "address": "1842 Larkspur Lane, Sacramento, CA 95822"},
     {"id": "driving-licence", "title": "US driving licence", "group": "Passes",
@@ -74,15 +74,15 @@ SAMPLES = (
      "expect": "The expiry check finds it: rejected by itself, the customer told it expired (with rejection off on Settings: an analyst).",
      "kind": "passport", "name": "Oliver James Pemberton", "nationality": "GB", "gender": "M", "dob": "1979-08-23",
      "number": "548213097", "address": "14 Elm Grove, Bristol, BS6 6AH", "quality": "expired"},
-    {"id": "mrz-mismatch", "title": "Printed date differs from the MRZ", "group": "Rejected by itself",
+    {"id": "mrz-mismatch", "title": "Printed date differs from the MRZ", "group": "Escalated to the PIC",
      "shows": "The printed date of birth is 02 NOV 1984; the machine-readable zone says 20 NOV 1984: a sign of tampering.",
-     "expect": "The printed details differ from the MRZ: rejected by itself as a fraud reason (with rejection off: an analyst).",
+     "expect": "The printed details differ from the MRZ, a fraud finding: escalated to the PIC with a suggested typology (with the client's process saying reject: rejected by itself; with rejection off: an analyst).",
      "kind": "passport", "name": "Hannah Grace Whitfield", "nationality": "US", "gender": "F", "dob": "1984-11-20",
      "printed_dob": "1984-11-02", "number": "X77120534", "address": "48 Willow Bend, Austin, TX 78701"},
-    {"id": "screen-capture", "title": "A screenshot of a passport on a screen", "group": "Rejected by itself",
+    {"id": "screen-capture", "title": "A screenshot of a passport on a screen", "group": "Escalated to the PIC",
      "shows": "A passport open in a photo viewer, captured from the screen: window bar, taskbar, cursor. Not a photo of a document.",
-     "expect": "The AI's image check sees a screen capture: rejected by itself (Settings: Reject by itself), the customer told only "
-               "that their identity could not be verified.",
+     "expect": "The AI's image check sees a screen capture: escalated to the PIC, not screened, the customer told nothing yet; the "
+               "PIC confirms it (Rejected, the customer told only that their identity could not be verified) or clears it.",
      "kind": "passport", "name": "Daniel James Whitford", "nationality": "GB", "gender": "M", "dob": "1987-09-14",
      "number": "531948276", "address": "14 Harrow Close, Leeds, LS6 2QT", "frame": "screen"},
     {"id": "under-age", "title": "Holder under the age limit", "group": "Needs a person",
@@ -109,7 +109,7 @@ SAMPLES = (
      "kind": "passport", "name": "Marcus Lee Hollander", "nationality": "US", "gender": "M", "dob": "1983-02-11",
      "number": "X48213976", "address": "52 Cedar Ridge Drive, Denver, CO 80203"},
 )
-GROUPS = ("Passes", "Watchlist", "Rejected by itself", "Needs a person")
+GROUPS = ("Passes", "Watchlist", "Rejected by itself", "Escalated to the PIC", "Needs a person")
 IMAGES = Path(__file__).with_name("sample_images")
 
 

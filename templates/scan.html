@@ -106,10 +106,11 @@
                 {% if not hits %}<span class="muted">—</span>{% endif %}</td>
             <td>{% if s.status == 'closed' and s.closed.rejected %}<span class="badge rose" title="{{ s.closed.note }}">{{ icon('x') }} Rejected</span><div class="tiny muted">by the AI screening rule</div>
                 {% elif s.status == 'closed' and s.closed.auto %}<span class="badge emerald" title="{{ s.closed.note }}">{{ icon('shield-check') }} Auto-verified</span><div class="tiny muted">{{ s.closed.outcome }} · AI screening rule</div>
-                {% elif s.status == 'closed' %}{% set o = s.closed.outcome %}<span class="badge {{ {'True match': 'solid-rose', 'Possible match': 'amber', 'Cleared': 'emerald', 'No match': 'emerald'}.get(o, 'slate') }}">{{ o }}</span><div class="tiny muted">{{ s.closed.by|who }}</div>
+                {% elif s.status == 'closed' %}{% set o = s.closed.outcome %}<span class="badge {{ {'True match': 'solid-rose', 'Possible match': 'amber', 'Cleared': 'emerald', 'No match': 'emerald', 'Approved': 'emerald', 'Rejected': 'solid-rose'}.get(o, 'slate') }}">{{ o }}</span><div class="tiny muted">{{ s.closed.by|who }}{% if s.closed.edd %} · after EDD{% elif s.closed.skopenow %} · SKOPENOW{% elif s.closed.escalated %} · the PIC{% endif %}</div>
+                {% elif process_stage(s) %}{% set st = process_stage(s) %}<span class="badge {{ st.tone }}" title="{{ st.title }}">{{ st.label }}</span>{% set c = sla_of(s) %}{% if c %}<div class="tiny {{ 'rose-text' if c.breached else 'muted' }}">{{ c.text }}</div>{% endif %}
                 {% elif (s.photo_request or {}).status == 'waiting' %}<span class="badge blue" title="{{ s.photo_request.message }}">Waiting on the customer</span><div class="tiny muted">the AI asked for a new photo</div>
                 {% elif s.qc_sample %}<span class="badge amber" title="The AI screening rule would have closed it; kept for an analyst as a QC sample">QC sample</span>
-                {% else %}<span class="badge slate">Needs an analyst</span>{% endif %}</td>
+                {% else %}<span class="badge slate">Needs an analyst</span>{% set c = sla_of(s) %}{% if c %}<div class="tiny {{ 'rose-text' if c.breached else 'muted' }}" title="{{ c.label }}, due {{ c.due[:16] }}">{{ c.text }}</div>{% endif %}{% endif %}</td>
             <td><a class="btn btn-outline btn-xs nowrap" href="{{ url_for('scan_result', scan_id=s.id) }}" target="_blank" rel="noopener" title="Opens in a new tab">Details<span class="ext-ic">{{ icon('external-link') }}</span></a></td></tr>
         {% endfor %}</tbody>
     </table>

@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+{% block title %}Trackers & QC{% endblock %}
+{# The client's SOP keeps four Google Sheets by hand (FinCrime, Fraud, EDD, escalation). Here each tracker is
+   built from the cases themselves (fincrime/escalation.tracker_rows): nobody types a row, and each downloads
+   as CSV in the SOP's columns. The QC tab is the QC lead's sample of closed cases. #}
+
+{% block content %}
+<div class="page-head">
+    <div><h2>Trackers &amp; QC</h2>
+        <p>The client's SOP has analysts fill four Google Sheets by hand. Here every tracker is filled from the cases as they move: the intake, the stage, the escalation to the PIC with its fraud typology, SKOPENOW and EDD, and who decided. Each downloads as CSV in the SOP's columns. The rules come from the knowledge:
+        {% if rules._entry %}<a href="{{ url_for('context_entry', entry_id=rules._entry.entry) }}">{{ rules._entry.title }}</a> ({{ rules._entry.version }}){% else %}no process entry (the console's defaults){% endif %}{% if poa_rules._entry %} and <a href="{{ url_for('context_entry', entry_id=poa_rules._entry.entry) }}">{{ poa_rules._entry.title }}</a> ({{ poa_rules._entry.version }}){% endif %}.</p></div>
+</div>
+
+<div class="card pad-0" id="trackers">
+    <div class="tabs chips" style="padding:12px 16px 0">
+        {% for key in ('fincrime', 'fraud', 'edd') %}
+        <a class="tab chip {% if tab == key %}active{% endif %}" href="{{ url_for('screening_trackers', tab=key) }}" id="tab-{{ key }}">{{ titles[key] }} <span class="n">{{ rows[key]|length }}</span></a>
+        {% endfor %}
+        <a class="tab chip {% if tab == 'qc' %}active{% endif %}" href="{{ url_for('screening_trackers', tab='qc') }}" id="tab-qc">QC sample <span class="n">{{ qc|length }}</span></a>
+    </div>
+    {% if tab != 'qc' %}
+    <div class="card-head" style="padding-bottom:10px"><div><div class="card-title">{{ titles[tab] }}</div>
+        <div class="card-sub">{% if tab == 'fincrime' %}Every case: intake, stage, the service level ({{ rules.sla_hours or '-' }} hours to confirm and screen, {{ rules.sla_edd_days or '-' }} days for EDD) and the outcome.
+            {% elif tab == 'fraud' %}Every case escalated to the PIC as a suspected fake, with the fraud typology the PIC confirmed or the one suggested.
+            {% else %}Every possible or true match past L1: the SKOPENOW report for a US person, then EDD, a PEP approved by {{ rules.pep_approver or 'the EDD PIC' }}.{% endif %}</div></div>
+        <a class="btn btn-outline btn-sm" href="{{ url_for('screening_trackers', download=tab) }}" id="download-{{ tab }}">{{ icon('download') }} CSV</a></div>
+    {% if rows[tab] %}
+    <div class="tbl-scroll">
+    <table class="tbl" id="tracker-{{ tab }}">
+        <thead><tr>{% for k, label in columns[tab] %}<th>{{ label }}</th>{% endfor %}</tr></thead>
+        <tbody>
+        {% for r in rows[tab] %}
+        <tr>{% for k, label in columns[tab] %}
+            <td class="small{% if k == 'sla' and r.breached %} rose-text{% endif %}">{% if k == 'case' %}<a class="mono tiny" href="{{ url_for('scan_result', scan_id=r.case) }}">{{ r.case }}</a>
+                {% elif k in ('analyst', 'closed_by', 'l1', 'pic') %}{{ r[k]|who if r[k] else '-' }}
+                {% elif k in ('intake', 'closed_at', 'submitted', 'decided_at', 'escalated', 'due') %}{{ (r[k] or '-')[:16] }}
+                {% else %}{{ r[k] or '-' }}{% endif %}</td>{% endfor %}</tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    </div>
+    {% else %}
+    <div class="card-body small muted">Nothing yet.{% if tab == 'fraud' %} A sample like the screenshot of a passport, or another person with the clean passport's number, goes to the PIC.{% elif tab == 'edd' %} A watchlist sample confirmed as a possible or true match goes here.{% endif %}</div>
+    {% endif %}
+    {% else %}
+    <div class="card-head" style="padding-bottom:10px"><div><div class="card-title">QC sample of closed cases</div>
+        <div class="card-sub">{{ rules.qc_closed_pct }}% of the closed cases (L1's, L2's and the console's own), each in or out for good, drawn from its case number. The SOP asks the QC lead to review 10 to 15%. The ones not reviewed yet come first.</div></div></div>
+    {% if qc %}
+    <div class="tbl-scroll">
+    <table class="tbl" id="qc-table">
+        <thead><tr><th>Case</th><th>Outcome</th><th>Closed by</th><th>QC</th></tr></thead>
+        <tbody>
+        {% for c in qc %}{% set q = c.qc_review or {} %}
+        <tr>
+            <td class="nowrap"><a class="mono tiny" href="{{ url_for('scan_result', scan_id=c.id) }}">{{ c.id }}</a><div class="tiny muted">{{ (c.closed or {}).at[:16] }}</div></td>
+            <td>{{ (c.closed or {}).outcome }}<div class="tiny muted">{{ ((c.closed or {}).note or '')|truncate(110) }}</div></td>
+            <td>{{ (c.closed or {}).by|who }}</td>
+            <td>{% if q %}<span class="badge {{ 'emerald' if q.result == 'Correct' else 'rose' }}">{{ q.result }}</span>{% if q.category %} <span class="tiny">{{ q.category }}</span>{% endif %}<div class="tiny muted">{{ q.by|who }} · {{ q.at[:16] }}{% if q.note %}: {{ q.note }}{% endif %}</div>
+                {% elif 'QC' in levels %}
+                <form method="post" action="{{ url_for('scan_qc', scan_id=c.id) }}" class="qc-inline">
+                    <input type="hidden" name="next" value="trackers">
+                    <select class="input input-sm" name="category"><option value="">If an error: what was wrong</option>{% for e in qc_errors %}<option>{{ e }}</option>{% endfor %}</select>
+                    <input class="input input-sm" name="note" placeholder="Note for the analyst">
+                    <button class="btn btn-primary btn-xs" type="submit" name="result" value="Correct">Correct</button>
+                    <button class="btn btn-outline btn-xs" type="submit" name="result" value="Error">Error</button>
+                </form>
+                {% else %}<span class="muted small">Not reviewed yet: the QC lead reviews it.</span>{% endif %}</td>
+        </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    </div>
+    {% else %}
+    <div class="card-body small muted">No closed case is in the sample yet.</div>
+    {% endif %}
+    {% endif %}
+</div>
+{% endblock %}

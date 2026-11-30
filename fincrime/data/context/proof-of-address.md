@@ -1,0 +1,27 @@
+---
+title: Proof of address
+kind: rules
+countries: *
+used_by: checks
+poa_required: yes
+poa_max_months: 6
+restricted_countries: CUB, IRN, PRK, SYR, RUS
+---
+What a proof of address must be before a case can close. The header lines decide; the words below explain them, and the AI reading a proof of address is given them.
+
+Source: the client's FinCrime SOP (version 2, August 2026): the definition of a proof of address and Data Confirming; the review meeting with the client's team in November 2026 (a Russian passport holder must prove the address with a document from outside Russia). Written for the demo; not yet reviewed by the client's compliance team.
+
+## What is accepted
+- A utility bill, a bank or card statement, a tax or government letter, or a tenancy agreement, showing the customer's name and home address.
+- poa_required: no case closes, by itself or by a person, until a proof of address is accepted.
+- Issued within the last 6 months (poa_max_months), fully legible, not cropped, in the customer's name.
+
+## Restricted countries
+- restricted_countries: a proof of address issued in one of these is not accepted. The customer is asked for another one, issued elsewhere.
+- An ID from a restricted country with a proof of address from a country that is not: the case goes on as usual.
+- An ID and a proof of address both from a restricted country: escalated to the PIC.
+- The list is a stand-in (the countries under comprehensive US sanctions, and Russia from the review meeting) until the client sends its own list of sanctioned and prohibited countries.
+
+## Asked again
+- Too old, cropped, illegible or unreadable, not a proof of address, or in another person's name: the customer is asked for a new one, told what to fix (What customers are told: A proof of address we could not accept).
+- Signs that it was edited: treated like a fake ID (Escalation, EDD and service levels).

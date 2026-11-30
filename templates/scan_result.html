@@ -23,7 +23,9 @@
         <div class="rail-name">{{ name or 'Name not read' }}</div>
         <div class="rail-ids"><span>Case <b class="mono">{{ s.id }}</b></span>{% if f.document_number %}<span>{{ r.document_type or 'Document' }} <b class="mono">{{ f.document_number }}</b></span>{% endif %}</div>
         <div class="rail-chips">
+            {% set stage = process_stage(s) %}
             {% if closed %}<span class="badge {{ {'True match': 'solid-rose', 'Possible match': 'amber', 'Rejected': 'solid-rose'}.get(s.closed.outcome, 'emerald') }}" id="case-status">Closed · {{ s.closed.outcome }}</span>
+            {% elif stage %}<span class="badge {{ stage.tone }}" id="case-status" title="{{ stage.title }}">{{ stage.label }}</span>
             {% elif (s.photo_request or {}).status == 'waiting' %}<span class="badge blue" id="case-status" title="The AI asked the customer for a new photo">Waiting on the customer</span>
             {% else %}<span class="badge blue" id="case-status">Open</span>{% endif %}
             {% if closed and s.closed.rejected %}<span class="badge rose" title="{{ s.closed.note }}">Rejected by the AI</span>
@@ -43,11 +45,11 @@
     </div>
 
     <div class="rail-section rail-actions">
-        {% include "_photo_request.html" %}{% include "_rejection.html" %}
+        {% include "_photo_request.html" %}{% include "_rejection.html" %}{% include "_process_actions.html" %}
         {% if not closed and ns.open %}
         <a class="btn btn-primary btn-sm btn-block" id="review-btn" href="{{ url_for('scan_alerts', scan_id=s.id) }}" title="The {{ wl }} hits: the AI's assessment, and the alert outcome">Review</a>
         {% else %}
-        {% if closed %}{% set why = 'Rejected by the AI: reopen it for a person' if s.closed.rejected else 'Case is closed' %}{% elif (s.photo_request or {}).status == 'waiting' %}{% set why = "Waiting on the customer's new photo" %}{% elif not s.screening %}{% set why = 'Nobody was searched: the ID was not read' %}{% elif sc.error %}{% set why = 'The search failed: use Search again on the Screening tab' %}{% else %}{% set why = 'No hit: confirm no match on the Screening tab' %}{% endif %}
+        {% if closed %}{% set why = 'Rejected by the AI: reopen it for a person' if s.closed.rejected else 'Case is closed' %}{% elif stage %}{% set why = stage.label ~ (': ' ~ stage.title if stage.title else '') %}{% elif (s.photo_request or {}).status == 'waiting' %}{% set why = "Waiting on the customer's new photo" %}{% elif not s.screening %}{% set why = 'Nobody was searched: the ID was not read' %}{% elif sc.error %}{% set why = 'The search failed: use Search again on the Screening tab' %}{% else %}{% set why = 'No hit: confirm no match on the Screening tab' %}{% endif %}
         <button type="button" class="btn btn-primary btn-sm btn-block" disabled title="{{ why }}">Review</button>
         <div class="rail-why" id="review-why">{{ why }}</div>
         {% endif %}
@@ -234,6 +236,7 @@
                 </div>
             </div>
             {% endif %}
+            {% include "_poa_card.html" %}
         </div>
     </div>
 

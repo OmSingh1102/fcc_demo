@@ -60,7 +60,8 @@ HEADER_KEYS = ("title", "kind", "countries", "document", "used_by", "reader_note
                "number_check", "valid_years", "date_order", "rejects_on", "photo_tips", "compares", "owner_threshold",
                "close_no_hit", "clear_confidence", "clear_needs_dob_differs", "always_person", "risk_high", "risk_medium",
                "high_risk_countries", "sanctions_words", "pep_words", "adverse_media_words", "fraud_findings", "min_number",
-               "bad_status")
+               "bad_status", "fraud_action", "edd_on", "us_person_check", "pep_approver", "sla_hours", "sla_edd_days",
+               "qc_closed_pct", "poa_required", "poa_max_months", "restricted_countries")
 ID_RE = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 MIN_BODY = 40
 
@@ -267,6 +268,48 @@ def parse(text, entry_id=""):
             "number_check": head.get("number_check", ""), "valid_years": valid_years, "body": body, "text": text}
 
 
+# The client's process after the checks (fincrime/escalation, fincrime/poa): what is escalated and to whom, how
+# long each step may take, the share of closed cases QC reviews, and what a proof of address must be.
+PROCESS_KEYS = ("fraud_action", "edd_on", "us_person_check", "pep_approver", "sla_hours", "sla_edd_days", "qc_closed_pct",
+                "poa_required", "poa_max_months", "restricted_countries")
+FRAUD_ACTIONS = ("escalate", "reject")
+EDD_ON = ("Possible match", "True match")
+LEVELS = ("L1", "L2", "EDD", "QC")
+_NUMBERS = {"sla_hours": (1, 720, "sla_hours: the hours to confirm and screen a case, 1 to 720."),
+            "sla_edd_days": (1, 90, "sla_edd_days: the days an EDD escalation may take, 1 to 90."),
+            "qc_closed_pct": (0, 100, "qc_closed_pct: the share of closed cases the QC lead reviews, 0 to 100 (%)."),
+            "poa_max_months": (1, 36, "poa_max_months: how old a proof of address may be, 1 to 36 months.")}
+
+
+def _process_rules(head, out):
+    if "fraud_action" in head:
+        out["fraud_action"] = head["fraud_action"].strip().lower()
+        if out["fraud_action"] not in FRAUD_ACTIONS:
+            raise ValueError("fraud_action: escalate (a fake ID goes to the escalation PIC) or reject (the console rejects it by itself).")
+    if "edd_on" in head:
+        given = [x.strip() for x in head["edd_on"].split(",") if x.strip()]
+        out["edd_on"] = [o for o in EDD_ON if o.lower() in {x.lower() for x in given}]
+        if len(out["edd_on"]) != len(given):
+            raise ValueError(f"edd_on: the hit outcomes that go to EDD rather than closing ({', '.join(EDD_ON)}).")
+    if "pep_approver" in head:
+        out["pep_approver"] = head["pep_approver"].strip().upper()
+        if out["pep_approver"] not in LEVELS:
+            raise ValueError(f"pep_approver: the level that approves a PEP after EDD ({', '.join(LEVELS)}).")
+    for k, (lo, hi, why) in _NUMBERS.items():
+        if k in head:
+            try:
+                out[k] = int(head[k])
+            except ValueError:
+                out[k] = lo - 1
+            if not lo <= out[k] <= hi:
+                raise ValueError(why)
+    if "restricted_countries" in head:
+        out["restricted_countries"] = [x.strip().upper() for x in head["restricted_countries"].split(",") if x.strip()]
+        bad = [x for x in out["restricted_countries"] if x not in COUNTRIES]
+        if bad:
+            raise ValueError(f"restricted_countries: {', '.join(bad)} is not a three-letter country code this console knows.")
+
+
 def _yes(value, key):
     v = (value or "").strip().lower()
     if v not in ("yes", "no"):
@@ -279,16 +322,17 @@ def _rules(head, kind):
     when the entry does not say."""
     from fincrime import decision_rules
     keys = ("close_no_hit", "clear_confidence", "clear_needs_dob_differs", "always_person", "risk_high", "risk_medium",
-            "high_risk_countries") + tuple(decision_rules.CATEGORY_WORDS_KEYS)
+            "high_risk_countries") + tuple(decision_rules.CATEGORY_WORDS_KEYS) + PROCESS_KEYS
     out = {k: None for k in keys}
     given = [k for k in keys if k in head]
     if given and kind != "rules":
         raise ValueError(f"{given[0]} is for a rules entry (kind: rules): the client's decision rules.")
     if not given:
         return out
-    for k in ("close_no_hit", "clear_needs_dob_differs"):
+    for k in ("close_no_hit", "clear_needs_dob_differs", "us_person_check", "poa_required"):
         if k in head:
             out[k] = _yes(head[k], k)
+    _process_rules(head, out)
     if "clear_confidence" in head:
         try:
             out["clear_confidence"] = int(head["clear_confidence"])

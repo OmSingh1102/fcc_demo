@@ -28,7 +28,8 @@ settings (kind "settings", id "screening"), not code.
 import hashlib
 import time
 
-from fincrime import across, auto_reject, benchmark, context as ctx, decision_model, decision_rules, outbound, photo_request, watchlist
+from fincrime import (across, auto_reject, benchmark, context as ctx, decision_model, decision_rules, escalation, outbound,
+                      photo_request, poa, watchlist)
 from fincrime.adapters import azure_docintel, didit, world_check
 from fincrime.data import vocab
 from fincrime.documents import id_scan, postprocess
@@ -360,7 +361,7 @@ def resolve(case, uid, status, note, actor, risk="", reason=""):
                          "risk": risk, "reason": reason,
                          "ai_suggested": ai.get("suggested", "") if ai.get("status") == "done" else "",
                          "agreed": ai.get("status") == "done" and ai.get("suggested") == status}
-    if not open_hits(case):
+    if not open_hits(case) and not escalation.route(case, actor) and not poa.waiting(case):
         close(case, actor)
     return hit
 
@@ -370,6 +371,12 @@ def close(case, actor, note=""):
         raise ValueError("The case is closed.")
     if open_hits(case):
         raise ValueError("Confirm every hit first.")
+    held = escalation.holding(case)
+    if held:
+        raise ValueError(held)
+    if poa.waiting(case):
+        raise ValueError("Accept the customer's proof of address first: no case closes without one (the context layer's "
+                         "Proof of address).")
     case["status"] = "closed"
     case["closed"] = {"outcome": outcome(case), "by": actor, "at": dates.now_str(), "note": (note or "").strip()[:2000]}
 
@@ -398,6 +405,15 @@ def progress(case):
              ("Data Screening", sc.get("at", "") if sc and not sc.get("error") else "", bool(sc) and not sc.get("error")),
              ("AI Review", max([a.get("at", "") for a in ai] or [sc.get("at", "")]) if reviewed else "", reviewed or closed),
              ("Completed", (case.get("closed") or {}).get("at", ""), closed)]
+    esc, sk, edd = case.get("escalation") or {}, case.get("skopenow") or {}, case.get("edd") or {}
+    if esc and not sc:                              # escalated before anyone was screened
+        steps[2:4] = [("Escalated to the PIC", (esc.get("decided") or {}).get("at", ""), esc.get("status") != "open")]
+    elif esc:
+        steps.insert(-1, ("Escalated to the PIC", (esc.get("decided") or {}).get("at", ""), esc.get("status") != "open"))
+    if sk:
+        steps.insert(-1, ("SKOPENOW report", sk.get("done_at", ""), sk.get("status") != "requested"))
+    if edd:
+        steps.insert(-1, ("EDD", (edd.get("decided") or {}).get("at", ""), edd.get("status") in ("approved", "rejected")))
     out, current = [], False
     for n, (label, at, done) in enumerate(steps, 1):
         state = "done" if done else "todo" if current else "current"
@@ -530,6 +546,9 @@ def case_summary(case, settings):
         return {"label": "Waiting on the customer", "tone": "blue", "waiting_on_customer": True,
                 "reasons": [f"The AI asked the customer for a new photo (photo {asked.get('n', 1)}: {what}) on {asked.get('at', '')[:16]}",
                             "Nobody is screened until it comes; an analyst can take the case over instead"]}
+    held = _held_summary(case)                      # the client's process (fincrime/escalation): the PIC, SKOPENOW or EDD
+    if held:
+        return held
     reasons, waiting, severe = [], [], False
     reopened = (case.get("rejection") or {}).get("reopened")
     if reopened:
@@ -585,14 +604,136 @@ def case_summary(case, settings):
                        + ("; …" if len(decided) > 3 else ""))
     if case.get("qc_sample"):
         reasons.append("A QC sample: the AI screening rule would have closed it; an analyst checks the AI")
+    on_poa = poa.waiting(case)
+    if on_poa:
+        last = case.get("poa") or {}
+        if last.get("outcome") == "resubmit":
+            waiting.append("The customer was asked for another proof of address (" + "; ".join(last.get("problems") or []) + ")")
+        elif last.get("outcome") == "error":
+            reasons.append("The proof of address could not be read: " + (last.get("error") or "no reason given"))
+        else:
+            waiting.append("Waiting on the customer's proof of address: no case closes without one")
     if read and is_id(read) and sc and not sc.get("error") and not sc.get("hits") and not reasons and not waiting:
         reasons.append("No record matched: an analyst confirms no match"
                        + ("" if settings.get("auto_verify") and settings.get("auto_no_hit") else " (auto-verify of a case with no hit is off on Settings)"))
     if not reasons and waiting:
+        if on_poa and len(waiting) == 1:
+            return {"label": "Waiting on the customer", "tone": "blue", "waiting_on_customer": True, "reasons": waiting}
         return {"label": "In progress", "tone": "blue", "reasons": waiting}
     if not reasons:
         return {"label": "Open", "tone": "blue", "reasons": ["An analyst confirms the case"]}
     return {"label": "Needs a person", "tone": "rose" if severe else "amber", "reasons": reasons + waiting}
+
+
+def _under(cite):
+    return f" (under {cite['title']}, {cite['version']})" if cite else ""
+
+
+def _held_summary(case):
+    """The top of the page while the client's process holds the case (the
+    PIC, SKOPENOW or EDD), citing the rules entry; None otherwise."""
+    esc = escalation.open_escalation(case)
+    if esc:
+        what = escalation.KIND_WORDS.get(esc["kind"], esc["kind"])
+        return {"label": "Escalated to the PIC", "tone": "rose", "escalated": True,
+                "reasons": [what[0].upper() + what[1:] + ": " + "; ".join(r["label"] for r in esc.get("reasons") or []),
+                            "The escalation PIC (L2) confirms it, and the case closes as Rejected, or clears it, and the case goes on"
+                            + (f"; suggested fraud typology: {esc['typology']}" if esc.get("typology") else "") + _under(esc.get("rules")),
+                            "The customer is told nothing until the PIC decides"]}
+    if escalation.waiting_skopenow(case):
+        sk = case["skopenow"]
+        return {"label": "SKOPENOW report", "tone": "amber",
+                "reasons": ["A US person with a possible or true match: L1 requests the SKOPENOW report and compares the name, "
+                            "relatives and connections, location history and public records" + _under(sk.get("rules")),
+                            "Cleared: the case closes as Approved. Inconclusive: it goes to EDD"]}
+    edd = escalation.open_edd_step(case)
+    if edd:
+        rec = edd.get("recommended") or {}
+        return {"label": "Waiting on L2 approval" if edd["status"] == "approval" else "With EDD", "tone": "amber",
+                "reasons": [edd.get("why", "") + _under(edd.get("rules")),
+                            (f"{rec.get('by', '')} recommends approval; a PEP is approved only by {edd.get('approver')}" if rec
+                             else "The EDD PIC approves or rejects" + (f"; a PEP's approval is {edd['approver']}'s" if edd.get("approver") else ""))
+                            + (f"; due {edd['due'][:16]}" if edd.get("due") else "")]}
+    return None
+
+
+def _poa_rows(case):
+    """The proof of address in the checklist: each rule it was held to."""
+    pr, pe = poa.rules(case), case.get("poa") or {}
+    rows = []
+    if case.get("business") and not pe:            # an owner's ID: the business's documents prove its address
+        return rows
+    under = f" ({pr['_entry']['title']}, {pr['_entry']['version']})" if pr["_entry"] else ""
+    if not pe:
+        if pr["poa_required"]:
+            rows.append(_row("Proof of address received", "wait" if case.get("status") != "closed" else "na",
+                             ("Not received yet: no case closes without one" if case.get("status") != "closed"
+                              else "None: the case closed before one was required") + under + ".",
+                             "", "The customer sends one", cost="-"))
+        return rows
+    reader = (pe.get("model") or {}).get("label") or "the reader"
+    cost = (pe.get("model") or {}).get("cost")
+    got = pe.get("read") or {}
+    rows.append(_row("Proof of address read", "fail" if pe.get("error") else "ok", pe.get("error") or
+                     f"{got.get('document_type', '')} from {got.get('issuer') or 'an issuer not read'}, sent {pe.get('at', '')[:16]}"
+                     + (f"; {len(pe.get('history') or [])} sent before it" if pe.get("history") else "") + ".",
+                     reader, cost=f"AI read (${cost:.3f})" if isinstance(cost, (int, float)) else "AI read"))
+    for r in pe.get("rows") or []:
+        rows.append(_row(f"Proof of address: {r['label'][0].lower() + r['label'][1:]}", r["state"], r["detail"],
+                         reader if r["label"] == "No sign of editing" else "Code, on the context layer",
+                         cost="In the AI read" if r["label"] == "No sign of editing" else "Free"))
+    said = {"accepted": ("ok", "Accepted" + under + "."), "resubmit": ("wait", "Asked again: " + pe.get("message", "")),
+            "escalate": ("fail", "Escalated to the PIC: the ID and the proof of address are both from a restricted country."),
+            "fraud": ("fail", "Escalated to the PIC as a suspected fake."), "error": ("fail", "Not read: send it again.")}
+    state, detail = said.get(pe.get("outcome"), ("warn", ""))
+    rows.append(_row("Proof of address accepted", state, detail, "Code, on the context layer", "" if state == "ok" else
+                     "No case closes without one" if pr["poa_required"] else "", cost="Free"))
+    return rows
+
+
+def _process_rows(case):
+    """The client's process in the Outcome step: the PIC, SKOPENOW, EDD, the
+    service level and the QC sample (fincrime/escalation)."""
+    rows = []
+    esc, sk, edd = case.get("escalation") or {}, case.get("skopenow") or {}, case.get("edd") or {}
+    if esc:
+        d = esc.get("decided") or {}
+        typ = f" ({esc['typology']})" if esc.get("typology") else ""
+        detail = {"open": "With the escalation PIC (L2)" + (f"; suggested typology {esc['typology']}" if esc.get("typology") else "") + ".",
+                  "confirmed": f"Confirmed by {d.get('by', '')}{typ}: {d.get('note', '')}",
+                  "cleared": f"Cleared by {d.get('by', '')}: {d.get('note', '')}"}.get(esc.get("status"), "")
+        rows.append(_row("Escalated to the PIC: " + escalation.KIND_WORDS.get(esc["kind"], esc["kind"]),
+                         {"open": "wait", "confirmed": "fail", "cleared": "ok"}.get(esc.get("status"), "warn"), detail,
+                         d.get("by", "") or "Code, on the context layer", "The PIC decides" if esc.get("status") == "open" else "", cost="-"))
+    if sk:
+        detail = ("Requested: L1 records what it shows." if sk.get("status") == "requested" else
+                  f"{sk.get('outcome')}: compared {', '.join(sk.get('compared') or []).lower() or 'nothing'}"
+                  + (f"; report {sk['reference']}" if sk.get("reference") else "") + f". {sk.get('note', '')}")
+        rows.append(_row("SKOPENOW report (US person)", {"requested": "wait", "cleared": "ok", "inconclusive": "warn"}.get(sk.get("status"), "warn"),
+                         detail, sk.get("done_by", ""), "L1 records the report" if sk.get("status") == "requested" else "",
+                         cost="Paid: the SKOPENOW licence"))
+    if edd:
+        d, rec = edd.get("decided") or {}, edd.get("recommended") or {}
+        detail = {"open": f"With the EDD PIC since {edd.get('at', '')[:16]}" + (f", due {edd['due'][:16]}" if edd.get("due") else "") + ".",
+                  "approval": f"{rec.get('by', '')} recommends approval: {edd.get('approver')} approves a PEP.",
+                  "approved": f"Approved by {d.get('by', '')}: {d.get('note', '')}",
+                  "rejected": f"Rejected by {d.get('by', '')}: {d.get('note', '')}" + (" SAR/STR recommended." if d.get("sar") else "")
+                  }.get(edd.get("status"), "")
+        rows.append(_row("EDD" + (" (a PEP)" if edd.get("pep") else ""),
+                         {"open": "wait", "approval": "wait", "approved": "ok", "rejected": "fail"}.get(edd.get("status"), "warn"),
+                         detail, d.get("by", ""), "The EDD PIC decides" if edd.get("status") in ("open", "approval") else "", cost="-"))
+    clock = escalation.sla(case)
+    if clock:
+        rows.append(_row(f"Service level: {clock['label']}", "fail" if clock["breached"] else "ok",
+                         f"{clock['allowed']}, due {clock['due'][:16]}: {clock['text']}" + (_under(clock.get("rules")) or "") + ".",
+                         "Code, on the context layer", "Breached" if clock["breached"] else "", cost="Free"))
+    if escalation.qc_picked(case):
+        qc = case.get("qc_review") or {}
+        detail = (f"{qc['result']}" + (f" ({qc['category']})" if qc.get("category") else "") + f" by {qc.get('by', '')}: {qc.get('note') or 'no note'}"
+                  if qc else f"Drawn for the QC lead ({escalation.rules(case)['qc_closed_pct']}% of closed cases); not reviewed yet.")
+        rows.append(_row("QC sample of closed cases", {"Correct": "ok", "Error": "fail"}.get(qc.get("result"), "wait"), detail,
+                         qc.get("by", ""), "" if qc else "The QC lead reviews it", cost="-"))
+    return rows
 
 
 # The document checks (documents/id_scan.checks) by the step they belong to, as the checklist names them.
@@ -747,6 +888,8 @@ def checklist(case, settings):
             doc_rows.append(_row(label, "ok", f"Compared with {n} other application{'s' if n != 1 else ''} on its document number: "
                                  "no other person's has it" + (f"; the same person applied before ({', '.join(again)})" if again else "")
                                  + f" ({(ac.get('context') or {}).get('title', 'the context layer')}).", by, cost="Free"))
+    if read and is_id(read):
+        doc_rows += _poa_rows(case)
     idv = case.get("idv") or {}
     who = idv.get("provider", "Didit")
     if not idv:
@@ -826,7 +969,9 @@ def checklist(case, settings):
         customer = summary.get("label") == "Waiting on the customer"
         outcome_rows = [_row(summary.get("label", "Open"), "wait" if summary.get("label") in ("In progress", "Waiting on the customer") else "warn",
                              "; ".join(reasons[:2]) + ("; …" if len(reasons) > 2 else ""), "",
-                             "The customer sends a new photo" if customer else "A person decides", cost="-")]
+                             ("The customer sends a proof of address" if poa.waiting(case) and not photo_request.waiting(case)
+                              else "The customer sends a new photo") if customer else "A person decides", cost="-")]
+    outcome_rows += _process_rows(case)
     rated = decision_rules.risk(case)
     if rated:                                       # the client's risk methodology (a context entry), rated on what the case holds now
         outcome_rows.append(_row(f"Risk: {rated['level']}", {"High": "fail", "Medium": "warn"}.get(rated["level"], "ok"),
@@ -860,6 +1005,8 @@ def auto_verify(case, settings):
     sc = case.get("screening") or {}
     if not settings.get("auto_verify") or case.get("status") == "closed" or not sc or sc.get("error"):
         return ""
+    if escalation.holding(case):
+        return ""                                   # the PIC, SKOPENOW or EDD decides it
     if (sc.get("aml") or {}).get("sandbox"):
         return ""                                   # a sandbox's fixed answer screened no one
     pending = open_hits(case)
@@ -890,11 +1037,37 @@ def auto_verify(case, settings):
                            "ai_suggested": "False positive", "agreed": True, "auto": True}
     if open_hits(case):
         return "cleared"
+    if poa.waiting(case):
+        return "cleared" if safe else ""            # it closes once the proof of address is accepted (finish)
     close(case, AUTO_ACTOR, (f"No {list_name(sc)} record matched the name, and every ID check passed" if not hits
                              else f"Every hit cleared by the AI screening rule ({len(safe)})") + under + ".")
     case["closed"]["auto"] = True
     case["closed"]["rules"] = settings.get("_closing")
     return "closed"
+
+
+def finish(case, settings):
+    """Once a proof of address is accepted (or anything else that held the
+    case is done): close the case its hits' outcomes already decide, as
+    whoever gave them; otherwise let auto-verify try. Returns what it did."""
+    sc = case.get("screening") or {}
+    if case.get("status") == "closed" or escalation.holding(case) or poa.waiting(case) or not sc or sc.get("error"):
+        return ""
+    hits = sc.get("hits") or []
+    if hits and not open_hits(case):
+        if escalation.route(case, (hits[-1].get("resolution") or {}).get("by", AUTO_ACTOR)):
+            return "routed"
+        res = [h["resolution"] for h in hits]
+        if all(r.get("auto") for r in res):
+            rules = decision_rules.effective(case, settings).get("_closing")
+            close(case, AUTO_ACTOR, f"Every hit cleared by the AI screening rule ({len(res)}), and the proof of address accepted"
+                  + (f" (under {rules['title']}, {rules['version']})" if rules else "") + ".")
+            case["closed"].update(auto=True, rules=rules)
+        else:
+            last = max(res, key=lambda r: r.get("at", ""))
+            close(case, last.get("by", ""), "Closed once the proof of address was accepted: every hit had its outcome.")
+        return "closed"
+    return auto_verify(case, settings)
 
 
 # The console's alert outcomes (the name-screening page's words) for a hit's confirmation.

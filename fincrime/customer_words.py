@@ -40,6 +40,9 @@ TEXTS = (
     ("fraud", "Rejected, without the reason", ("document",),
      "Thank you for your application. We could not verify your identity with the {document} you sent, so we cannot go on with "
      "this application. If you think this is a mistake, please contact us."),
+    ("poa", "A proof of address we could not accept", ("problems", "months"),
+     "Thank you for sending your proof of address. We could not accept it: {problems}. Please send another one: a utility "
+     "bill, a bank statement or a tax letter in your name, showing your home address, issued in the last {months} months."),
 )
 # (key, heading, the items it may name, the words each item may fill in, the defaults)
 LISTS = (

@@ -1,0 +1,102 @@
+{# The client's process on a case (fincrime/escalation): the service level, the escalation PIC's decision, the
+   SKOPENOW report for a US person, EDD (a PEP approved by L2), and the QC lead's review of a closed case in
+   the QC sample. Each form shows to the level that acts on it; the others see who does. `back`: the page to
+   return to. #}
+{% set mine = my_levels() %}
+{% set clock = sla_of(s) %}
+{% if clock %}
+<div class="small mt-8 {{ 'rose-text' if clock.breached else 'muted' }}" id="sla-clock" title="{{ clock.allowed }}{% if clock.rules %}, under {{ clock.rules.title }} ({{ clock.rules.version }}){% endif %}">
+    {{ icon('clock') }} {{ clock.label }}: <b>{{ clock.text }}</b> <span class="tiny">(due {{ clock.due[:16] }})</span></div>
+{% endif %}
+
+{% set esc = s.escalation or {} %}
+{% if esc and esc.status == 'open' and s.status != 'closed' %}
+<div class="note warn small mt-8" id="escalation">
+    <div><b>{{ icon('alert-triangle') }} Escalated to the PIC</b> <span class="tiny muted">{{ esc.at[:16] }}</span></div>
+    <ul class="reject-why">{% for r in esc.reasons %}<li><b>{{ r.label }}</b>{% if r.detail %}<div class="tiny muted">{{ r.detail }}</div>{% endif %}</li>{% endfor %}</ul>
+    {% if esc.typology %}<div class="tiny">Suggested fraud typology: <b>{{ esc.typology }}</b></div>{% endif %}
+    {% if esc.rules %}<div class="tiny mt-4">Escalated, not rejected, under <a href="{{ url_for('context_entry', entry_id=esc.rules.entry) }}">{{ esc.rules.title }}</a> ({{ esc.rules.version }}). The customer is told nothing yet.</div>{% endif %}
+    {% if 'L2' in mine %}
+    <form method="post" action="{{ url_for('scan_escalation', scan_id=s.id) }}" class="mt-8" id="escalation-form">
+        {% if back %}<input type="hidden" name="back" value="{{ back }}">{% endif %}
+        {% if esc.kind == 'fraud' %}
+        <label class="tiny">Fraud typology
+            <select class="input input-sm" name="typology" style="width:100%">{% for t in fraud_typologies %}<option {% if t == esc.typology %}selected{% endif %}>{{ t }}</option>{% endfor %}</select></label>
+        {% endif %}
+        <textarea class="input input-sm mt-4" name="note" rows="2" placeholder="What you found" required style="width:100%"></textarea>
+        <div class="mt-4" style="display:flex;gap:6px;flex-wrap:wrap">
+            <button class="btn btn-primary btn-xs" type="submit" name="decision" value="confirm"
+                    onclick="return confirm('Close the case as Rejected? The customer gets the message without the reason.');">{{ 'Confirm fraud' if esc.kind == 'fraud' else 'Reject' }}</button>
+            <button class="btn btn-outline btn-xs" type="submit" name="decision" value="clear">{{ 'Not fraud: go on' if esc.kind == 'fraud' else 'Clear: go on' }}</button>
+        </div>
+    </form>
+    {% else %}<div class="tiny muted mt-4">The escalation PIC decides: {{ holders(['L2']) or 'an L2 senior investigator' }}.</div>{% endif %}
+</div>
+{% elif esc and esc.status in ('confirmed', 'cleared') %}
+<div class="note {{ 'warn' if esc.status == 'confirmed' else 'info' }} small mt-8" id="escalation-done">
+    {{ 'Rejected' if esc.status == 'confirmed' else 'Cleared' }} by the escalation PIC, {{ esc.decided.by|who }}, {{ esc.decided.at[:16] }}{% if esc.typology %} ({{ esc.typology }}){% endif %}: {{ esc.decided.note }}
+    {% if esc.message %}<div class="tiny muted mt-4">What the customer is told:</div><blockquote class="photo-msg">{{ esc.message }}</blockquote>{% endif %}
+</div>
+{% endif %}
+
+{% set sk = s.skopenow or {} %}
+{% if sk.status == 'requested' and s.status != 'closed' %}
+<div class="note warn small mt-8" id="skopenow">
+    <div><b>{{ icon('search') }} SKOPENOW report</b> <span class="tiny muted">requested {{ sk.at[:16] }}</span></div>
+    <div class="tiny">A US person with a possible or true match{% if sk.rules %} (<a href="{{ url_for('context_entry', entry_id=sk.rules.entry) }}">{{ sk.rules.title }}</a>, {{ sk.rules.version }}){% endif %}: compare the report with the watchlist record.</div>
+    {% if can('L1', 'L2') %}
+    <form method="post" action="{{ url_for('scan_skopenow', scan_id=s.id) }}" class="mt-8" id="skopenow-form">
+        {% if back %}<input type="hidden" name="back" value="{{ back }}">{% endif %}
+        {% for c in skopenow_compare %}<label class="tiny" style="display:block"><input type="checkbox" name="compared" value="{{ c }}"> {{ c }}</label>{% endfor %}
+        <input class="input input-sm mt-4" name="reference" placeholder="Report reference or link" style="width:100%">
+        <textarea class="input input-sm mt-4" name="note" rows="2" placeholder="What the report showed" required style="width:100%"></textarea>
+        <div class="mt-4" style="display:flex;gap:6px;flex-wrap:wrap">
+            <button class="btn btn-primary btn-xs" type="submit" name="outcome" value="Cleared">Cleared: approve</button>
+            <button class="btn btn-outline btn-xs" type="submit" name="outcome" value="Inconclusive">Inconclusive: to EDD</button>
+        </div>
+    </form>
+    {% else %}<div class="tiny muted mt-4">L1 records the report.</div>{% endif %}
+</div>
+{% elif sk.status in ('cleared', 'inconclusive') %}
+<div class="note info small mt-8" id="skopenow-done">SKOPENOW: <b>{{ sk.outcome }}</b> ({{ sk.done_by|who }}, {{ sk.done_at[:16] }}){% if sk.reference %} · {{ sk.reference }}{% endif %}: {{ sk.note }}</div>
+{% endif %}
+
+{% set edd = s.edd or {} %}
+{% if edd.status in ('open', 'approval') and s.status != 'closed' %}
+<div class="note warn small mt-8" id="edd">
+    <div><b>{{ icon('layers') }} {{ 'Waiting on L2 approval' if edd.status == 'approval' else 'With EDD' }}</b>{% if edd.pep %} <span class="badge amber">PEP</span>{% endif %} <span class="tiny muted">since {{ edd.at[:16] }}{% if edd.due %} · due {{ edd.due[:16] }}{% endif %}</span></div>
+    <div class="tiny">{{ edd.why }}{% if edd.rules %} (<a href="{{ url_for('context_entry', entry_id=edd.rules.entry) }}">{{ edd.rules.title }}</a>, {{ edd.rules.version }}){% endif %}.</div>
+    {% if edd.recommended %}<div class="tiny mt-4">{{ edd.recommended.by|who }} recommends approval: {{ edd.recommended.note }}</div>{% endif %}
+    {% if can('EDD', 'L2', edd.approver) %}
+    <form method="post" action="{{ url_for('scan_edd', scan_id=s.id) }}" class="mt-8" id="edd-form">
+        {% if back %}<input type="hidden" name="back" value="{{ back }}">{% endif %}
+        <textarea class="input input-sm" name="note" rows="3" placeholder="Investigation summary: the record, open sources, the SKOPENOW report" required style="width:100%"></textarea>
+        <label class="tiny" style="display:block"><input type="checkbox" name="sar" value="1"> Recommend a SAR/STR to the MLRO (on a rejection)</label>
+        <div class="mt-4" style="display:flex;gap:6px;flex-wrap:wrap">
+            <button class="btn btn-primary btn-xs" type="submit" name="decision" value="approve">{{ 'Recommend approval' if edd.approver and edd.approver not in mine else 'Approve' }}</button>
+            <button class="btn btn-outline btn-xs" type="submit" name="decision" value="reject" onclick="return confirm('Reject the customer after EDD?');">Reject</button>
+        </div>
+        {% if edd.approver %}<div class="tiny muted mt-4">A PEP is approved only by {{ edd.approver }}: {{ holders([edd.approver]) }}.</div>{% endif %}
+    </form>
+    {% else %}<div class="tiny muted mt-4">The EDD PIC decides: {{ holders(['EDD', 'L2']) }}.</div>{% endif %}
+</div>
+{% endif %}
+
+{% if s.status == 'closed' and qc_picked(s) %}
+{% set qc = s.qc_review or {} %}
+<div class="note {{ 'info' if qc else 'warn' }} small mt-8" id="qc-review">
+    <div><b>{{ icon('shield-check') }} QC sample</b>{% if qc %} · <span class="badge {{ 'emerald' if qc.result == 'Correct' else 'rose' }}">{{ qc.result }}</span>{% endif %}</div>
+    {% if qc %}<div class="tiny">{{ qc.by|who }}, {{ qc.at[:16] }}{% if qc.category %} · {{ qc.category }}{% endif %}{% if qc.note %}: {{ qc.note }}{% endif %}</div>
+    {% elif 'QC' in mine %}
+    <form method="post" action="{{ url_for('scan_qc', scan_id=s.id) }}" class="mt-8" id="qc-form">
+        {% if back %}<input type="hidden" name="back" value="{{ back }}">{% endif %}
+        <select class="input input-sm" name="category" style="width:100%"><option value="">If an error: what was wrong</option>{% for e in qc_errors %}<option>{{ e }}</option>{% endfor %}</select>
+        <textarea class="input input-sm mt-4" name="note" rows="2" placeholder="Note for the analyst" style="width:100%"></textarea>
+        <div class="mt-4" style="display:flex;gap:6px;flex-wrap:wrap">
+            <button class="btn btn-primary btn-xs" type="submit" name="result" value="Correct">Correct</button>
+            <button class="btn btn-outline btn-xs" type="submit" name="result" value="Error">Error</button>
+        </div>
+    </form>
+    {% else %}<div class="tiny muted">Drawn for the QC lead's review.</div>{% endif %}
+</div>
+{% endif %}

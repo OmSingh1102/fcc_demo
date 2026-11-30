@@ -166,10 +166,12 @@
             </div>
         </div>
         {{ extracted_card(s, 'ap-extracted') }}
+        {% set back = 'application' %}<div class="mt-12">{% include "_poa_card.html" %}</div>
     </div>
 
     <aside class="ap-side" id="ap-side">
         {% set back = 'application' %}{% if (s.photo_request or {}).status == 'waiting' %}<div style="margin-top:-8px">{% include "_photo_request.html" %}</div>{% endif %}{% if s.rejection %}<div style="margin-top:-8px">{% include "_rejection.html" %}</div>{% endif %}
+        <div style="margin-top:-8px">{% include "_process_actions.html" %}</div>
         <div class="card"><div class="card-body">
             <div><h5>Status</h5><div class="mt-4"><span class="badge {{ a.status.tone }}">{{ a.status.label }}</span></div>
                 {% if a.status.by %}<div class="tiny muted mt-4">by {{ a.status.by|who }}{% if a.status.at %} · {{ a.status.at[:16] }}{% endif %}</div>{% endif %}</div>
