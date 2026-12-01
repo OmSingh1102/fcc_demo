@@ -1,0 +1,191 @@
+{% extends "base.html" %}
+{# One ID tried (Try it): what the knowledge decides, what the AI read, the watchlist hits with the AI's decision on
+   each, the knowledge entries it used, and every check. No workflow: nothing here assigns, escalates or closes. #}
+{% from "_ap.html" import ap_css with context %}
+{% from "_extracted.html" import extracted_card with context %}
+{% from "_context_knew.html" import knew_card with context %}
+{% set f = (s.read or {}).fields or {} %}{% set name = f.full_name or ((f.surname or '') ~ ' ' ~ (f.given_names or ''))|trim or s.file or s.id %}
+{% block title %}{{ name }} · Try it{% endblock %}
+{% set MARK = {'ok': '✓', 'fail': '✕', 'warn': '!', 'wait': '…', 'info': 'i', 'na': '–'} %}
+{% set TONE = {'ok': 'emerald', 'fail': 'rose', 'warn': 'amber', 'wait': 'blue', 'info': 'slate', 'na': 'slate'} %}
+
+{% block extra_css %}
+<style>
+{{ ap_css() }}
+    .try-crumbs { font-size: 12px; color: var(--muted-foreground); margin-top: 4px; }
+    .try-crumbs a { color: var(--muted-foreground); }
+    .try-answer { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
+    .try-answer .big { font-size: 20px; font-weight: 600; line-height: 1.25; }
+    .try-answer ul { margin: 6px 0 0; padding-left: 18px; font-size: 13px; }
+    .try-told { border-left: 3px solid var(--border); padding: 4px 0 4px 10px; font-size: 13px; }
+    .ap-cards { display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.15fr) minmax(0, 0.95fr); gap: 12px; padding: 14px 16px 16px; }
+    .ap-doc { position: relative; margin: 0; background: #2b2b2b; border-radius: var(--radius-lg); overflow: hidden; min-height: 190px;
+               display: flex; align-items: center; justify-content: center; }
+    .ap-doc img { width: 100%; height: 100%; max-height: 260px; object-fit: contain; display: block; }
+    .ap-box { border: 1px solid var(--border); border-radius: var(--radius-lg); overflow: hidden; display: flex; flex-direction: column; background: var(--card); }
+    .ap-box-head { background: var(--primary); color: var(--primary-foreground); padding: 8px 12px; font-weight: 600; font-size: 13px;
+                    display: flex; justify-content: space-between; gap: 8px; align-items: center; }
+    .ap-box-head.plain { background: var(--muted); color: var(--foreground); }
+    .ap-box-head small { font-weight: 500; opacity: .85; font-size: 11px; }
+    .ap-box dl { margin: 0; padding: 8px 12px 10px; display: grid; grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr); gap: 5px 12px; font-size: 12.5px; }
+    .ap-box dt { color: var(--muted-foreground); font-size: 11px; text-transform: uppercase; letter-spacing: .04em; padding-top: 2px; }
+    .ap-box dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+    .ap-box .ap-box-body { padding: 10px 12px; font-size: 12.5px; display: flex; flex-direction: column; gap: 8px; flex: 1; }
+    .ap-big { font-size: 22px; font-weight: 600; line-height: 1.1; }
+    .try-hit { border-top: 1px solid var(--border); padding: 10px 16px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 14px; font-size: 13px; }
+    .try-hit:first-child { border-top: 0; }
+    .try-hit ul { margin: 4px 0 0; padding-left: 16px; }
+    .ap-results { display: grid; grid-template-columns: 230px minmax(0, 1fr); min-height: 220px; }
+    .ap-modules { border-right: 1px solid var(--border); padding: 12px; display: flex; flex-direction: column; gap: 6px; }
+    .ap-mod { display: flex; gap: 9px; align-items: center; width: 100%; text-align: left; border: 1px solid transparent; background: none;
+               border-radius: var(--radius-md); padding: 8px 9px; cursor: pointer; font: inherit; color: var(--foreground); }
+    .ap-mod:hover { background: var(--muted); }
+    .ap-mod[aria-selected="true"] { background: var(--primary-soft); border-color: var(--primary); }
+    .ap-mod b { display: block; font-size: 13px; font-weight: 600; }
+    .ap-mod small { display: block; font-size: 11.5px; color: var(--muted-foreground); }
+    .ap-panel { padding: 12px 16px 16px; min-width: 0; }
+    .ap-panel h4 { margin: 0 0 8px; font-size: 14px; }
+    .ap-panel table td:first-child { width: 34%; font-weight: 600; }
+    .ap-panel table td:nth-child(2) { width: 1%; white-space: nowrap; }
+    .ap-panel .tiny.muted { display: block; }
+    @media (max-width: 1200px) { .ap-cards { grid-template-columns: 1fr 1fr; } .ap-doc { grid-column: 1 / -1; } }
+    @media (max-width: 860px) { .try-answer, .try-hit, .ap-results, .ap-cards { grid-template-columns: 1fr; }
+                                .ap-modules { border-right: 0; border-bottom: 1px solid var(--border); } }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="page-head">
+    <div><h2>{{ name }}</h2>
+        <div class="try-crumbs"><a href="{{ url_for('try_page') }}">Try it</a> › {{ s.at[:16] }}{% if s.sample %} · <span class="tag">sample ID</span>{% endif %}{% set cx = (s.read or {}).context %}{% if cx %} · <a href="{{ url_for('context_page') }}">knowledge {{ cx.version }}</a>{% endif %} · SOP {{ sop.version }}{% if a.reader %} · read by {{ a.reader }}{% endif %}</div></div>
+    <a class="btn btn-primary" href="{{ url_for('try_page') }}" id="try-another">{{ icon('plus') }} Try another ID</a>
+</div>
+
+<div class="card mb-12" id="try-answer">
+    <div class="card-head"><div class="card-title">{{ icon('check-circle') }} What the knowledge decides</div></div>
+    <div class="card-body try-answer">
+        <div>
+            <div class="big"><span class="badge {{ verdict.tone }}" id="try-verdict" style="font-size:15px;padding:5px 10px">{{ verdict.label }}</span></div>
+            {% if verdict.lines %}<ul id="try-why">{% for x in verdict.lines %}<li>{{ x|case_links }}</li>{% endfor %}</ul>{% endif %}
+            {% if poa_waiting(s) %}<div class="small muted mt-8" id="try-poa-needed">Proof of address: none was sent, and the knowledge needs one before an ID is verified.</div>{% endif %}
+        </div>
+        <div>
+            {% if verdict.told %}<h5 class="tiny muted" style="margin:0 0 4px;text-transform:uppercase;letter-spacing:.05em">What the customer is told</h5>
+            <div class="try-told" id="try-told">{{ verdict.told }}</div>{% endif %}
+            {% if a.flags %}<h5 class="tiny muted" style="margin:{{ '10px' if verdict.told else '0' }} 0 4px;text-transform:uppercase;letter-spacing:.05em">What was found</h5>
+            <ul id="try-flags" style="margin:0;padding-left:16px;font-size:13px">{% for r in a.flags %}<li><b>{{ r.rule }}</b>{% if r.detail %} <span class="muted">· {{ r.detail|truncate(120) }}</span>{% endif %}</li>{% endfor %}</ul>
+            {% elif not verdict.told %}<div class="small muted">Nothing was found against this ID.</div>{% endif %}
+        </div>
+    </div>
+</div>
+
+<div class="card pad-0 mb-12" id="try-idv">
+    <div class="ap-cards">
+        <figure class="ap-doc" id="try-doc">
+            <a href="{{ url_for('scan_image', scan_id=s.id) }}" target="_blank" rel="noopener" title="Open the image"><img src="{{ url_for('scan_image', scan_id=s.id) }}" alt="The ID as uploaded"></a>
+        </figure>
+        <div class="ap-box" id="try-captured">
+            <div class="ap-box-head"><span>What the AI read</span><small>{{ a.doc or 'not read' }}</small></div>
+            {% if a.captured %}
+            <dl>{% for c in a.captured %}<dt>{{ c.label }}</dt><dd>{{ c.value }}{% if c.unsure %} <span class="badge amber">unsure</span>{% endif %}</dd>{% endfor %}</dl>
+            {% else %}<div class="ap-box-body muted">Nothing could be read from this image.</div>{% endif %}
+        </div>
+        <div class="ap-box" id="try-watchlist">
+            <div class="ap-box-head plain"><span>Watchlist</span><small>{{ a.source }}</small></div>
+            <div class="ap-box-body">
+                {% if a.screen_error %}<div class="rose-text">{{ a.screen_error }}</div>
+                {% elif not s.screening and (s.closed or {}).rejected %}<div class="muted">Not screened: the ID was rejected first.</div>
+                {% elif not s.screening and (s.photo_request or {}).status == 'waiting' %}<div class="muted">Not screened: a new photo is needed first.</div>
+                {% elif not s.screening %}<div class="muted">Not screened: the ID was not read.</div>
+                {% elif not a.hits %}<div class="ap-big">No match</div><div class="muted">No sanctions, PEP or adverse-media record matches the name.</div>
+                {% else %}<div class="ap-big">{{ a.hits|length }} hit{{ 's' if a.hits|length != 1 }}</div><div class="muted">each decided by the AI under the SOP, below</div>{% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
+{% if a.hits %}
+<div class="card pad-0 mb-12" id="try-hits">
+    <div class="card-head" style="padding-bottom:10px"><div class="card-title">{{ icon('search') }} Each hit, and what the AI decided</div>
+        <div class="card-sub">under the <a href="{{ url_for('screening_sop') }}">screening SOP</a> {{ sop.version }} and the knowledge's rules for deciding a hit</div></div>
+    {% for h in a.hits %}{% set ai = h.ai or {} %}
+    <div class="try-hit" id="try-hit-{{ loop.index }}">
+        <div><b>{{ h.name }}</b><div class="tiny muted">{{ h.category }}{% if h.strength %} · {{ h.strength }}{% endif %}{% if h.score %} · match {{ h.score }}{% endif %}</div></div>
+        <div>{% if ai.suggested %}<span class="badge {{ 'emerald' if ai.outcome == 'clear' else 'amber' }}">{{ ai.label or ai.suggested }}</span>{% if ai.confidence %} <span class="tiny muted">{{ ai.confidence }}% sure</span>{% endif %}
+            {% if ai.reasons %}<ul>{% for r in ai.reasons %}<li>{{ r }}</li>{% endfor %}</ul>{% endif %}
+            {% elif ai.error %}<span class="rose-text small">The AI could not decide: {{ ai.error }}</span>
+            {% else %}<span class="muted small">Not decided by the AI.</span>{% endif %}</div>
+    </div>
+    {% endfor %}
+</div>
+{% endif %}
+
+{{ knew_card(knew, 'try-knew') }}
+
+<div class="card pad-0 mb-12" id="try-results">
+    {% set T = a.totals %}
+    <div class="card-head"><div class="ap-title">{{ icon('activity') }} Every check</div>
+        <span class="small muted">{% if T.fail %}<span class="badge rose">{{ T.fail }} failed</span>{% elif T.warn %}<span class="badge amber">{{ T.warn }} to look at</span>{% else %}<span class="badge emerald">Passed</span>{% endif %}</span></div>
+    <div class="ap-results">
+        <div class="ap-modules" role="tablist" aria-label="Checks">
+            {% for m in a.modules %}
+            <button type="button" class="ap-mod" role="tab" id="try-mod-{{ m.n }}" aria-controls="try-panel-{{ m.n }}" aria-selected="{{ 'true' if m.n == a.focus else 'false' }}">
+                <span class="ck-mark {{ m.state }}">{{ MARK[m.state] }}</span>
+                <span><b>{{ m.name }}</b><small>{{ m.rows|length }} check{{ 's' if m.rows|length != 1 }} · {{ a.words[m.state]|lower }}</small></span>
+            </button>
+            {% endfor %}
+        </div>
+        {% for m in a.modules %}
+        <div class="ap-panel" role="tabpanel" id="try-panel-{{ m.n }}" aria-labelledby="try-mod-{{ m.n }}"{% if m.n != a.focus %} hidden{% endif %}>
+            <h4>{{ m.n }} · {{ m.name }}</h4>
+            <div class="tbl-scroll"><table class="tbl dense">
+                <tbody>{% for r in m.rows %}
+                <tr class="ck-{{ r.state }}"><td><span class="ck-mark {{ r.state }}">{{ MARK[r.state] }}</span> {{ r.rule }}</td>
+                    <td><span class="badge {{ TONE[r.state] }}">{{ a.words[r.state] }}</span></td>
+                    <td class="small">{{ r.detail or '-' }}{% if r.effect and r.state != 'ok' %}<span class="tiny muted">{{ r.effect }}</span>{% endif %}</td>
+                    <td class="small nowrap muted">{{ r.by|who }}</td></tr>
+                {% endfor %}</tbody>
+            </table></div>
+        </div>
+        {% endfor %}
+    </div>
+</div>
+
+{% if s.poa %}{% set p = s.poa %}
+<div class="card mb-12" id="try-poa">
+    <div class="card-head"><div class="card-title">{{ icon('home') }} Proof of address</div>
+        <span class="badge {{ {'accepted': 'emerald', 'resubmit': 'amber'}.get(p.outcome, 'rose') }}">{{ {'accepted': 'Accepted', 'resubmit': 'Another one is needed', 'fraud': 'Signs of editing', 'restricted': 'Restricted country', 'error': 'Not read'}.get(p.outcome, p.outcome) }}</span></div>
+    <div class="card-body">
+        {% if p.error %}<div class="rose-text small">{{ p.error }}</div>{% endif %}
+        {% if p.rows %}<table class="tbl dense"><tbody>{% for r in p.rows %}<tr><td><span class="ck-mark {{ r.state }}">{{ MARK.get(r.state, '·') }}</span> {{ r.label }}</td><td class="small">{{ r.detail or '' }}</td></tr>{% endfor %}</tbody></table>{% endif %}
+        {% if p.message %}<div class="try-told mt-8">{{ p.message }}</div>{% endif %}
+    </div>
+</div>
+{% endif %}
+
+{{ extracted_card(s, 'try-extracted') }}
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function () {
+    var tabs = Array.prototype.slice.call(document.querySelectorAll('.ap-mod'));
+    function pick(tab) {
+        tabs.forEach(function (t) {
+            var on = t === tab;
+            t.setAttribute('aria-selected', on ? 'true' : 'false');
+            document.getElementById(t.getAttribute('aria-controls')).hidden = !on;
+        });
+    }
+    tabs.forEach(function (t, i) {
+        t.addEventListener('click', function () { pick(t); });
+        t.addEventListener('keydown', function (e) {
+            var j = e.key === 'ArrowDown' ? i + 1 : e.key === 'ArrowUp' ? i - 1 : null;
+            if (j === null) return;
+            e.preventDefault();
+            var next = tabs[(j + tabs.length) % tabs.length]; next.focus(); pick(next);
+        });
+    });
+})();
+</script>
+{% endblock %}

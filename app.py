@@ -106,6 +106,10 @@ DEMO_MODE = os.environ.get("DEMO_MODE", "1") == "1"
 # scenarios and their filler, which the test suite and the original
 # walkthrough use. Read once; /reset reloads the same book.
 CASE_BOOK = book_from(os.environ.get("CONSOLE_CASES"))
+# The ID screening demo is the knowledge, not a workflow: its workflow screens (the case list and pages, businesses,
+# trackers, QC) are off the menu and open "Try it" instead, unless CONSOLE_WORKFLOW=on brings them back. Their
+# code stays; the other books keep them.
+WORKFLOW_SHOWN = CASE_BOOK != "screening" or os.environ.get("CONSOLE_WORKFLOW", "").strip().lower() in ("1", "on", "yes", "true")
 CASE_BOOK_LABEL = {"screening": "ID screening (no case until an ID is uploaded)",
                    "file": "reconciliation log (1,000 cases)", "demo": "scripted demo (19 scenarios + filler)"}
 # The screening book keeps its own database, so its empty start never
@@ -248,7 +252,7 @@ _NAV_OWNER = (("kyc_", "kyc_list"), ("document", "kyc_list"), ("ns_", "ns_queue"
               ("ai_", "ai_screening"), ("qc_", "qc_sampling"), ("routing_", "routing_console"), ("sop_", "sop_page"), ("architecture", "architecture"), ("model_evaluation", "model_evaluation"), ("scan", "scan_id"),
               ("screening_sop", "screening_sop"), ("screening_settings", "screening_settings"), ("screening_trackers", "screening_trackers"), ("overview", "overview"), ("quality", "quality"), ("application", "scan_id"),
               ("context_learning", "context_learning"), ("context_lesson", "context_learning"), ("context_api", "context_api_page"),
-              ("context", "context_page"), ("today_vs_tool", "today_vs_tool_page"), ("kyb", "kyb_list"))
+              ("context", "context_page"), ("today_vs_tool", "today_vs_tool_page"), ("kyb", "kyb_list"), ("try_", "try_page"))
 
 
 def _nav_owner(endpoint: str) -> str:
@@ -280,20 +284,27 @@ def _side_nav():
         {"label": "Model evaluation", "icon": "activity", "endpoint": "model_evaluation", "active": owner == "model_evaluation"}]
     if CASE_BOOK == "screening":                    # the product is the knowledge; the workflow is a sandbox to see it at work
         waiting = sum(1 for r in _lessons() if r.get("status") == "open")
+        try_it = {"label": "Try it", "title": "Upload an ID: what the AI reads, checks and decides, and the knowledge it used",
+                  "icon": "zoom-in", "endpoint": "try_page", "active": owner == "try_page"}
+        knowledge = [
+            {"label": "What the AI knows", "title": "The context layer: documents, names, addresses, fraud signs and companies, by "
+             "country, how they connect, and what that knowledge decided", "icon": "database", "endpoint": "context_page",
+             "active": owner == "context_page"},
+            {"label": "How it learns", "title": "Lessons from analysts and the client's systems, approved into new versions",
+             "icon": "refresh-cw", "endpoint": "context_learning", "active": owner == "context_learning", "count": waiting or None},
+            {"label": "Screening SOP", "title": "The SOP the AI decides watchlist hits by", "icon": "book", "endpoint": "screening_sop",
+             "active": owner == "screening_sop"},
+            {"label": "Context API", "title": "Any workflow or AI agent asks the knowledge: what applies to this ID, and why",
+             "icon": "link", "endpoint": "context_api_page", "active": owner == "context_api_page"},
+            {"label": "Does it help?", "title": "The same decisions with and without the knowledge, and the models measured",
+             "icon": "activity", "endpoint": "model_evaluation", "active": owner == "model_evaluation"}]
+        if not WORKFLOW_SHOWN:                      # no workflow: the knowledge, and one page to try it on an ID
+            return [{"title": "The knowledge", "items": knowledge}, {"title": "See it", "items": [try_it]},
+                    {"title": "Setup", "items": [setup[1], insights[0]]}]
         return [
-            {"title": "The knowledge", "items": [
-                {"label": "What the AI knows", "title": "The context layer: documents, names, addresses, fraud signs and companies, by "
-                 "country, how they connect, and what that knowledge decided", "icon": "database", "endpoint": "context_page",
-                 "active": owner == "context_page"},
-                {"label": "How it learns", "title": "Lessons from analysts and the client's systems, approved into new versions",
-                 "icon": "refresh-cw", "endpoint": "context_learning", "active": owner == "context_learning", "count": waiting or None},
-                {"label": "Screening SOP", "title": "The SOP the AI decides watchlist hits by", "icon": "book", "endpoint": "screening_sop",
-                 "active": owner == "screening_sop"},
-                {"label": "Context API", "title": "Any workflow or AI agent asks the knowledge: what applies to this ID, and why",
-                 "icon": "link", "endpoint": "context_api_page", "active": owner == "context_api_page"},
-                {"label": "Does it help?", "title": "The same decisions with and without the knowledge, and the models measured",
-                 "icon": "activity", "endpoint": "model_evaluation", "active": owner == "model_evaluation"}]},
+            {"title": "The knowledge", "items": knowledge},
             {"title": "See it at work", "items": [
+                try_it,
                 {"label": "Cases", "title": "A sandbox: upload an ID and watch the knowledge decide", "icon": "user-check",
                  "endpoint": "scan_id", "active": owner == "scan_id",
                  "count": sum(1 for s in _scans() if s.get("status") == "open" and not photo_request.waiting(s))},
@@ -2288,7 +2299,16 @@ def scan_id():
                                source=id_screening.source_label(SCREEN_SETTINGS), outcome=id_screening.outcome,
                                samples=samples.shown(), sample_cost=_sample_cost(), poa_required=poa.rules()["poa_required"])
     to_app = request.form.get("next") == "application"     # the import on Cases: the case opens as an application
-    home = url_for("scan_id")
+    record = _upload_case()
+    if not record:
+        return redirect(url_for("scan_id"))
+    return redirect(url_for("application_case" if to_app else "scan_result", scan_id=record["id"]))
+
+
+def _upload_case():
+    """The ID posted (a file or a sample), read, checked and screened as a
+    new case, with the proof of address that came with it: the case, or
+    None (flashed why). Cases and Try it both start here."""
     sample = samples.get(request.form.get("sample", ""))
     if sample:                                      # a sample ID: the console's own image, read as an upload is
         data, name = samples.png(sample["id"]), f"sample-{sample['id']}.png"
@@ -2296,7 +2316,7 @@ def scan_id():
         f = request.files.get("image")
         if not f or not f.filename:
             flash("Choose a photo or scan of the ID document, or pick a sample ID.", "error")
-            return redirect(home)
+            return None
         data, name = f.read(), f.filename
     # the proof of address sent with the application, as the client's system sends it: a file, or for a sample
     # ID its drawn recent bill (fincrime/poa)
@@ -2310,7 +2330,7 @@ def scan_id():
     reader = OCR_READER["id"] if request.form.get("via") == "ocr" else (request.form.get("model") or None)
     ok, record = _run_action(_new_scan, data, name, reader, _actor(), sample=sample)
     if not ok:
-        return redirect(home)
+        return None
     for message in (record.get("fallback"), record["error"], (record.get("screening") or {}).get("error")):
         if message:
             flash(message, "error")
@@ -2318,7 +2338,73 @@ def scan_id():
         said = _application_poa(record["id"], proof_data, proof_name, _actor())
         if said:
             flash(*said)
-    return redirect(url_for("application_case" if to_app else "scan_result", scan_id=record["id"]))
+    return record
+
+
+# ─── Try it: the knowledge on one ID, without a workflow ─────────────────────────
+# Upload an ID (or a sample) and see what the AI read, what the checks found, which knowledge entries it used and what
+# that knowledge decides. Nothing is queued, assigned or tracked on this page; the case is kept, so the knowledge's
+# own pages (what it decided, the lessons) can point to it.
+_WORKFLOW_PAGES = {"scan_id", "scan_result", "application", "application_case", "scan_alerts", "kyb_list", "kyb_case",
+                   "overview", "today_vs_tool_page", "quality", "screening_trackers"}
+
+
+@app.before_request
+def _no_workflow():
+    """Without the workflow, its screens open Try it (a case's page: that case's result)."""
+    if WORKFLOW_SHOWN or request.method != "GET" or request.endpoint not in _WORKFLOW_PAGES or not session.get("user"):
+        return None
+    sid = (request.view_args or {}).get("scan_id")
+    return redirect(url_for("try_result", scan_id=sid) if sid else url_for("try_page"))
+
+
+def _try_verdict(rec, a):
+    """What the knowledge decides on the case, in a few words: {label, tone, lines, told} ("told": what the
+    customer is told, when they are)."""
+    closed, ask, rj = rec.get("closed") or {}, rec.get("photo_request") or {}, rec.get("rejection") or {}
+    text = lambda xs: [x if isinstance(x, str) else (x.get("label") or x.get("text") or x.get("reason") or str(x))  # noqa: E731
+                    for x in xs or [] if x]
+    if closed.get("rejected") or rj:
+        return {"label": "Rejected", "tone": "rose", "lines": text(rj.get("reasons")) or text([closed.get("note")]), "told": rj.get("message", "")}
+    if ask.get("status") == "waiting":
+        return {"label": "Ask the customer for a new photo", "tone": "amber", "lines": text(ask.get("problems")), "told": ask.get("message", "")}
+    if closed.get("auto"):
+        return {"label": "Verified", "tone": "emerald", "lines": text([closed.get("note")]), "told": ""}
+    if rec.get("status") == "closed":
+        return {"label": closed.get("outcome") or "Closed", "tone": a["status"]["tone"], "lines": text([closed.get("note")]), "told": ""}
+    esc = escalation.open_escalation(rec)
+    if esc:
+        who = escalation._levels_words(esc.get("levels"))
+        what = "A suspected fake" if esc.get("kind") == "fraud" else "A restricted country"
+        return {"label": f"{what}: the escalation PIC ({who}) decides", "tone": "rose", "lines": text(esc.get("reasons")), "told": ""}
+    if rec.get("qc_sample"):
+        return {"label": "Verified, and drawn for the QC sample", "tone": "emerald",
+                "lines": ["Every rule passed and every hit was cleared; a person checks a share of these as a sample."], "told": ""}
+    label = a["status"]["label"]
+    return {"label": {"Needs a person": "A person decides", "Waiting on the customer": "Waiting on the customer"}.get(label, label),
+            "tone": a["status"]["tone"], "lines": a["reasons"], "told": ""}
+
+
+@app.route("/try", methods=["GET", "POST"])
+def try_page():
+    """Try the knowledge on an ID: the upload (or a sample), and the IDs tried."""
+    if request.method == "POST":
+        record = _upload_case()
+        return redirect(url_for("try_result", scan_id=record["id"]) if record else url_for("try_page"))
+    return render_template("try.html", models=[m for m in _readers() if m["id"] != OCR_READER["id"]],
+                           default_model=SCREEN_SETTINGS["reader_model"], model_ready=id_scan.model_ready(),
+                           samples=samples.shown(), sample_cost=_sample_cost(), poa_required=poa.rules()["poa_required"],
+                           source=id_screening.source_label(SCREEN_SETTINGS),
+                           tried=[(s, _try_verdict(s, _application(s))) for s in _scans()[:12]])
+
+
+@app.route("/try/<scan_id>")
+def try_result(scan_id):
+    """One ID tried: what the AI read, the checks, the knowledge it used, and what that knowledge decides."""
+    rec = _scan(scan_id)
+    a = _application(rec)
+    return render_template("try_result.html", s=rec, a=a, verdict=_try_verdict(rec, a), knew=context_layer.case_use(rec),
+                           sop=id_screening.sop_current(_sop_stored()))
 
 
 def _application_poa(scan_id, data, name, actor):
@@ -3961,6 +4047,7 @@ def _context_load():
 
 app.jinja_env.globals["context_titles"] = context_layer.titles       # a case's matched entries, by title
 app.jinja_env.filters["merge_same"] = context_layer.merge_same      # "What the AI knew": entries that did the same thing, one card
+app.jinja_env.globals["workflow_shown"] = lambda: WORKFLOW_SHOWN     # off: the workflow screens open Try it
 
 
 def _extracted(rec):

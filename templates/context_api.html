@@ -18,7 +18,7 @@
 {% block content %}
 <div class="page-head">
     <div><h2>Context API <span class="badge primary">Context layer {{ version }} · {{ n_entries }} entries</span></h2>
-        <p style="max-width:920px"><b>The knowledge, not a workflow.</b> The client keeps the workflow it has (its onboarding portal, its case manager, an AI agent of its own); each step asks the context layer what applies and why, and gets the answer with the entry and the version that give it. No model is called: an answer costs nothing, and the same question gets the same answer under the same version. The console's own Cases and Businesses are one caller, a sandbox to see it at work.</p></div>
+        <p style="max-width:920px"><b>The knowledge, not a workflow.</b> The client keeps the workflow it has (its onboarding portal, its case manager, an AI agent of its own); each step asks the context layer what applies and why, and gets the answer with the entry and the version that give it. No model is called: an answer costs nothing, and the same question gets the same answer under the same version. {% if workflow_shown() %}The console's own Cases and Businesses are one caller, a sandbox to see it at work.{% else %}The console's own <a href="{{ url_for('try_page') }}">Try it</a> page is one caller.{% endif %}</p></div>
 </div>
 
 <div class="capi-who mt-12" id="capi-who">
