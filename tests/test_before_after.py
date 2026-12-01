@@ -5,7 +5,9 @@ No client or internal tool names on the page. No network.
 
 Run:  .venv\\Scripts\\python.exe -m unittest -v tests.test_before_after
 """
+import hashlib
 import os
+import re
 import sys
 import tempfile
 import unittest
@@ -20,6 +22,10 @@ if StateStore.path != os.environ["FCC_STATE_DB"]:
     StateStore.path = os.environ["FCC_STATE_DB"]
 import app as fcc  # noqa: E402
 from fincrime import before_after, id_screening  # noqa: E402
+
+# sha256 (first 16 hex) of the client's name, its US entity and its internal tools' names, lower case: the page
+# must name none of them, and the repo must not hold them in clear
+CLIENT_NAMES = {'8750b1c70c66ee87', '5beeafeac2e27eae', '41a0da1358d498b2', '5388bc10736a0eff', '3b3ce70a11833a47', '2b4bfbb5e0a4604b'}
 
 
 class BeforeAfterTests(unittest.TestCase):
@@ -70,8 +76,10 @@ class BeforeAfterTests(unittest.TestCase):
         for needle in ("Before and after", 'id="ba-summary"', 'id="ba-read"', 'id="ba-decide"', 'id="ba-learn"', "Data Confirm"):
             self.assertIn(needle, page)
         self.assertIn("Before and after", page.split('class="app-nav"')[1].split("</nav>")[0])
-        for name in ("TikTok", "Conan", "FCC Chef", "Shufti", "USDS", "ByteDance"):
-            self.assertNotIn(name, page)
+        text = re.sub(r"<[^>]+>", " ", page).lower()
+        words = re.findall(r"[a-z]+", text)
+        seen = {hashlib.sha256(w.encode()).hexdigest()[:16] for w in words + [" ".join(p) for p in zip(words, words[1:])]}
+        self.assertFalse(seen & CLIENT_NAMES)                    # the client's and its tools' names, kept here only as hashes
 
 
 if __name__ == "__main__":
