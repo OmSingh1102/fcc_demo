@@ -10,6 +10,14 @@ pep_approver: L2
 sla_hours: 48
 sla_edd_days: 14
 qc_closed_pct: 10
+escalation_pic: L2
+edd_pic: EDD, L2
+skopenow_by: L1, L2
+qc_by: QC
+fraud_typologies: Forgery, AI-generated, Tampered document, Forged data, Screen capture or copy, Another person's document, Synthetic identity, Declined by the ID vendor, Other
+typology_of: image_signs = Screen capture or copy; altered = Tampered document; mrz_digits = Forged data; mrz_differs = Forged data; context = Forged data; ai_review = Forgery; didit = Declined by the ID vendor; across = Another person's document; poa = Tampered document
+skopenow_compare: Name, Relatives and connections, Location history, Public records
+qc_errors: Wrong outcome, Missed hit, Rationale missing or weak, Wrong risk, Document not checked, Process not followed
 ---
 The client's process after the checks: what the console never decides alone, who it goes to, and how long each step may take. The header lines decide; the words below explain them.
 
@@ -32,3 +40,16 @@ Source: the client's FinCrime SOP (version 2, August 2026): the roles matrix, th
 
 ## QC
 - qc_closed_pct: the share of closed cases (L1's, L2's and the console's own) the QC lead reviews. The SOP asks for 10 to 15%. Each case is in or out of the sample for good (drawn from its case number), so the sample does not change while the QC lead works through it.
+
+## Who does each step
+- escalation_pic: the levels that decide an escalation (a suspected fake ID, or an ID and a proof of address both from a restricted country). The SOP's escalation PIC is a Level 1.5 / L2 senior investigator.
+- edd_pic: the levels that decide an EDD case (the EDD PIC; L2 may decide too).
+- skopenow_by: the levels that record a SKOPENOW report (Data Screening: L1).
+- qc_by: the levels that review the QC sample.
+- Each case keeps the levels it was given when the step began, so a change here applies to the next escalation, not to one already open.
+
+## The choices on the forms
+- fraud_typologies: the fraud typologies the escalation PIC chooses from, as the Fraud Tracker records them.
+- typology_of: the typology suggested for each finding a fake ID is escalated on (finding = typology, separated by ';'). The findings: image_signs (a screen capture or copy), altered (edited), mrz_digits and mrz_differs (the MRZ), context (the document's own rules), ai_review (the AI's fraud review), didit (the ID vendor's decline), across (another person's document), poa (an edited proof of address). A finding not listed suggests Other.
+- skopenow_compare: what L1 compares the SKOPENOW report on; a match is cleared only once every one is ticked.
+- qc_errors: what a QC error can be, for coaching the analyst.

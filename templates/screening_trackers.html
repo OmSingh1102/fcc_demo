@@ -57,7 +57,7 @@
             <td>{{ (c.closed or {}).outcome }}<div class="tiny muted">{{ ((c.closed or {}).note or '')|truncate(110) }}</div></td>
             <td>{{ (c.closed or {}).by|who }}</td>
             <td>{% if q %}<span class="badge {{ 'emerald' if q.result == 'Correct' else 'rose' }}">{{ q.result }}</span>{% if q.category %} <span class="tiny">{{ q.category }}</span>{% endif %}<div class="tiny muted">{{ q.by|who }} · {{ q.at[:16] }}{% if q.note %}: {{ q.note }}{% endif %}</div>
-                {% elif 'QC' in levels %}
+                {% elif can(*qc_by) %}
                 <form method="post" action="{{ url_for('scan_qc', scan_id=c.id) }}" class="qc-inline">
                     <input type="hidden" name="next" value="trackers">
                     <select class="input input-sm" name="category"><option value="">If an error: what was wrong</option>{% for e in qc_errors %}<option>{{ e }}</option>{% endfor %}</select>

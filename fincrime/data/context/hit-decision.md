@@ -15,6 +15,9 @@ inconclusive_min_hits: 10
 inconclusive_countries: PAK, VNM, IND
 inconclusive_unless_id_from: USA
 inconclusive_by: EDD
+hit_risk_cleared: Low
+hit_risk_high: true_match, sanctions
+hit_risk_other: Medium
 ---
 How the analysts decide each watchlist hit: is the customer the listed person, or not? The header lines decide; the words below explain them. The AI deciding a hit is given this entry and answers in its terms, and code holds the answer to it: a hit is cleared only on one strong reason, or on two weak ones.
 
@@ -47,7 +50,8 @@ Compare the customer's name, as the verified ID prints it, with the listed name 
 
 ## Closing a hit
 - Approved: one strong reason, or two weak ones: the hit is low risk.
-- Escalated: anything else goes to L2, as high risk (a sanctions record, or a likely true match) or medium risk. The client's decision matrix sets the risk; this rule stands in until it is seen.
+- Escalated: anything else goes to L2, as high risk or medium risk.
+- The risk: a cleared hit is hit_risk_cleared (Low). An escalated hit is High when its outcome or its kind of record is one of hit_risk_high (a likely true match, a sanctions record), else hit_risk_other (Medium). hit_risk_high may also name escalate, request_documents, pep or adverse_media; the kinds of record are the risk methodology's category words. The client's decision matrix sets the risk; these three lines stand in until it is seen, and are where it goes.
 
 ## Rejected as inconclusive
 - An alert with inconclusive_min_hits (10) or more hits from a country whose records give nothing more to tell people apart (inconclusive_countries: Pakistan, Vietnam, India), on a customer with no ID from the country that would settle it (inconclusive_unless_id_from: a US driving licence or passport), may be closed as a potential match and the application rejected as inconclusive.

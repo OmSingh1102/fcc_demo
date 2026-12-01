@@ -62,7 +62,12 @@ VERDICTS = ("different", "partial", "can't conclude")
 VERDICT_WORDS = {"different": "Name mismatch: a strong reason", "partial": "Partial name match: a weak reason",
                  "can't conclude": "Unable to conclude a name mismatch: the name is no reason"}
 DEFAULTS = {"strong_reasons": [], "weak_reasons": [], "weak_needed": 2, "year_gap_min": 1, "legal_forms": [],
-            "name_particles": [], "needs_source": [], "person_only": []}
+            "name_particles": [], "needs_source": [], "person_only": [],
+            # the risk is the entry's (hit_risk_*): without those lines a hit is not rated
+            "hit_risk_cleared": "", "hit_risk_high": [], "hit_risk_other": ""}
+# What may make an escalated hit high risk (hit_risk_high): the AI's outcome, or the kind of record (the risk
+# methodology entry's category words say which records are sanctions, PEP or adverse media).
+RISK_HIGH_ON = ("true_match", "escalate", "request_documents", "sanctions", "pep", "adverse_media")
 # The sentences when the entry has none of its own (its "## Sentences" section, a line "- key: words" each).
 SENTENCES = {
     "name": "Full name mismatch – the name on the customer's verified ID, {customer}, differs from the listed name, {listed}.",
@@ -377,11 +382,21 @@ def fill(template, **values):
     return string.Formatter().vformat(template, (), _Blank({k: v for k, v in values.items() if v is not None})).strip()
 
 
-def hit_risk(hit, outcome=""):
-    """High for a likely true match or a sanctions record, else Medium (the
-    client's decision matrix sets it; this until it is seen)."""
-    words = decision_rules.category_words(decision_rules.risk_entry())["sanctions"]
-    return "High" if outcome == "true_match" or any(w in (hit.get("category") or "").lower() for w in words) else "Medium"
+def hit_risk(hit, outcome, rules):
+    """The risk a decided hit carries, as the entry sets it: hit_risk_cleared
+    for a cleared hit; for any other, hit_risk_high when the outcome or the
+    kind of record is one of its hit_risk_high, else hit_risk_other. "" when
+    the entry does not say (the client's decision matrix will)."""
+    if not rules:
+        return ""
+    if outcome == "clear":
+        return rules.get("hit_risk_cleared") or ""
+    high = rules.get("hit_risk_high") or []
+    words = decision_rules.category_words(decision_rules.risk_entry())
+    category = (hit.get("category") or "").lower()
+    if outcome in high or any(k in high and any(w in category for w in words.get(k) or []) for k in words):
+        return "High"
+    return rules.get("hit_risk_other") or ""
 
 
 def narrative(chk, hit, outcome, rules, request=""):
@@ -399,7 +414,7 @@ def narrative(chk, hit, outcome, rules, request=""):
         out.append(fill(said["ask_full_name"], customer=chk["customer_name"], listed=chk["listed_name"]) if chk["ask_full_name"]
                    else fill(said["requested"], request=request))
     else:
-        out.append(fill(said["escalated"], rules=where, risk=hit_risk(hit, outcome)))
+        out.append(fill(said["escalated"], rules=where, risk=hit_risk(hit, outcome, rules) or "unrated"))
     return [x for x in out if x]
 
 
@@ -489,7 +504,7 @@ def reject_inconclusive(case, note, actor, levels, at):
     said = fill(rules["sentences"]["inconclusive"], rules=rules_words(rules))
     for h in (case.get("screening") or {}).get("hits") or []:
         if not h.get("resolution"):
-            h["resolution"] = {"status": "Possible match", "note": said, "by": actor, "at": at, "risk": "Medium",
+            h["resolution"] = {"status": "Possible match", "note": said, "by": actor, "at": at, "risk": hit_risk(h, "escalate", rules),
                                "reason": "Insufficient information", "ai_suggested": "", "agreed": False, "inconclusive": True}
     case["status"] = "closed"
     case["closed"] = {"outcome": "Rejected: inconclusive", "by": actor, "at": at, "note": ((note or "").strip() or said)[:2000],

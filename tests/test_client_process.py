@@ -81,6 +81,48 @@ class RuleTests(unittest.TestCase):
             ctx.parse("---\ntitle: T\nkind: fraud\ncountries: *\nused_by: checks\nfraud_action: escalate\n---\n"
                       "Words enough to be an entry body, at least forty characters.", "t")
 
+    def test_who_does_each_step_and_the_choices_are_the_entrys(self):
+        r = escalation.rules(a_case())
+        self.assertEqual((r["escalation_pic"], r["edd_pic"], r["skopenow_by"], r["qc_by"]), (["L2"], ["EDD", "L2"], ["L1", "L2"], ["QC"]))
+        self.assertIn("Synthetic identity", r["fraud_typologies"])
+        self.assertEqual(r["typology_of"]["across"], "Another person's document")
+        self.assertEqual(len(r["skopenow_compare"]), 4)
+        self.assertIn("Missed hit", r["qc_errors"])
+        text = ctx.get("escalation-rules")["text"]
+        changed = (text.replace("escalation_pic: L2", "escalation_pic: EDD")
+                   .replace("skopenow_compare: Name, Relatives and connections, Location history, Public records",
+                            "skopenow_compare: Name, Public records")
+                   .replace("qc_errors: Wrong outcome,", "qc_errors: Sanctions list missed, Wrong outcome,"))
+        ctx.load([{"entry": "escalation-rules", "text": changed, "n": 2, "seq": 1, "by": "qc", "at": "2026-12-01", "note": "t"}])
+        try:
+            at = "2026-12-01 09:00:00"
+            case = a_case()                                 # an EDD investigator decides escalations now, not L2
+            escalation.escalate_fraud(case, [{"rule": "image_signs", "label": "Image checks", "detail": ""}], at)
+            self.assertEqual((case["escalation"]["levels"], case["escalation"]["typology"]), (["EDD"], "Screen capture or copy"))
+            with self.assertRaises(ValueError) as e:
+                escalation.decide_escalation(case, "confirm", "", "Looks fake", "nisha", {"L2"}, at)
+            self.assertIn("(EDD)", str(e.exception))
+            escalation.decide_escalation(case, "confirm", "", "Looks fake", "ryan", {"EDD"}, at)
+            self.assertEqual(case["closed"]["outcome"], "Rejected")
+            sk = a_case(screening={"hits": [a_hit("Possible match")]})     # two things to compare, not four
+            escalation.route(sk, "amara", at)
+            self.assertEqual(sk["skopenow"]["compare"], ["Name", "Public records"])
+            escalation.record_skopenow(sk, "Cleared", ["Name", "Public records"], "", "Another person", "amara", {"L1"}, at)
+            self.assertEqual(sk["closed"]["outcome"], "Approved")
+            qc = next(c for c in (dict(a_case(), id=f"SCAN-Q{i}", status="closed", closed={"outcome": "No match", "by": "amara"})
+                                  for i in range(100)) if escalation.qc_picked(c))
+            escalation.qc_review(qc, "Error", "Sanctions list missed", "The record was on the list", "leah", {"QC"}, at)
+            self.assertEqual(qc["qc_review"]["category"], "Sanctions list missed")
+        finally:
+            ctx.load()
+        head = "---\ntitle: T\nkind: rules\ncountries: *\nused_by: checks\n{}\n---\n" + "The client's process, in a few words at least here."
+        for line, words in (("escalation_pic: MLRO", "escalation_pic"), ("qc_by:  ", "qc_by"),
+                            ("typology_of: selfie = Forgery", "selfie"),
+                            ("fraud_typologies: Forgery\ntypology_of: altered = Tampered document", "Tampered document")):
+            with self.assertRaises(ValueError) as e:
+                ctx.parse(head.format(line), "t")
+            self.assertIn(words, str(e.exception))
+
     def test_without_the_entry_the_console_behaves_as_before(self):
         with mock.patch.object(escalation.decision_rules, "rules_entry", return_value=None):
             case = a_case(screening={"hits": [a_hit("Possible match")]})

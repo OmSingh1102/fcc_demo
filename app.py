@@ -3676,7 +3676,8 @@ def screening_trackers():
     tab = request.args.get("tab", "fincrime")
     return render_template("screening_trackers.html", rows=rows, columns=escalation.TRACKER_COLUMNS, titles=escalation.TRACKER_TITLES,
                            tab=tab if tab in ("fincrime", "fraud", "edd", "resubmit", "qc") else "fincrime",
-                           qc=escalation.qc_sample(scans), qc_errors=escalation.QC_ERRORS, levels=_levels(),
+                           qc=escalation.qc_sample(scans), qc_errors=escalation.rules()["qc_errors"],
+                           qc_by=escalation.rules()["qc_by"], levels=_levels(),
                            rules=escalation.rules(), poa_rules=poa.rules())
 
 
@@ -3708,8 +3709,9 @@ def _process_stage(rec):
 app.jinja_env.globals.update(process_stage=_process_stage, sla_of=escalation.sla, poa_samples=poa.SAMPLE_KINDS,
                              poa_waiting=poa.waiting, takes_poa=_takes_poa,
                              fraud_to_pic=lambda: escalation.escalates_fraud(None),
-                             fraud_typologies=escalation.TYPOLOGIES, skopenow_compare=escalation.SKOPENOW_COMPARE,
-                             qc_errors=escalation.QC_ERRORS, qc_picked=escalation.qc_picked, my_levels=_levels,
+                             # who does each step and the choices on its form: the escalation entry's (fincrime/escalation)
+                             process_rules=escalation.rules, skopenow_compare=escalation.skopenow_compare,
+                             qc_picked=escalation.qc_picked, my_levels=_levels,
                              can=lambda *levels: bool(_levels() & {x for x in levels if x}),
                              holders=lambda levels: ", ".join(a["name"] for a in ANALYSTS if set(levels) & set(a["roles"])),
                              # the hit-decision rules on a case: the full name to ask for, rejecting as inconclusive, who is paid

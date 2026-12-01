@@ -341,7 +341,7 @@ def decide(case_id, who, hit, sop, settings, use_context=True):
                 confidence=ans.get("confidence"), reasons=[str(x)[:300] for x in (ans.get("reasons") or [])][:4],
                 dob_finding=str(ans.get("dob_finding", ""))[:300], request=request,
                 name_verdict=str(ans.get("name_verdict") or ""), rule_check=chk, overruled=overruled,
-                risk=("Low" if outcome == "clear" else hit_rules.hit_risk(hit, outcome)) if chk else "",
+                risk=hit_rules.hit_risk(hit, outcome, rules) if chk else "",
                 narrative=hit_rules.narrative(chk, hit, outcome, rules, request),
                 name_variance=decision_model._closest(ans.get("name_variance"), ref["name"]),
                 address_variance=decision_model._closest(ans.get("address_variance"), ref["address"]),

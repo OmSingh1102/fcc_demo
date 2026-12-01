@@ -166,6 +166,27 @@ class SettleTests(unittest.TestCase):
                                  hit(), "escalate", RULES)
         self.assertIn("High risk", up[-1])           # a sanctions record
 
+    def test_the_risk_is_the_entrys(self):
+        self.assertEqual((RULES["hit_risk_cleared"], RULES["hit_risk_high"], RULES["hit_risk_other"]),
+                         ("Low", ["true_match", "sanctions"], "Medium"))
+        risk = hit_rules.hit_risk
+        self.assertEqual(risk(hit(), "clear", RULES), "Low")
+        self.assertEqual(risk(hit(), "escalate", RULES), "High")                          # a sanctions record
+        self.assertEqual(risk(hit(category="PEP - Local government"), "escalate", RULES), "Medium")
+        self.assertEqual(risk(hit(category="PEP - Local government"), "true_match", RULES), "High")
+        text = ctx.get("hit-decision")["text"]
+        pep_high = hit_rules.rules_of(ctx.parse(text.replace("hit_risk_high: true_match, sanctions",
+                                                             "hit_risk_high: true_match, sanctions, pep"), "hit-decision"))
+        self.assertEqual(risk(hit(category="PEP - Local government"), "escalate", pep_high), "High")
+        unrated = hit_rules.rules_of(ctx.parse(text.replace("hit_risk_cleared: Low\n", "").replace("hit_risk_other: Medium\n", ""),
+                                               "hit-decision"))
+        self.assertEqual((risk(hit(), "clear", unrated), risk(hit(category="PEP"), "escalate", unrated)), ("", ""))
+        for line, words in (("hit_risk_high: true_match, colour", "colour"), ("hit_risk_other: Severe", "hit_risk_other")):
+            with self.assertRaises(ValueError) as e:
+                ctx.parse(text.replace("hit_risk_high: true_match, sanctions" if "high" in line else "hit_risk_other: Medium", line),
+                          "hit-decision")
+            self.assertIn(words, str(e.exception))
+
 
 class DecideTests(unittest.TestCase):
     def test_the_decision_is_held_to_the_rules(self):

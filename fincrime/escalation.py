@@ -28,6 +28,11 @@ closing the case, no clocks, no QC of closed cases).
   trackers The SOP's four Google Sheets (FinCrime, Fraud, EDD, escalation)
            as rows built from the cases themselves: nobody types them.
 
+Who does each step (escalation_pic, edd_pic, skopenow_by, qc_by) and the
+choices its form offers (fraud_typologies, typology_of, skopenow_compare,
+qc_errors) are the same entry's: the levels and the examples below are the
+client's as the entry gives them, not this module's.
+
 Nothing here calls a model or the store: the app saves what these change.
 """
 import hashlib
@@ -36,20 +41,20 @@ from fincrime import context as ctx, customer_words, decision_rules, photo_reque
 from fincrime.utils import dates
 
 ACTOR = "AI screening rule"         # as id_screening.AUTO_ACTOR
-KEYS = ("fraud_action", "edd_on", "us_person_check", "pep_approver", "sla_hours", "sla_edd_days", "qc_closed_pct")
+# Who does each step and the choices its form offers are the entry's too: escalation_pic (who decides an escalation),
+# edd_pic, skopenow_by, qc_by (levels); fraud_typologies and typology_of (a finding's suggested typology),
+# skopenow_compare (what a SKOPENOW report is compared on), qc_errors (what a QC error can be).
+ROLE_KEYS = ("escalation_pic", "edd_pic", "skopenow_by", "qc_by")
+LIST_KEYS = ("fraud_typologies", "typology_of", "skopenow_compare", "qc_errors")
+KEYS = ("fraud_action", "edd_on", "us_person_check", "pep_approver", "sla_hours", "sla_edd_days", "qc_closed_pct") \
+    + ROLE_KEYS + LIST_KEYS
+# Without an entry nothing is escalated, sent to EDD or SKOPENOW, or drawn for QC: these only keep the forms whole.
 DEFAULTS = {"fraud_action": "reject", "edd_on": [], "us_person_check": False, "pep_approver": "", "sla_hours": None,
-            "sla_edd_days": None, "qc_closed_pct": 0}
-FRAUD_PIC = ("L2",)                 # SOP roles: escalations go to Level 1.5 / L2 senior investigators
-EDD_PIC = ("EDD", "L2")             # the EDD PIC; L2 may decide too
-SKOPENOW_BY = ("L1", "L2")          # Data Screening: L1 requests and screens the report
-# A finding's fraud typology, as the Fraud Tracker records it; the PIC confirms or changes it.
-TYPOLOGY = {"image_signs": "Screen capture or copy", "altered": "Tampered document", "mrz_digits": "Forged data",
-            "mrz_differs": "Forged data", "context": "Forged data", "ai_review": "Forgery", "didit": "Declined by the ID vendor",
-            "across": "Another person's document", "poa": "Tampered document"}
-TYPOLOGIES = ("Forgery", "AI-generated", "Tampered document", "Forged data", "Screen capture or copy", "Another person's document",
-              "Synthetic identity", "Declined by the ID vendor", "Other")
-SKOPENOW_COMPARE = ("Name", "Relatives and connections", "Location history", "Public records")
-QC_ERRORS = ("Wrong outcome", "Missed hit", "Rationale missing or weak", "Wrong risk", "Document not checked", "Process not followed")
+            "sla_edd_days": None, "qc_closed_pct": 0, "escalation_pic": ["L2"], "edd_pic": ["L2"], "skopenow_by": ["L1"],
+            "qc_by": ["QC"], "fraud_typologies": ["Other"], "typology_of": {}, "skopenow_compare": [], "qc_errors": ["Other"]}
+# The findings a fake ID is escalated on (typology_of maps each to a typology): the checks' and the vendor's
+# (fincrime/auto_reject), another person's document (fincrime/across), an edited proof of address (fincrime/poa).
+FINDINGS = ("image_signs", "altered", "mrz_digits", "mrz_differs", "context", "ai_review", "didit", "across", "poa")
 
 
 def rules(case=None):
@@ -63,6 +68,10 @@ def rules(case=None):
     return out
 
 
+def _levels_words(levels):
+    return " or ".join(levels or []) or "nobody"
+
+
 def _cite_words(cite):
     return f"{cite['title']} ({cite['version']})" if cite else "the console's default"
 
@@ -73,12 +82,14 @@ def escalates_fraud(case=None):
     return rules(case)["fraud_action"] == "escalate"
 
 
-def typology(reasons):
-    """The suggested fraud typology: the first finding's."""
-    for r in reasons or []:
-        if r.get("rule") in TYPOLOGY:
-            return TYPOLOGY[r["rule"]]
-    return "Other"
+def typology(reasons, case=None):
+    """The suggested fraud typology: the first finding's, as the entry's
+    typology_of maps it; else "Other" when the entry's list has it."""
+    r = rules(case)
+    for x in reasons or []:
+        if x.get("rule") in r["typology_of"]:
+            return r["typology_of"][x["rule"]]
+    return "Other" if "Other" in r["fraud_typologies"] else ""
 
 
 KIND_WORDS = {"fraud": "a suspected fake ID", "restricted": "an ID and a proof of address both from a restricted country"}
@@ -90,7 +101,7 @@ def escalate(case, kind, reasons, at, by=ACTOR, cite=None):
     country): open, not screened further, the customer told nothing yet."""
     r = rules(case)
     case["escalation"] = {"kind": kind, "status": "open", "at": at, "by": by, "reasons": list(reasons),
-                          "typology": typology(reasons) if kind == "fraud" else "", "levels": list(FRAUD_PIC),
+                          "typology": typology(reasons, case) if kind == "fraud" else "", "levels": list(r["escalation_pic"]),
                           "rules": cite if cite is not None else r["_entry"]}
     return case["escalation"]
 
@@ -117,14 +128,15 @@ def decide_escalation(case, decision, chosen_typology, note, actor, levels, at):
     esc = open_escalation(case)
     if not esc:
         raise ValueError("This case has no escalation waiting for the PIC.")
-    if not set(levels) & set(FRAUD_PIC):
-        raise ValueError("The escalation PIC (L2) decides an escalation.")
+    pic = esc.get("levels") or rules(case)["escalation_pic"]
+    if not set(levels) & set(pic):
+        raise ValueError(f"The escalation PIC ({_levels_words(pic)}) decides an escalation.")
     note = (note or "").strip()
     if not note:
         raise ValueError("Write what you found: it goes on the case" + (" and the Fraud Tracker." if esc["kind"] == "fraud" else "."))
     if decision == "confirm":
         chosen = (chosen_typology or esc.get("typology") or "") if esc["kind"] == "fraud" else ""
-        if esc["kind"] == "fraud" and chosen not in TYPOLOGIES:
+        if esc["kind"] == "fraud" and chosen not in rules(case)["fraud_typologies"]:
             raise ValueError("Choose the fraud typology.")
         esc.update(status="confirmed", typology=chosen, decided={"by": actor, "at": at, "note": note[:2000]},
                    message=fraud_message(case))
@@ -166,7 +178,8 @@ def route(case, actor, at=None):
     if not states & set(r["edd_on"]) or case.get("edd"):
         return bool(case.get("edd")) and case["edd"].get("status") in ("open", "approval")
     if r["us_person_check"] and us_person(case) and not case.get("skopenow"):
-        case["skopenow"] = {"status": "requested", "at": at, "by": actor, "levels": list(SKOPENOW_BY), "rules": r["_entry"]}
+        case["skopenow"] = {"status": "requested", "at": at, "by": actor, "levels": list(r["skopenow_by"]),
+                            "compare": list(r["skopenow_compare"]), "rules": r["_entry"]}
         return True
     open_edd(case, actor, at, "A possible or true match" + (" (the SKOPENOW report was inconclusive)" if case.get("skopenow") else ""))
     return True
@@ -175,7 +188,7 @@ def route(case, actor, at=None):
 def open_edd(case, actor, at, why):
     r = rules(case)
     pep = is_pep(case)
-    case["edd"] = {"status": "open", "at": at, "by": actor, "why": why, "pep": pep, "levels": list(EDD_PIC),
+    case["edd"] = {"status": "open", "at": at, "by": actor, "why": why, "pep": pep, "levels": list(r["edd_pic"]),
                    "approver": (r["pep_approver"] or "") if pep else "", "rules": r["_entry"],
                    "due": dates.add_days(at, r["sla_edd_days"]) if r["sla_edd_days"] else ""}
     return case["edd"]
@@ -183,6 +196,13 @@ def open_edd(case, actor, at, why):
 
 def waiting_skopenow(case):
     return case.get("status") != "closed" and (case.get("skopenow") or {}).get("status") == "requested"
+
+
+def skopenow_compare(case):
+    """What the case's SKOPENOW report is compared on: as the entry said when
+    the report was asked for, else as it says now."""
+    kept = (case.get("skopenow") or {}).get("compare")
+    return list(kept) if kept is not None else list(rules(case)["skopenow_compare"])
 
 
 def open_edd_step(case):
@@ -200,16 +220,18 @@ def record_skopenow(case, outcome, compared, reference, note, actor, levels, at)
     Approved; Inconclusive sends it to EDD."""
     if not waiting_skopenow(case):
         raise ValueError("This case waits on no SKOPENOW report.")
-    if not set(levels) & set(SKOPENOW_BY):
-        raise ValueError("L1 (or L2) screens the SKOPENOW report.")
+    by = case["skopenow"].get("levels") or rules(case)["skopenow_by"]
+    if not set(levels) & set(by):
+        raise ValueError(f"{_levels_words(by)} screens the SKOPENOW report.")
     note = (note or "").strip()
     if outcome not in ("Cleared", "Inconclusive"):
         raise ValueError("Say whether the report clears the match or is inconclusive.")
     if not note:
         raise ValueError("Write what the report showed.")
-    compared = [c for c in SKOPENOW_COMPARE if c in (compared or [])]
-    if outcome == "Cleared" and len(compared) < len(SKOPENOW_COMPARE):
-        raise ValueError("Clear it only after comparing all four: " + ", ".join(SKOPENOW_COMPARE).lower() + ".")
+    wanted = skopenow_compare(case)
+    compared = [c for c in wanted if c in (compared or [])]
+    if outcome == "Cleared" and len(compared) < len(wanted):
+        raise ValueError(f"Clear it only after comparing all {len(wanted)}: " + ", ".join(wanted).lower() + ".")
     case["skopenow"].update(status=outcome.lower(), outcome=outcome, compared=compared, reference=(reference or "").strip()[:300],
                             note=note[:2000], done_by=actor, done_at=at)
     if outcome == "Cleared":
@@ -225,9 +247,10 @@ def decide_edd(case, decision, note, actor, levels, at, sar=False):
     edd = open_edd_step(case)
     if not edd:
         raise ValueError("This case is not with EDD.")
-    allowed = set(edd.get("levels") or EDD_PIC) | ({edd["approver"]} if edd.get("approver") else set())
+    pic = edd.get("levels") or rules(case)["edd_pic"]
+    allowed = set(pic) | ({edd["approver"]} if edd.get("approver") else set())
     if not set(levels) & allowed:
-        raise ValueError("The EDD PIC (EDD or L2) decides an EDD case.")
+        raise ValueError(f"The EDD PIC ({_levels_words(pic)}) decides an EDD case.")
     note = (note or "").strip()
     if decision not in ("approve", "reject"):
         raise ValueError("Approve or reject.")
@@ -303,13 +326,14 @@ def qc_sample(cases):
 
 
 def qc_review(case, result, category, note, actor, levels, at):
-    if "QC" not in set(levels):
-        raise ValueError("The QC lead reviews the QC sample.")
+    r = rules(case)
+    if not set(levels) & set(r["qc_by"]):
+        raise ValueError(f"The QC lead ({_levels_words(r['qc_by'])}) reviews the QC sample.")
     if not qc_picked(case):
         raise ValueError("This case is not in the QC sample.")
     if result not in ("Correct", "Error"):
         raise ValueError("Say whether the decision was correct.")
-    if result == "Error" and category not in QC_ERRORS:
+    if result == "Error" and category not in r["qc_errors"]:
         raise ValueError("Choose what the error was.")
     note = (note or "").strip()
     if result == "Error" and not note:

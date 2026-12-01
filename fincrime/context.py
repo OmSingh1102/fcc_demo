@@ -69,7 +69,12 @@ HEADER_KEYS = ("title", "kind", "countries", "document", "used_by", "reader_note
                # a names entry: the father's name is part of the person's name; a company entry: a register search needs its screenshot
                "father_in_name", "register_screenshot",
                # a document entry: its number is kept masked (fincrime/masking); a rules entry: the documents accepted
-               "mask_number", "accepted_documents")
+               "mask_number", "accepted_documents",
+               # who does each step of the client's process, and the choices its forms offer (fincrime/escalation)
+               "escalation_pic", "edd_pic", "skopenow_by", "qc_by", "fraud_typologies", "typology_of", "skopenow_compare",
+               "qc_errors",
+               # the risk a decided watchlist hit carries (fincrime/hit_rules)
+               "hit_risk_cleared", "hit_risk_high", "hit_risk_other")
 ID_RE = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 MIN_BODY = 40
 
@@ -309,7 +314,16 @@ def parse(text, entry_id=""):
 # The client's process after the checks (fincrime/escalation, fincrime/poa): what is escalated and to whom, how
 # long each step may take, the share of closed cases QC reviews, and what a proof of address must be.
 PROCESS_KEYS = ("fraud_action", "edd_on", "us_person_check", "pep_approver", "sla_hours", "sla_edd_days", "qc_closed_pct",
-                "poa_required", "poa_max_months", "restricted_countries")
+                "poa_required", "poa_max_months", "restricted_countries",
+                # who does each step, and the choices its form offers (fincrime/escalation)
+                "escalation_pic", "edd_pic", "skopenow_by", "qc_by", "fraud_typologies", "typology_of", "skopenow_compare",
+                "qc_errors")
+_ROLE_WORDS = {"escalation_pic": "the levels that decide an escalation (a suspected fake ID, a restricted country)",
+               "edd_pic": "the levels that decide an EDD case", "skopenow_by": "the levels that record a SKOPENOW report",
+               "qc_by": "the levels that review the QC sample"}
+_LIST_WORDS = {"fraud_typologies": "the fraud typologies the escalation PIC chooses from",
+               "skopenow_compare": "what a SKOPENOW report is compared on before a match is cleared",
+               "qc_errors": "what a QC error can be"}
 FRAUD_ACTIONS = ("escalate", "reject")
 EDD_ON = ("Possible match", "True match")
 LEVELS = ("L1", "L2", "EDD", "QC")
@@ -319,7 +333,34 @@ _NUMBERS = {"sla_hours": (1, 720, "sla_hours: the hours to confirm and screen a 
             "poa_max_months": (1, 36, "poa_max_months: how old a proof of address may be, 1 to 36 months.")}
 
 
+def _process_lists(head, out):
+    for key, what in _ROLE_WORDS.items():
+        if key in head:
+            out[key] = [x.strip().upper() for x in head[key].split(",") if x.strip()]
+            if not out[key] or [x for x in out[key] if x not in LEVELS]:
+                raise ValueError(f"{key}: {what} ({', '.join(LEVELS)}), comma-separated.")
+    for key, what in _LIST_WORDS.items():
+        if key in head:
+            out[key] = [" ".join(x.split()) for x in head[key].split(",") if x.strip()]
+            if not out[key]:
+                raise ValueError(f"{key}: {what}, comma-separated.")
+    if "typology_of" in head:
+        from fincrime import escalation             # the findings a fake ID is escalated on
+        out["typology_of"] = {}
+        for part in [p.strip() for p in head["typology_of"].split(";") if p.strip()]:
+            finding, _, typ = (x.strip() for x in part.partition("="))
+            if finding not in escalation.FINDINGS or not typ:
+                raise ValueError(f"typology_of: finding = typology pairs separated by ';', a finding one of "
+                                 f"{', '.join(escalation.FINDINGS)} ({part!r} is not).")
+            out["typology_of"][finding] = " ".join(typ.split())
+        listed = out.get("fraud_typologies") or [" ".join(x.split()) for x in (head.get("fraud_typologies") or "").split(",") if x.strip()]
+        bad = sorted({t for t in out["typology_of"].values() if t not in listed})
+        if bad:
+            raise ValueError(f"typology_of: {bad[0]} is not in fraud_typologies.")
+
+
 def _process_rules(head, out):
+    _process_lists(head, out)
     if "fraud_action" in head:
         out["fraud_action"] = head["fraud_action"].strip().lower()
         if out["fraud_action"] not in FRAUD_ACTIONS:
@@ -352,7 +393,10 @@ def _process_rules(head, out):
 # twos (weak), how far apart two years of birth must be, the words that are not a name (legal forms, particles), the
 # reasons that need a source or a person, and when an application may be rejected as inconclusive.
 HIT_KEYS = ("strong_reasons", "weak_reasons", "weak_needed", "year_gap_min", "legal_forms", "name_particles", "needs_source",
-            "person_only", "inconclusive_min_hits", "inconclusive_countries", "inconclusive_unless_id_from", "inconclusive_by")
+            "person_only", "inconclusive_min_hits", "inconclusive_countries", "inconclusive_unless_id_from", "inconclusive_by",
+            # the risk a decided hit carries: a cleared one, and an escalated one (high on these, else the other level)
+            "hit_risk_cleared", "hit_risk_high", "hit_risk_other")
+RISK_LEVELS = ("Low", "Medium", "High")
 # The sanctioned and prohibited places (fincrime/places): countries by code, regions by the words an address prints.
 PLACE_KEYS = ("sanctioned_countries", "prohibited_countries", "sanctioned_regions", "prohibited_regions")
 _HIT_NUMBERS = {"weak_needed": (1, 5, "weak_needed: how many weak reasons together clear a hit, 1 to 5."),
@@ -405,6 +449,17 @@ def _hit_rules(head, out):
         out["inconclusive_by"] = [x.strip().upper() for x in head["inconclusive_by"].split(",") if x.strip()]
         if not out["inconclusive_by"] or [x for x in out["inconclusive_by"] if x not in LEVELS]:
             raise ValueError(f"inconclusive_by: the levels that may reject an application as inconclusive ({', '.join(LEVELS)}).")
+    for key in ("hit_risk_cleared", "hit_risk_other"):
+        if key in head:
+            out[key] = head[key].strip().capitalize()
+            if out[key] not in RISK_LEVELS:
+                raise ValueError(f"{key}: {', '.join(RISK_LEVELS[:-1])} or {RISK_LEVELS[-1]}.")
+    if "hit_risk_high" in head:
+        out["hit_risk_high"] = [x.strip().lower() for x in head["hit_risk_high"].split(",") if x.strip()]
+        bad = [x for x in out["hit_risk_high"] if x not in hit_rules.RISK_HIGH_ON]
+        if not out["hit_risk_high"] or bad:
+            raise ValueError("hit_risk_high: what makes an escalated hit high risk, of " + ", ".join(hit_rules.RISK_HIGH_ON)
+                             + (f" ({bad[0]} is not)." if bad else "."))
 
 
 def _place_rules(head, out):
