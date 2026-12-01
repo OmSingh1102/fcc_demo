@@ -106,10 +106,10 @@ DEMO_MODE = os.environ.get("DEMO_MODE", "1") == "1"
 # scenarios and their filler, which the test suite and the original
 # walkthrough use. Read once; /reset reloads the same book.
 CASE_BOOK = book_from(os.environ.get("CONSOLE_CASES"))
-# The ID screening demo is the knowledge, not a workflow: its workflow screens (the case list and pages, businesses,
-# trackers, QC) are off the menu and open "Try it" instead, unless CONSOLE_WORKFLOW=on brings them back. Their
-# code stays; the other books keep them.
-WORKFLOW_SHOWN = CASE_BOOK != "screening" or os.environ.get("CONSOLE_WORKFLOW", "").strip().lower() in ("1", "on", "yes", "true")
+# The screens a person works a case on (the case list and pages, the World-Check screen, businesses, trackers, QC)
+# are on, beside "Try it". CONSOLE_WORKFLOW=off takes them off the ID screening demo's menu and opens Try it
+# instead; their code stays either way, and the other books always keep them.
+WORKFLOW_SHOWN = CASE_BOOK != "screening" or os.environ.get("CONSOLE_WORKFLOW", "on").strip().lower() not in ("0", "off", "no", "false")
 CASE_BOOK_LABEL = {"screening": "ID screening (no case until an ID is uploaded)",
                    "file": "reconciliation log (1,000 cases)", "demo": "scripted demo (19 scenarios + filler)"}
 # The screening book keeps its own database, so its empty start never
