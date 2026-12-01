@@ -3960,6 +3960,7 @@ def _context_load():
 
 
 app.jinja_env.globals["context_titles"] = context_layer.titles       # a case's matched entries, by title
+app.jinja_env.filters["merge_same"] = context_layer.merge_same      # "What the AI knew": entries that did the same thing, one card
 
 
 def _extracted(rec):

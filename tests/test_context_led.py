@@ -154,5 +154,32 @@ class PageTests(unittest.TestCase):
         self.assertIn("1 of 1", page)
 
 
+
+class KnewMergeTests(unittest.TestCase):
+    """Entries that did the same thing on a case share one card of "What the AI knew"."""
+    ROWS = [{"id": "passport-swe", "title": "Swedish passport", "kind": "document", "uses": ["reading the ID", "the checks"]},
+            {"id": "fraud-log", "title": "Fraud patterns log", "kind": "fraud", "uses": ["reading the ID: the signs of a fake"]},
+            {"id": "risk", "title": "Risk methodology", "kind": "rules", "uses": ["rating the risk: Medium"]},
+            {"id": "fake-signs", "title": "Signs of a fake", "kind": "fraud", "uses": ["reading the ID: the signs of a fake"]},
+            {"id": "passport-any", "title": "Any passport", "kind": "document", "uses": ["reading the ID"]}]
+
+    def test_the_same_uses_make_one_row(self):
+        rows = ctx.merge_same(self.ROWS)
+        self.assertEqual([[e["id"] for e in r["entries"]] for r in rows],
+                         [["passport-swe"], ["fraud-log", "fake-signs"], ["risk"], ["passport-any"]])
+        self.assertEqual(rows[1]["id"], "fraud-log")
+        self.assertEqual(ctx.merge_same([]), [])
+
+    def test_the_card_names_both_and_keeps_each_anchor(self):
+        with fcc.app.test_request_context():
+            card = str(fcc.app.jinja_env.get_template("_context_knew.html").module.knew_card(
+                {"rows": self.ROWS, "versions": ["C1"], "general_reject": False, "before": False}))
+        self.assertEqual(card.count('class="ctx-knew-row"'), 4)
+        self.assertIn('id="ctx-knew-fraud-log"', card)
+        self.assertIn('id="ctx-knew-fake-signs"', card)                 # the second entry keeps its anchor
+        self.assertIn(">Fraud patterns log</a> and <a", card)
+        self.assertEqual(card.count("the signs of a fake"), 1)
+
+
 if __name__ == "__main__":
     unittest.main()

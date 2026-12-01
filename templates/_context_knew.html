@@ -10,9 +10,9 @@
     <div class="card-body">
         {% if knew.rows %}
         <div class="ctx-knew">
-            {% for r in knew.rows %}
+            {% for r in knew.rows|merge_same %}{# entries that did the same thing share one card #}
             <div class="ctx-knew-row" id="{{ card_id }}-{{ r.id }}">
-                <div><a class="strong" href="{{ url_for('context_entry', entry_id=r.id) }}">{{ r.title }}</a> <span class="tag">{{ kinds.get(r.kind, r.kind) }}</span></div>
+                <div>{% for e in r.entries %}{% if not loop.first %}{{ ' and ' if loop.last else ', ' }}{% endif %}<a class="strong"{% if not loop.first %} id="{{ card_id }}-{{ e.id }}"{% endif %} href="{{ url_for('context_entry', entry_id=e.id) }}">{{ e.title }}</a>{% endfor %} <span class="tag">{{ kinds.get(r.kind, r.kind) }}</span></div>
                 <ul>{% for u in r.uses %}<li>{{ u|case_links }}</li>{% endfor %}</ul>
             </div>
             {% endfor %}

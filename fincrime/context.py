@@ -1146,6 +1146,22 @@ def coverage():
     return {"documents": full, "names_only": names_only, "names_countries": len(named)}
 
 
+def merge_same(rows):
+    """The rows of "What the AI knew" (case_use's or kyb.knew's) with the
+    same kind and the same uses as one row naming every entry, in the order
+    each first appears: {id (the first entry's), entries [{id, title}], kind,
+    uses}. Two entries that did the same thing read once."""
+    out, seen = [], {}
+    for r in rows or []:
+        key = (r.get("kind"), tuple(r.get("uses") or []))
+        if key in seen:
+            seen[key]["entries"].append({"id": r["id"], "title": r["title"]})
+            continue
+        seen[key] = dict(r, entries=[{"id": r["id"], "title": r["title"]}])
+        out.append(seen[key])
+    return out
+
+
 def export():
     """Every entry in force, as one markdown file."""
     parts = [f"# Context layer {version()}\n\nExported {date.today().isoformat()}: {len(_state()['entries'])} entries. "
