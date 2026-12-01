@@ -280,9 +280,12 @@ class ScreeningBookPageTests(unittest.TestCase):
         c = self.client()
         self.assertTrue(c.get("/").headers["Location"].endswith("/context"))        # what the AI knows first: the product
         page = c.get("/scan").data.decode("utf-8")
-        for needle in ('id="scan-empty"', "Screening SOP", "Settings", "Stand-in World-Check", "How it works"):
+        for needle in ('id="scan-empty"', "Screening SOP", "Settings", "Stand-in World-Check", "Try it"):
             self.assertIn(needle, page)
         self.assertNotIn("Due Diligence", page)
+        menu = page.split('class="app-nav"')[1].split("</nav>")[0]
+        for gone in ("How it works", "Today vs our tool", "AI QA", "Architecture"):        # off the menu; their pages still open
+            self.assertNotIn(gone, menu)
 
     def test_the_landing_page_explains_the_demo_before_the_tool(self):
         c = fcc.app.test_client()
@@ -411,7 +414,8 @@ class ScreeningBookPageTests(unittest.TestCase):
     def test_the_ai_qa_page_scores_the_ai_against_the_analyst(self):
         from fincrime import ai_qa
         c = self.client()
-        self.assertIn('href="/qa"', c.get("/scan").data.decode("utf-8"))                       # in the menu
+        self.assertNotIn('href="/qa"', c.get("/scan").data.decode("utf-8").split('class="app-nav"')[1].split("</nav>")[0])  # off the menu
+        self.assertEqual(c.get("/qa").status_code, 200)                                           # the page still opens
         self.assertIn('id="lp-qa-link"', c.get("/overview").data.decode("utf-8"))             # and from the QA loop
 
         def live(key):
