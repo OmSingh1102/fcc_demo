@@ -104,6 +104,10 @@
     </div>
 </div>
 
+{% if s.idv or didit_ready %}
+<div class="mb-12" id="try-vendor" style="max-width:720px">{% set back = 'try' %}{% include "_idv_card.html" %}</div>
+{% endif %}
+
 {% if a.hits %}
 <div class="card pad-0 mb-12" id="try-hits">
     <div class="card-head" style="padding-bottom:10px"><div class="card-title">{{ icon('search') }} Each hit, and what the AI decided</div>

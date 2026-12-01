@@ -100,6 +100,28 @@ class TryItTests(unittest.TestCase):
             self.assertTrue(r.headers["Location"].endswith(to), (url, r.headers["Location"]))
         self.assertEqual(c.get("/context").status_code, 200)
 
+    def test_didit_s_answer_is_on_the_result_and_its_button_comes_back(self):
+        c = self.client()
+        sid = self.try_expired(c)
+        fcc._screen_update(sid, lambda r: r.update(status="open", idv={
+            "provider": "Didit", "status": "Declined", "at": "2026-12-01 10:00:00", "cost": 0.2, "document_type": "Passport",
+            "full_name": "SOMEONE ELSE", "date_of_birth": "2001-02-14", "document_number": "XB0442IB1",
+            "warnings": [{"text": "MRZ is not valid", "declines": True, "risk": "high"}], "quality": {"overall_score": 82.5}}))
+        didit_before = dict(fcc.SCREEN_SETTINGS["didit"])
+        fcc.SCREEN_SETTINGS["didit"] = dict(didit_before, api_key="k")           # a key: Didit counts as on (no call is made)
+        try:
+            page = c.get(f"/try/{sid}").data.decode("utf-8")
+            for needle in ('id="try-vendor"', 'id="id-vendor"', ">Declined<", "MRZ is not valid", "82.5/100", "$0.20",
+                           "Date of birth differs", 'name="back" value="try"'):
+                self.assertIn(needle, page)
+            with mock.patch.object(fcc, "_idv_start", lambda *a, **k: None):
+                r = c.post(f"/scan/{sid}/idv", data={"back": "try"})
+            self.assertTrue(r.headers["Location"].endswith(f"/try/{sid}"))
+            self.assertEqual(fcc._scan(sid)["idv"]["status"], "pending")
+            self.assertIn("this page refreshes when it answers", c.get(f"/try/{sid}").data.decode("utf-8"))
+        finally:
+            fcc.SCREEN_SETTINGS["didit"] = didit_before
+
     def test_the_workflow_comes_back_when_switched_on(self):
         fcc.WORKFLOW_SHOWN = True
         c = self.client()

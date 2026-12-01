@@ -2404,7 +2404,9 @@ def try_result(scan_id):
     rec = _scan(scan_id)
     a = _application(rec)
     return render_template("try_result.html", s=rec, a=a, verdict=_try_verdict(rec, a), knew=context_layer.case_use(rec),
-                           sop=id_screening.sop_current(_sop_stored()))
+                           sop=id_screening.sop_current(_sop_stored()),
+                           didit_ready=didit.configured(SCREEN_SETTINGS["didit"]), idv_sandbox=didit.is_sandbox(rec.get("idv") or {}),
+                           idv_diffs=id_screening.idv_differences(rec, SCREEN_SETTINGS), idv_counts=SCREEN_SETTINGS.get("auto_needs_idv", True))
 
 
 def _application_poa(scan_id, data, name, actor):
@@ -2946,7 +2948,7 @@ def scan_idv(scan_id):
         _screen_update(scan_id, lambda r: r.update(idv={"provider": "Didit", "status": "pending", "at": dates.now_str()}))
         _idv_start(scan_id)
         flash("Sent to Didit.", "success")
-    return redirect(url_for("scan_result", scan_id=scan_id))
+    return redirect(url_for("try_result" if request.form.get("back") == "try" else "scan_result", scan_id=scan_id))
 
 
 # ─── Didit: ongoing AML monitoring, and the Aadhaar check with UIDAI ──────────
