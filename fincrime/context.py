@@ -67,7 +67,9 @@ HEADER_KEYS = ("title", "kind", "countries", "document", "used_by", "reader_note
                "person_only", "inconclusive_min_hits", "inconclusive_countries", "inconclusive_unless_id_from", "inconclusive_by",
                "sanctioned_countries", "prohibited_countries", "sanctioned_regions", "prohibited_regions",
                # a names entry: the father's name is part of the person's name; a company entry: a register search needs its screenshot
-               "father_in_name", "register_screenshot")
+               "father_in_name", "register_screenshot",
+               # a document entry: its number is kept masked (fincrime/masking); a rules entry: the documents accepted
+               "mask_number", "accepted_documents")
 ID_RE = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 MIN_BODY = 40
 
@@ -271,6 +273,21 @@ def parse(text, entry_id=""):
         if kind != "names":
             raise ValueError("father_in_name is for a names entry: yes when the father's name an ID prints is part of the "
                              "person's name (compared with the listed name as part of it).")
+    mask_number = None
+    if "mask_number" in head:
+        mask_number = _yes(head["mask_number"], "mask_number")
+        if kind != "document":
+            raise ValueError("mask_number is for a document entry: yes when only the number's last four digits may be kept.")
+    accepted_documents = None
+    if "accepted_documents" in head:
+        from fincrime.documents import id_scan as _ids     # the types the reader returns
+        accepted_documents = [x.strip() for x in head["accepted_documents"].split(",") if x.strip()]
+        wrong = [x for x in accepted_documents if x not in _ids.DOC_TYPES or x == "Not an identity document"]
+        if wrong or not accepted_documents:
+            raise ValueError(f"accepted_documents: {', '.join(wrong) or 'nothing'} is not a type the reader returns "
+                             f"({', '.join(_ids.DOC_TYPES[:-1])}).")
+        if kind != "rules":
+            raise ValueError("accepted_documents is for a rules entry: the identity documents accepted.")
     register_screenshot = None
     if "register_screenshot" in head:
         register_screenshot = _yes(head["register_screenshot"], "register_screenshot")
@@ -281,7 +298,8 @@ def parse(text, entry_id=""):
         from fincrime import customer_words        # the headings and the words the console fills in
         customer_words.validate(body)
     rules = _rules(head, kind)
-    return {**rules, "father_in_name": father_in_name, "register_screenshot": register_screenshot, "date_order": date_order, "fraud_findings": fraud_findings, "min_number": min_number, "bad_status": bad_status, "id": entry_id, "title": title, "kind": kind, "countries": countries, "documents": documents, "used_by": used_by,
+    return {**rules, "father_in_name": father_in_name, "register_screenshot": register_screenshot, "mask_number": mask_number,
+            "accepted_documents": accepted_documents, "date_order": date_order, "fraud_findings": fraud_findings, "min_number": min_number, "bad_status": bad_status, "id": entry_id, "title": title, "kind": kind, "countries": countries, "documents": documents, "used_by": used_by,
             "reader_note": head.get("reader_note", ""), "fields": fields, "rejects_on": rejects_on,
             "photo_tips": head.get("photo_tips", ""), "compares": compares, "owner_threshold": owner_threshold,
             "number_format": number_format, "number_note": head.get("number_note", ""),

@@ -1,0 +1,11 @@
+{# A number its entry keeps masked (fincrime/masking): when OCR could not black it out on the image, the image
+   still shows it, and a person removes it here (the read and the checks stay). #}
+{% set mk = s.masked or {} %}{% set mi = mk.image or {} %}
+{% if mk and not mi.done and s.image %}
+<div class="note warn small mt-8" id="masking">
+    <div><b>{{ icon('alert-triangle') }} The image still shows the full number</b></div>
+    <div class="tiny mt-4">{{ mk.entry.title }} ({{ mk.entry.version }}) keeps only the last four digits: everything else on the case is masked, but {{ mi.why }}.</div>
+    <form method="post" action="{{ url_for('scan_image_remove', scan_id=s.id) }}" class="mt-8" onsubmit="return confirm('Remove the ID image? The read and the checks stay.');">
+        <button class="btn btn-primary btn-xs" type="submit" id="image-remove-btn">Remove the image</button></form>
+</div>
+{% endif %}

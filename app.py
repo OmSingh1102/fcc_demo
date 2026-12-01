@@ -48,7 +48,7 @@ from fincrime.analytics.routing_console import RoutingConsole
 from fincrime.analytics.trackers import TrackerConsole, to_csv
 from fincrime.analytics.work import WorkConsole
 from fincrime import (across, ai_qa, auto_reject, benchmark, context as context_layer, context_api, context_proof, decision_rules, kyb,
-                      outbound, context_eval, decision_model, escalation, hit_rules, id_screening, lessons, name_request, payout,
+                      outbound, context_eval, decision_model, escalation, hit_rules, id_screening, lessons, masking, name_request, payout,
                       photo_request, places, poa, sop_parts, today_vs_tool, upload_eval, watchlist)
 from fincrime.data import vocab
 from fincrime.data import recon_book
@@ -614,6 +614,8 @@ def _save(kind: str, record: dict):
     case or business just decided is sent to the client's systems
     (fincrime/outbound) when Settings has an address."""
     _bump_state()
+    if kind == "scan":                              # a number its entry keeps masked (fincrime/masking): masked on every save
+        masking.apply(record, dates.now_str())
     cfg = SCREEN_SETTINGS.get("webhook") or {}
     send = kind in _OUTBOUND_KINDS and outbound.due(record, cfg)
     if send:
@@ -2625,6 +2627,7 @@ def _after_read(record, at):
     document on another person's application goes to a person, neither
     rejected by itself nor sent back to the customer."""
     s = SCREEN_SETTINGS
+    _mask_image(record, at)                         # before anything else sees or keeps the image (fincrime/masking)
     if across.compare(record, _scans(), at):
         record["verdict"] = id_scan.verdict(record)
         if escalation.escalates_fraud(record):      # the client's process: another person's document is a suspected fake
@@ -2649,6 +2652,53 @@ def _after_read(record, at):
         _refuse(record, reasons, at)
         return
     _screen_now(record, at)
+
+
+def _mask_image(record, at):
+    """An ID whose entry keeps its number masked: the number's first eight
+    digits blacked out on the stored image (OCR finds them); when they cannot
+    be, the case says so and a person removes the image."""
+    read = record.get("read") or {}
+    if not masking.entry_for(read) or not record.get("image"):
+        return
+    number = (read.get("fields") or {}).get("document_number") or ""
+    if masking.is_masked(number):
+        record["masked"] = dict(record.get("masked") or {}, image={"done": True, "why": "the customer sent a masked copy"})
+        return
+    try:
+        new, n = masking.mask_image(uploads.load(record["image"]), number)
+    except (OSError, WorkflowError):
+        new, n = None, 0
+    if new:
+        record["image"] = uploads.store("scans", record["id"], new, previous=record["image"])
+        record["masked"] = dict(record.get("masked") or {}, image={"done": True, "places": n, "at": at})
+    else:
+        why = ("OCR (Tesseract) is not on this machine" if not ocr.available() else
+               "the number was not read whole" if len(re.sub(r"\D", "", number)) != 12 else "OCR did not find the number on the image")
+        record["masked"] = dict(record.get("masked") or {}, image={"done": False, "why": why, "at": at})
+
+
+@app.route("/scan/<scan_id>/image/remove", methods=["POST"])
+def scan_image_remove(scan_id):
+    """Remove the ID image of a case whose number must be kept masked and
+    could not be masked on the image: the read and the checks stay."""
+    rec = _scan(scan_id)
+    if not masking.entry_for(rec.get("read")) or ((rec.get("masked") or {}).get("image") or {}).get("done"):
+        flash("Only an image whose number must be masked, and could not be, is removed here.", "error")
+        return redirect(url_for("scan_result", scan_id=scan_id))
+    old = rec.get("image") or ""
+
+    def apply(r):
+        r["image"] = ""
+        r["image_removed"] = {"by": _actor(), "at": dates.now_str(), "why": "the full number could not be masked on the image"}
+        r["masked"] = dict(r.get("masked") or {}, image={"done": True, "removed": True, "at": r["image_removed"]["at"]})
+    _screen_update(scan_id, apply)
+    try:
+        os.remove(os.path.join(uploads.base(), old)) if old else None
+    except OSError:
+        pass
+    flash("Image removed: the read and the checks stay; the full number is kept nowhere.", "success")
+    return redirect(url_for("scan_result", scan_id=scan_id))
 
 
 def _refuse(record, reasons, at):
@@ -3737,6 +3787,9 @@ def scan_image(scan_id):
     n = request.args.get("photo", type=int)
     if n:
         rel = next((p.get("image") for p in rec.get("photos") or [] if p.get("n") == n), None)
+    if not rel and rec.get("image_removed") and not n:      # removed: its number could not be masked (fincrime/masking)
+        return Response(masking.removed_png("Image removed: its full number could not be masked"), mimetype="image/jpeg",
+                        headers={"Cache-Control": "no-store, private"})
     try:
         data = uploads.load(rel or "")
     except (OSError, WorkflowError, ValueError):

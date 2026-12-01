@@ -438,6 +438,31 @@ def national_id_svg(case, doc, title="NATIONAL IDENTITY CARD", code="ID", holder
     return _wrap(W, H, body, doc)
 
 
+def aadhaar_svg(case, doc):
+    """The front of an Aadhaar card, made up: the name, the date of birth
+    (day first), the sex and the 12-digit number in three groups of four; no
+    expiry and no MRZ. A SPECIMEN, as every drawn sample."""
+    c = case["client"]
+    W, H = 640, 400
+    digits = re.sub(r"\D", "", c["id_number"])
+    number = " ".join(digits[i:i + 4] for i in range(0, len(digits), 4))
+    y, m, d = c["dob"].split("-")
+    body = _defs()
+    body += f'<rect width="{W}" height="{H}" rx="18" fill="#fbf7ef"/><rect width="{W}" height="{H}" rx="18" fill="url(#guilloche)"/>'
+    body += f'<rect x="0" y="0" width="{W}" height="12" fill="#e8892b"/><rect x="0" y="{H-12}" width="{W}" height="12" fill="#2f8f46"/>'
+    body += _value(24, 46, "INDIA", 16, "700", "#7a3e0f")
+    body += f'<text x="{W-24}" y="46" text-anchor="end" font-family="{FONT}" font-size="15" font-weight="700" fill="#7a3e0f">AADHAAR</text>'
+    body += _silhouette(24, 78, 130, 165)
+    body += _field(176, 92, "Name", c["legal_name"].title(), 16)
+    body += _field(176, 140, "Date of Birth (DOB)", f"{d}/{m}/{y}", 14)
+    body += _field(176, 188, "Sex", "FEMALE" if c.get("gender") == "F" else "MALE", 14)
+    body += f'<line x1="24" y1="292" x2="{W-24}" y2="292" stroke="#c9b48a" stroke-width="1"/>'
+    body += (f'<text x="{W//2}" y="336" text-anchor="middle" font-family="{FONT}" font-size="30" font-weight="700" '
+             f'letter-spacing="2" fill="#111">{esc(number)}</text>')
+    body += _watermark(W, H) + _footer(W, H)
+    return _wrap(W, H, body, doc)
+
+
 def residence_permit_svg(case, doc):
     return national_id_svg(case, doc, title="RESIDENCE PERMIT / PERMIS DE SEJOUR", code="IR")
 
@@ -562,7 +587,7 @@ def bank_statement_svg(case, doc):
 # ── assembly ─────────────────────────────────────────────────────────────────
 
 RENDERERS = {
-    "passport": passport_svg, "driving_licence": driving_licence_svg, "national_id": national_id_svg,
+    "passport": passport_svg, "driving_licence": driving_licence_svg, "national_id": national_id_svg, "aadhaar": aadhaar_svg,
     "residence_permit": residence_permit_svg, "trade_licence": trade_licence_svg,
     "utility_bill": utility_bill_svg, "bank_statement": bank_statement_svg,
 }

@@ -11,6 +11,7 @@ number_format: [2-9][0-9]{11}|X{8}[0-9]{4}
 number_note: 12 digits not starting with 0 or 1, or XXXX XXXX and the last 4 on a masked copy
 number_check: verhoeff
 rejects_on: image_signs
+mask_number: yes
 photo_tips: the front of the card, with your photo and the 12-digit number; a masked Aadhaar (only the last four digits showing) is fine, and so is a clear photo of the printed e-Aadhaar letter
 ---
 ## How to recognise it
@@ -24,7 +25,7 @@ photo_tips: the front of the card, with your photo and the 12-digit number; a ma
 - No expiry and no minimum age: an Aadhaar never expires and children have one.
 - The last digit is a Verhoeff check digit: a number that fails it was misread or made up.
 - Aadhaar proves identity and address, not citizenship; UIDAI says it is not a proof of the date of birth, so take the date as declared.
-- Keep only a masked copy (the first eight digits hidden).
+- Keep only a masked copy (the first eight digits hidden): mask_number. The console masks the number as soon as the checks that need it have run (its format, the check digit, the other applications), in everything the case keeps and on the image; the other applications are still compared, on a keyed fingerprint of the number.
 - The secure QR code, or the offline e-KYC XML, can be checked against UIDAI's signature: the strongest check of an Aadhaar.
 
 ## Signs of a fake

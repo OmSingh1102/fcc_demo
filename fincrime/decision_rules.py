@@ -91,6 +91,21 @@ def closing_words(entry):
     return "; ".join(parts)
 
 
+# ── the documents accepted ───────────────────────────────────────────────────
+
+def accepted(case):
+    """{ok, type, accepted, entry}: is the case's ID a type the client
+    accepts (the rules entry's accepted_documents, the country's own first)?
+    None without an entry, or without an identity document."""
+    read = (case or {}).get("read") or {}
+    entry = _entry(case, ("accepted_documents",))
+    kind = read.get("document_type")
+    if not entry or kind in (None, "", "Not an identity document"):
+        return None
+    return {"ok": kind in entry["accepted_documents"], "type": kind, "accepted": list(entry["accepted_documents"]),
+            "entry": ctx.cite(entry)}
+
+
 # ── the risk rating ──────────────────────────────────────────────────────────
 
 def risk_entry(case=None):

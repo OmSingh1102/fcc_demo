@@ -7,7 +7,8 @@ by itself, a name on the watchlist (a sanctions record, a PEP, an adverse
 media name with another date of birth), an expired passport, a holder under
 the age limit, a printed date of birth that differs from the MRZ, a screenshot
 of a passport on a screen (the image check), a blurred
-photo, a US driving licence, a document that is not an ID, and another
+photo, a US driving licence, an Indian Aadhaar card (its number kept masked), a
+document that is not an ID, and another
 person with the clean passport's number (one document on two people's
 applications: fincrime/across; upload the clean passport first). A sample
 goes through the console exactly as an upload does (the AI reads it, the
@@ -25,7 +26,7 @@ publishes (holder SAMPLECARD, JOHN ALEXANDER), kept in sample_images/. It
 has a real photo and a real card design, and Didit approves it (it did on
 2, 3 and 14 November 2026), so it is the one to show Didit's check on; its fields are written below as the card prints them.
 
-The Cases page shows all thirteen (SHOWN), as pictures only: no title, no
+The Cases page shows all fourteen (SHOWN), as pictures only: no title, no
 group and no "expect" line, so a client watching the demo sees the result
 appear live, not written in advance. The titles and notes below stay for
 the presenter (this file, the README) and the tests. The expired passport
@@ -54,6 +55,13 @@ SAMPLES = (
      "expect": "No watchlist match, the checks pass and Didit approves it: the case closes by itself. Sent again, Didit adds two warnings: a possible duplicate user (the same card in an earlier session) and an address it cannot place.",
      "kind": "id_card", "name": "John Alexander Samplecard", "nationality": "US", "gender": "M", "dob": "1990-05-25",
      "number": "123456789", "address": "1234 Example St, South Sioux City, SA 12345-0000", "image": "nebraska-id-card.png"},
+    {"id": "aadhaar-card", "title": "Indian Aadhaar card", "group": "Passes",
+     "shows": "An Aadhaar card: the number may be kept only masked (the first eight digits hidden).",
+     "expect": "Read and checked as any ID (the number's format and its check digit run on the whole number); then only the "
+               "last four digits are kept, on the case and on the image, where OCR blacks the first eight out. The name "
+               "matches no record, so it waits for its proof of address.",
+     "kind": "aadhaar", "name": "Kabir Anand Malhotra", "nationality": "IN", "gender": "M", "dob": "1991-07-23",
+     "number": "482719365027", "address": "14 Sector 21, Gurugram, Haryana 122016"},
     {"id": "adverse-media-dob-differs", "title": "Name on the watchlist, another date of birth", "group": "Watchlist",
      "shows": "The name matches an adverse-media record exactly, but the record's date of birth is 25 years earlier.",
      "expect": "The AI should call both hits false positives; with Didit's check off, the rule clears them and closes the case.",
@@ -113,9 +121,9 @@ GROUPS = ("Passes", "Watchlist", "Rejected by itself", "Escalated to the PIC", "
 IMAGES = Path(__file__).with_name("sample_images")
 
 
-# All thirteen, in the Cases page's order: the three that pass, the three watchlist names, the three the AI
+# All fourteen, in the Cases page's order: the four that pass, the three watchlist names, the three the AI
 # rejects by itself, and the four a person or the customer takes over.
-SHOWN = ("clean-passport", "driving-licence", "nebraska-id-card", "adverse-media-dob-differs", "pep-match",
+SHOWN = ("clean-passport", "driving-licence", "nebraska-id-card", "aadhaar-card", "adverse-media-dob-differs", "pep-match",
          "sanctions-match", "expired-passport", "mrz-mismatch", "screen-capture", "under-age", "blurred-photo", "not-an-id",
          "number-reused")
 

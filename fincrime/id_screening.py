@@ -653,6 +653,14 @@ def case_summary(case, settings):
     if where:
         reasons.append("A sanctioned or prohibited place: " + where + ". The console never closes it: a person decides")
         severe = True
+    took = _not_accepted(case)
+    if took:
+        reasons.append(f"Not an accepted document: a {took['type'].lower()} is not on the list ({', '.join(took['accepted'])}, "
+                       f"under {took['entry']['title']}, {took['entry']['version']}). A person decides, or asks for an accepted one")
+    unmasked = _image_unmasked(case)
+    if unmasked:
+        reasons.append("The image still shows the full number, which may be kept only masked (" + unmasked
+                       + "): remove the image on this page, or mask it, before the case closes")
     if case.get("qc_sample"):
         reasons.append("A QC sample: the AI screening rule would have closed it; an analyst checks the AI")
     on_poa = poa.waiting(case)
@@ -674,6 +682,18 @@ def case_summary(case, settings):
     if not reasons:
         return {"label": "Open", "tone": "blue", "reasons": ["An analyst confirms the case"]}
     return {"label": "Needs a person", "tone": "rose" if severe else "amber", "reasons": reasons + waiting}
+
+
+def _not_accepted(case):
+    got = decision_rules.accepted(case)
+    return got if got and not got["ok"] else None
+
+
+def _image_unmasked(case):
+    """Why the stored image still shows a number its entry keeps masked; ""
+    when it does not (fincrime/masking)."""
+    image = (case.get("masked") or {}).get("image") or {}
+    return image.get("why", "not masked yet") if case.get("masked") and not image.get("done") and case.get("image") else ""
 
 
 def _under(cite):
@@ -868,6 +888,17 @@ def checklist(case, settings):
             read_rows.append(_row(DATES_RULE, "ok", " ".join(f"{d['label']} printed {d['printed']}: {d['order']}, by {d['by']}."
                                                              for d in orders) or "No printed date could be read two ways.",
                                   "Code, on the AI's JSON"))
+    kept = case.get("masked")
+    if kept:
+        image = kept.get("image") or {}
+        read_rows.append(_row("The number kept masked", "ok" if image.get("done") or not case.get("image") else "warn",
+                              "Only the last four digits are kept, under " + f"{kept['entry']['title']} ({kept['entry']['version']}); "
+                              + ("the image was removed." if image.get("removed") else
+                                 f"blacked out on the image ({image.get('places', 1)} place{'s' if image.get('places', 1) != 1 else ''})."
+                                 if image.get("places") else image.get("why", "") + "." if image.get("done") else
+                                 f"the image still shows it: {image.get('why', 'not masked yet')}."),
+                              "Code, with OCR on the image", "" if image.get("done") or not case.get("image") else
+                              "Remove the image, or mask it", cost="Free"))
     for p in case.get("photos") or []:              # the photos before this one: each a request the customer answered
         req = p.get("request") or {}
         what = ", ".join(req.get("problems") or []) or ("not an identity document" if req.get("kind") == "not_id" else "too poor to read")
@@ -903,6 +934,12 @@ def checklist(case, settings):
         c = found.get(id_scan.CONTEXT_CHECK)
         doc_rows.append(_row("Fits its type's rules in the context layer", c["state"], c["detail"], "Code, on the context layer") if c
                         else _row("Fits its type's rules in the context layer", "na", "Not run: read before the context layer was added."))
+        took = decision_rules.accepted(case)
+        if took:
+            doc_rows.append(_row("An accepted document", "ok" if took["ok"] else "warn",
+                                 f"{took['type']}" + (": on the list" if took["ok"] else f": not on the list ({', '.join(took['accepted'])})")
+                                 + f", under {took['entry']['title']} ({took['entry']['version']}).", "Code, on the context layer",
+                                 "" if took["ok"] else "A person decides", cost="Free"))
         c = found.get("AI document review")
         doc_rows.append(_row("AI document review", c["state"], c["detail"], reader) if c
                         else _row("AI document review", "na", "Not run: this read has no AI review (read before it was added, "
@@ -1062,6 +1099,8 @@ def auto_verify(case, settings):
         return ""                                   # a sanctioned or prohibited place: a person decides (fincrime/places)
     if name_request.waiting(case):
         return ""                                   # the customer's full name is asked for (fincrime/name_request)
+    if _not_accepted(case) or _image_unmasked(case):
+        return ""                                   # a document not accepted, or a number not yet masked on the image
     if (sc.get("aml") or {}).get("sandbox"):
         return ""                                   # a sandbox's fixed answer screened no one
     pending = open_hits(case)

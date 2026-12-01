@@ -63,6 +63,13 @@ def number_key(read):
         return None
     f = read.get("fields") or {}
     number = re.sub(r"[\s-]", "", f.get("document_number") or "").upper()
+    from fincrime import masking                    # a number kept masked is known by its fingerprint
+    if f.get("document_number_key"):
+        number = f["document_number_key"]
+    elif masking.is_masked(f.get("document_number")):
+        return None
+    elif masking.entry_for(read) and len(number) >= 8:
+        number = masking.fingerprint(number)
     if len(number) < min_number():
         return None
     where = ctx.country(read.get("issuing_country")) or (read.get("issuing_country") or "").strip().upper()

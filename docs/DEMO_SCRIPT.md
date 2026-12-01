@@ -84,6 +84,7 @@ Approve it only if Leah means to; it becomes a permanent version.
 ## 6. If there's time (2 min)
 
 - **Today vs our tool:** each step, today beside the console, who does it and what it costs; green where a person's work goes. The QC lead's corrected Today column is marked "the client's words".
+- **Aadhaar:** upload the **Indian Aadhaar card** sample. The number's format and check digit run on the whole number; then only the last four digits are kept, in the case, its JSON and on the image, where OCR blacks the first eight out. UIDAI's rule, applied from the Aadhaar entry (mask_number). A second application with the same Aadhaar is still caught: the case keeps a keyed fingerprint of the number, not the number.
 - **Businesses:** the **dissolved company** sample. The status check fails under the company entry's list of statuses that can't be onboarded. The owners of the other samples are screened by name, straight from the register.
 - **Settings:** only operational switches remain (models, vendors, the QC sample, the auto-close switch). The rules and the wording are in the knowledge.
 
