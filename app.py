@@ -47,7 +47,7 @@ from fincrime.analytics.queues import QueueConsole
 from fincrime.analytics.routing_console import RoutingConsole
 from fincrime.analytics.trackers import TrackerConsole, to_csv
 from fincrime.analytics.work import WorkConsole
-from fincrime import (across, ai_qa, auto_reject, benchmark, context as context_layer, context_api, context_proof, decision_rules, kyb,
+from fincrime import (across, ai_qa, auto_reject, benchmark, client_docs, context as context_layer, context_api, context_proof, decision_rules, kyb,
                       outbound, context_eval, decision_model, escalation, hit_rules, id_screening, lessons, masking, name_request, payout,
                       photo_request, places, poa, sop_parts, today_vs_tool, upload_eval, watchlist)
 from fincrime.data import vocab
@@ -3950,7 +3950,8 @@ def screening_sop():
     words = _workflow_words()
     return render_template("screening_sop.html", current=versions[-1], versions=list(reversed(versions)),
                            can_edit="QC" in _levels(), rules=sop_parts.data_rules(SCREEN_SETTINGS, words["didit_on"]),
-                           steps=sop_parts.process(SCREEN_SETTINGS, **words), severity_label=dict(id_scan.SEVERITIES))
+                           steps=sop_parts.process(SCREEN_SETTINGS, **words), severity_label=dict(id_scan.SEVERITIES),
+                           client=client_docs.load())
 
 
 # ─── The context layer ───────────────────────────────────────────────────────────

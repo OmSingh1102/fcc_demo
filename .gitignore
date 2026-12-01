@@ -25,6 +25,11 @@ docs/reference-screens/
 # customers' real passports, IDs and proofs of address. Never commit them.
 uploads/
 
+# The client's own SOP documents, word for word (fincrime/client_docs.py):
+# confidential to the client and shown only on the machine that has them.
+# Never commit them.
+client_docs/
+
 # Logs
 server.log
 *.stackdump

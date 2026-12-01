@@ -16,14 +16,27 @@
     .sop-step .l { font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted-foreground); display: block; }
     .sop-step .else { color: #92400e; }
     @media (max-width: 1000px) { .sop-step { grid-template-columns: 30px minmax(0, 1fr); } .sop-step > div:not(.n) { grid-column: 2; } }
+    .client-doc { border-top: 1px solid var(--border); padding-top: 14px; }
+    .client-doc h3 { font-size: 16px; margin: 0 0 4px; }
+    .client-sec { border: 1px solid var(--border); border-radius: var(--radius-lg); margin-top: 8px; }
+    .client-sec > summary { cursor: pointer; padding: 9px 12px; font-size: 13px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .client-sec[open] > summary { border-bottom: 1px solid var(--border); }
+    .client-body { padding: 10px 14px 12px; }
+    .client-note { background: var(--primary-tint); border: 1px solid var(--border); border-radius: var(--radius); padding: 7px 10px; font-size: 12.5px; margin-bottom: 8px; }
+    .client-text h4 { font-size: 14px; margin: 12px 0 6px; }
+    .client-text h5, .client-text h6 { font-size: 13px; margin: 10px 0 4px; }
+    .client-text p, .client-text li { font-size: 13px; line-height: 1.55; }
+    .client-text ul, .client-text ol { margin: 4px 0 8px; padding-left: 18px; }
+    .client-text table { margin: 6px 0 10px; }
+    .client-text td, .client-text th { vertical-align: top; font-size: 12.5px; }
 </style>
 {% endblock %}
 
 {% block content %}
 <div class="page-head">
     <div><h2>Screening SOP <span class="badge primary">{{ current.version }} in force</span></h2>
-        <p>The SOP in three parts. <b>A · Data rules</b>: what every ID is checked against, and what each finding does. <b>B · Process steps</b>: the order a case goes through, who does each step, and what happens when one does not pass. A and B are written from Settings and the context layer, so they are what the console does now; the QC lead changes them there. <b>C · Deciding a hit</b>: the text the AI decides every watchlist hit by; the QC lead edits it here, and every open case's unconfirmed hits go to the AI again under a new version.</p>
-        <div class="sop-parts"><a class="btn btn-outline btn-sm" href="#sop-data-rules">A · Data rules</a><a class="btn btn-outline btn-sm" href="#sop-process">B · Process steps</a><a class="btn btn-outline btn-sm" href="#sop-edit">C · Deciding a hit</a></div></div>
+        <p>The SOP in three parts. <b>A · Data rules</b>: what every ID is checked against, and what each finding does. <b>B · Process steps</b>: the order a case goes through, who does each step, and what happens when one does not pass. A and B are written from Settings and the context layer, so they are what the console does now; the QC lead changes them there. <b>C · Deciding a hit</b>: the text the AI decides every watchlist hit by; the QC lead edits it here, and every open case's unconfirmed hits go to the AI again under a new version. <b>D · The client's own SOP</b>: the client's documents as written, each section with a note on where it lives in the console; kept on this machine only.</p>
+        <div class="sop-parts"><a class="btn btn-outline btn-sm" href="#sop-data-rules">A · Data rules</a><a class="btn btn-outline btn-sm" href="#sop-process">B · Process steps</a><a class="btn btn-outline btn-sm" href="#sop-edit">C · Deciding a hit</a><a class="btn btn-outline btn-sm" href="#sop-client">D · The client's own SOP</a></div></div>
 </div>
 
 <div class="card mt-12 pad-0" id="sop-data-rules">
@@ -97,6 +110,34 @@
         {% else %}
         <pre class="sop-text">{{ current.text }}</pre>
         <div class="small muted mt-8">Only the QC lead saves a new version: sign in as the QC lead to edit.</div>
+        {% endif %}
+    </div>
+</div>
+
+<div class="card mt-12" id="sop-client">
+    <div class="card-head"><div><div class="card-title"><span class="sop-part-tag">D</span>The client's own SOP, as written</div>
+        <div class="card-sub">the client's documents word for word; the shaded note on each section is ours: where that part lives in the console. Kept on this machine only: the folder they are read from is never committed.</div></div></div>
+    <div class="card-body">
+        {% if not client.docs %}
+        <p class="small muted" id="client-docs-none">{% if client.present %}No document in the client's folder yet.{% else %}Not on this machine.{% endif %} The client's documents are kept out of the project on purpose: as markdown files in <code>client_docs/</code> (git never commits that folder) they show here.</p>
+        {% else %}
+        <div class="sop-parts">{% for d in client.docs %}<a class="btn btn-outline btn-sm" href="#client-{{ d.id }}">{{ d.title }}</a>{% endfor %}</div>
+        {% for d in client.docs %}
+        <div class="client-doc mt-12" id="client-{{ d.id }}">
+            <h3>{{ d.title }}</h3>
+            {% for m in d.meta %}<div class="tiny muted">{{ m }}</div>{% endfor %}
+            {% if d.counts %}<div class="row mt-4" style="gap:6px">{% for st, n, badge in d.counts %}<span class="badge {{ badge }}">{{ n }} · {{ st }}</span>{% endfor %}</div>{% endif %}
+            {% for s in d.sections %}
+            <details class="client-sec" id="client-sec-{{ s.id }}"{% if not s.heading %} open{% endif %}>
+                <summary><b>{{ s.heading or 'Opening' }}</b>{% for n in s.notes %}{% if n.status %}<span class="badge {{ n.badge }}">{{ n.status }}</span>{% endif %}{% endfor %}</summary>
+                <div class="client-body">
+                    {% for n in s.notes %}<div class="client-note"><b>In the console{% if n.status %} · {{ n.status }}{% endif %}:</b> {{ n.text }}</div>{% endfor %}
+                    <div class="client-text">{{ s.html }}</div>
+                </div>
+            </details>
+            {% endfor %}
+        </div>
+        {% endfor %}
         {% endif %}
     </div>
 </div>
