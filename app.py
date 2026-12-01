@@ -301,7 +301,7 @@ def _side_nav():
              "icon": "activity", "endpoint": "model_evaluation", "active": owner == "model_evaluation"}]
         if not WORKFLOW_SHOWN:                      # no workflow: the knowledge, and one page to try it on an ID
             return [{"title": "The knowledge", "items": knowledge}, {"title": "See it", "items": [try_it]},
-                    {"title": "Setup", "items": [setup[1], insights[0]]}]
+                    {"title": "Setup", "items": [setup[1]]}]
         return [
             {"title": "The knowledge", "items": knowledge},
             {"title": "See it at work", "items": [
@@ -312,16 +312,11 @@ def _side_nav():
                 {"label": "Businesses", "title": "A sandbox: a company onboarded on its register extract, its owners identified",
                  "icon": "briefcase", "endpoint": "kyb_list", "active": owner == "kyb_list",
                  "count": sum(1 for b in _businesses() if b.get("status") == "open")},
-                {"label": "How it works", "title": "The steps the knowledge drives", "icon": "home", "endpoint": "overview",
-                 "active": owner == "overview"},
-                {"label": "Today vs our tool", "title": "The team's process now, step by step, beside the console's", "icon": "columns",
-                 "endpoint": "today_vs_tool_page", "active": owner == "today_vs_tool_page"},
-                {"label": "AI QA", "title": "Where people checked the AI, and where it acted alone", "icon": "shield-check",
-                 "endpoint": "quality", "active": owner == "quality"},
                 {"label": "Trackers & QC", "title": "The SOP's trackers (FinCrime, Fraud, EDD) and the QC sample of closed cases, "
                  "filled from the cases", "icon": "list", "endpoint": "screening_trackers", "active": owner == "screening_trackers",
                  "count": sum(1 for x in _scans() if escalation.holding(x)) or None}]},
-            {"title": "Setup", "items": [setup[1], insights[0]]},
+            # How it works, Today vs our tool, AI QA and Architecture are off the menu (2026-12-01); their pages still open
+            {"title": "Setup", "items": [setup[1]]},
         ]
     levels = _levels()
     tenant = _tenant()

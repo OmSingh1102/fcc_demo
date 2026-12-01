@@ -299,7 +299,7 @@ class PageTests(unittest.TestCase):
                        "The AI writes to the customer what is wrong", "Less work for a person", 'id="tv-who"', 'id="tv-fraud"',
                        "SPECIMEN", "Didit declines every drawn one"):
             self.assertIn(needle, page)
-        self.assertIn("Today vs our tool", c.get("/scan").data.decode("utf-8"))                    # on the left menu
+        self.assertNotIn("Today vs our tool", c.get("/scan").data.decode("utf-8").split('class="app-nav"')[1].split("</nav>")[0])  # off the menu
         rows = today_vs_tool.rows(dict(fcc.SCREEN_SETTINGS, photo_request=False, auto_verify=False), "R", "D", "S", "v3", False, "")
         by = {r["key"]: r for r in rows}
         self.assertEqual((by["photo"]["new"], by["close"]["new"]), (False, False))
