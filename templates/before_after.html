@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{# Before and after (fincrime/before_after): stage by stage, the client's process today beside what this console adds,
+   where to see each at work, and how often it happened on the console's own cases. #}
+{% block title %}Before and after{% endblock %}
+
+{% block extra_css %}
+<style>
+    .ba-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+    .ba-chips .badge { font-size: 12.5px; padding: 4px 10px; }
+    .ba-head { display: grid; grid-template-columns: 170px minmax(0, 1fr) 28px minmax(0, 1.3fr) 150px; gap: 12px; padding: 8px 16px;
+               font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted-foreground); border-bottom: 1px solid var(--border); }
+    .ba-row { display: grid; grid-template-columns: 170px minmax(0, 1fr) 28px minmax(0, 1.3fr) 150px; gap: 12px; padding: 12px 16px;
+              border-top: 1px solid var(--border); font-size: 13px; line-height: 1.5; align-items: start; }
+    .ba-row:first-of-type { border-top: 0; }
+    .ba-area { font-weight: 600; }
+    .ba-before { color: var(--muted-foreground); }
+    .ba-arrow { color: var(--muted-foreground); text-align: center; padding-top: 1px; }
+    .ba-after .badge { margin-top: 6px; }
+    .ba-off { display: block; margin-top: 4px; }
+    .ba-stat { margin-top: 6px; font-size: 12px; color: var(--muted-foreground); }
+    .ba-stat b { color: var(--foreground); font-size: 14px; font-variant-numeric: tabular-nums; }
+    .ba-see a { font-size: 12.5px; font-weight: 600; }
+    .ba-lbl { display: none; font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted-foreground); }
+    @media (max-width: 980px) {
+        .ba-head { display: none; }
+        .ba-row { grid-template-columns: 1fr; gap: 4px; }
+        .ba-arrow { display: none; }
+        .ba-lbl { display: block; margin-top: 6px; }
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="page-head">
+    <div><h2>Before and after</h2>
+        <p>The client's process as it runs today, stage by stage, beside what this console adds to it: what is now done for the person, what is faster for them, and what is new. Each row says where to see it at work, and how often it has happened on this console's cases so far.</p>
+        <div class="ba-chips" id="ba-summary">{% for words, tone, n in summary %}<span class="badge {{ tone }}">{{ n }} · {{ words }}</span>{% endfor %}</div></div>
+    <div class="row" style="gap:8px">
+        <a class="btn btn-outline" href="{{ url_for('screening_sop') }}">{{ icon('book') }} The SOP</a>
+        <a class="btn btn-primary" href="{{ url_for('try_page') }}">{{ icon('zoom-in') }} Try it on an ID</a>
+    </div>
+</div>
+
+{% for sec in sections %}
+<div class="card mt-12 pad-0" id="ba-{{ loop.index }}">
+    <div class="card-head" style="padding-bottom:10px"><div class="card-title">{{ sec.stage }}</div></div>
+    <div class="ba-head"><span>Area</span><span>Before: the client's process today</span><span></span><span>After: with this console</span><span>See it</span></div>
+    {% for r in sec.rows %}
+    <div class="ba-row" id="ba-{{ r.key }}">
+        <div class="ba-area">{{ r.area }}</div>
+        <div class="ba-before"><span class="ba-lbl">Before</span>{{ r.before }}</div>
+        <div class="ba-arrow" aria-hidden="true">→</div>
+        <div class="ba-after"><span class="ba-lbl">After</span>{{ r.after }}
+            <div><span class="badge {{ r.tone }}">{{ r.kind }}</span>{% if r.off %} <span class="badge amber ba-off" title="Switched off on Settings: this step runs as before">Off on Settings</span>{% endif %}</div>
+            {% if r.stat %}<div class="ba-stat" id="ba-stat-{{ r.key }}"><b>{{ r.stat[0] }}</b> {{ r.stat[1] }} so far</div>{% endif %}</div>
+        <div class="ba-see"><span class="ba-lbl">See it</span><a href="{{ url_for(r.see[0]) }}">{{ r.see[1] }} →</a></div>
+    </div>
+    {% endfor %}
+</div>
+{% endfor %}
+<div class="small muted mt-12" id="ba-note">The "before" column is the client's process in our own words, from its procedure and the review meetings. The "after" column follows Settings: a step switched off there says so and runs as before.</div>
+{% endblock %}

@@ -48,7 +48,7 @@ from fincrime.analytics.queues import QueueConsole
 from fincrime.analytics.routing_console import RoutingConsole
 from fincrime.analytics.trackers import TrackerConsole, to_csv
 from fincrime.analytics.work import WorkConsole
-from fincrime import (across, ai_qa, auto_reject, benchmark, client_docs, context as context_layer, context_api, context_proof, data_confirm, decision_rules, kyb,
+from fincrime import (across, ai_qa, auto_reject, before_after, benchmark, client_docs, context as context_layer, context_api, context_proof, data_confirm, decision_rules, kyb,
                       outbound, context_eval, decision_model, escalation, hit_rules, id_screening, lessons, masking, name_request, payout,
                       photo_request, places, poa, sop_parts, today_vs_tool, upload_eval, watchlist)
 from fincrime.data import vocab
@@ -253,7 +253,7 @@ _NAV_OWNER = (("kyc_", "kyc_list"), ("document", "kyc_list"), ("ns_", "ns_queue"
               ("ai_", "ai_screening"), ("qc_", "qc_sampling"), ("routing_", "routing_console"), ("sop_", "sop_page"), ("architecture", "architecture"), ("model_evaluation", "model_evaluation"), ("scan", "scan_id"),
               ("screening_sop", "screening_sop"), ("screening_settings", "screening_settings"), ("screening_trackers", "screening_trackers"), ("overview", "overview"), ("quality", "quality"), ("application", "scan_id"),
               ("context_learning", "context_learning"), ("context_lesson", "context_learning"), ("context_api", "context_api_page"),
-              ("context", "context_page"), ("today_vs_tool", "today_vs_tool_page"), ("kyb", "kyb_list"), ("try_", "try_page"))
+              ("context", "context_page"), ("today_vs_tool", "today_vs_tool_page"), ("kyb", "kyb_list"), ("try_", "try_page"), ("before_after", "before_after_page"))
 
 
 def _nav_owner(endpoint: str) -> str:
@@ -287,6 +287,8 @@ def _side_nav():
         waiting = sum(1 for r in _lessons() if r.get("status") == "open")
         try_it = {"label": "Try it", "title": "Upload an ID: what the AI reads, checks and decides, and the knowledge it used",
                   "icon": "zoom-in", "endpoint": "try_page", "active": owner == "try_page"}
+        before = {"label": "Before and after", "title": "The client's process today, stage by stage, beside what this console adds",
+                  "icon": "columns", "endpoint": "before_after_page", "active": owner == "before_after_page"}
         knowledge = [
             {"label": "What the AI knows", "title": "The context layer: documents, names, addresses, fraud signs and companies, by "
              "country, how they connect, and what that knowledge decided", "icon": "database", "endpoint": "context_page",
@@ -300,12 +302,12 @@ def _side_nav():
             {"label": "Does it help?", "title": "The same decisions with and without the knowledge, and the models measured",
              "icon": "activity", "endpoint": "model_evaluation", "active": owner == "model_evaluation"}]
         if not WORKFLOW_SHOWN:                      # no workflow: the knowledge, and one page to try it on an ID
-            return [{"title": "The knowledge", "items": knowledge}, {"title": "See it", "items": [try_it]},
+            return [{"title": "The knowledge", "items": knowledge}, {"title": "See it", "items": [before, try_it]},
                     {"title": "Setup", "items": [setup[1]]}]
         return [
             {"title": "The knowledge", "items": knowledge},
             {"title": "See it at work", "items": [
-                try_it,
+                before, try_it,
                 {"label": "Cases", "title": "A sandbox: upload an ID and watch the knowledge decide", "icon": "user-check",
                  "endpoint": "scan_id", "active": owner == "scan_id",
                  "count": sum(1 for s in _scans() if s.get("status") == "open" and not photo_request.waiting(s))},
@@ -2074,6 +2076,16 @@ def today_vs_tool_page():
                            T=qa["totals"], photos=qa["photos"], s=s, words=words, can_edit="QC" in _levels(),
                            today_by=SCREEN_SETTINGS.get("today_by"),
                            most=photo_request.most(SCREEN_SETTINGS), nth=photo_request.nth)
+
+
+# ─── Before and after: the client's process today, and what this console adds ───
+@app.route("/before-after")
+def before_after_page():
+    """Stage by stage, what the client's process does today and what this
+    console adds, where to see each at work, and how often it happened on the
+    console's own cases (fincrime/before_after)."""
+    sections = before_after.page(SCREEN_SETTINGS, _scans(), _lessons(), auto_reject.everywhere(SCREEN_SETTINGS))
+    return render_template("before_after.html", sections=sections, summary=before_after.summary(sections))
 
 
 # ─── Architecture: what the console is built of, and the models evaluated ───
