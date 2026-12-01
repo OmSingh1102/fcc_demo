@@ -25,7 +25,7 @@ if StateStore.path != os.environ["FCC_STATE_DB"]:
 import app as fcc  # noqa: E402
 from tests import process_off  # noqa: E402
 setUpModule, tearDownModule = process_off.module()     # the console's own mechanics, without the client's process
-from fincrime import ai_qa, auto_reject, id_screening, sop_parts, today_vs_tool  # noqa: E402
+from fincrime import ai_qa, auto_reject, before_after, id_screening, sop_parts  # noqa: E402
 from fincrime.documents import id_scan, samples  # noqa: E402
 from tests.test_photo_request import a_read, blurred  # noqa: E402
 
@@ -199,7 +199,7 @@ class FlowTests(unittest.TestCase):
     def test_the_pages_say_what_rejects(self):
         c = self.client()
         for url, needles in (("/overview", ('id="lp-reject-row"', 'id="who-ai-reject"', "Rejects an ID")),
-                             ("/today-vs-tool", ('id="tv-reject"', "Rejected by itself on what its document&#39;s context entry says")),
+                             ("/before-after", ('id="ba-reject"', "Rejected by itself on what its document&#39;s entry in the knowledge says")),
                              ("/screening/sop", ("Reject what cannot be accepted", "Rejects by itself for the", 'id="sop-doc-aadhaar-ind"',
                                                  "Photo tip: the front of the card")),
                              ("/screening/settings", ('id="settings-reject"', 'id="reject-image_signs"', 'id="reject-by-entry"'))):
@@ -211,8 +211,8 @@ class FlowTests(unittest.TestCase):
         with mock.patch.object(fcc, "_save"):
             qc.post("/screening/settings", data=form)
         self.assertEqual((fcc.SCREEN_SETTINGS["auto_reject_on"], fcc.SCREEN_SETTINGS["auto_reject_didit"]), (["under_age"], False))
-        rows = today_vs_tool.rows(dict(fcc.SCREEN_SETTINGS, auto_reject=False), "R", "D", "S", "v3", False, "")
-        self.assertIn("as today", next(r for r in rows if r["key"] == "reject")["tool"])
+        rows = [r for sec in before_after.page(fcc.SCREEN_SETTINGS, [], [], False) for r in sec["rows"]]
+        self.assertTrue(next(r for r in rows if r["key"] == "reject")["off"])                # off on Settings: says so
         steps = sop_parts.process(fcc.SCREEN_SETTINGS, "R", "D", "S", "v3", False)
         self.assertEqual([x["step"] for x in steps][3:5], ["Check the data rules", "Reject what cannot be accepted"])
 

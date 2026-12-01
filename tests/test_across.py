@@ -24,7 +24,7 @@ if StateStore.path != os.environ["FCC_STATE_DB"]:
 import app as fcc  # noqa: E402
 from tests import process_off  # noqa: E402
 setUpModule, tearDownModule = process_off.module()     # the console's own mechanics, without the client's process
-from fincrime import across, auto_reject, context as ctx, id_screening, photo_request, today_vs_tool  # noqa: E402
+from fincrime import across, auto_reject, context as ctx, id_screening, photo_request  # noqa: E402
 from fincrime.documents import id_scan, samples  # noqa: E402
 
 
@@ -97,8 +97,6 @@ class RuleTests(unittest.TestCase):
         other = a_case("SCAN-B2", us_read(name="MARCUS LEE HOLLANDER"))
         self.assertFalse(across.compare(other, [a_case("SCAN-B1", us_read())], "2026-11-26 11:00:00"))
         self.assertNotIn("across", other)
-        rows = {r["key"]: r for r in today_vs_tool.rows(id_screening.default_settings(), "R", "D", "S", "v3", False, "")}
-        self.assertIn("No context entry asks for it", rows["across"]["tool"])
 
     def test_a_header_that_will_not_do_says_why(self):
         good = ctx.get("across-applications")["text"]
@@ -253,10 +251,7 @@ class FlowTests(unittest.TestCase):
             self.assertIn(needle, page)
         self.assertLess(page.index('id="ctx-impact"'), page.index('id="ctx-ontology"'))
         self.assertIn("another person's application has the same document number", c.get("/overview").data.decode("utf-8"))
-        rows = {r["key"]: r for r in today_vs_tool.rows(fcc.SCREEN_SETTINGS, "R", "D", "S", "v3", False, "")}
-        self.assertTrue(rows["across"]["new"])
-        self.assertIn("Seen in another application", rows["across"]["tool"])
-        self.assertIn("One document, two people", c.get("/today-vs-tool").data.decode("utf-8"))
+        self.assertIn("One document, two people", c.get("/before-after").data.decode("utf-8"))
 
 
 if __name__ == "__main__":

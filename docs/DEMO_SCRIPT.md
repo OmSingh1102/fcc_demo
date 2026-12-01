@@ -21,7 +21,7 @@ About 15 minutes, plus questions. The one line to land:
 
    Keep **Another person with the clean passport's number** to upload live. Each proof of address you send is one more AI read.
 5. **Who signs in:** the analyst is Amara Iyer (L1). The escalation PIC and the PEP approver is **Nisha Rao (L2)**, the EDD investigator **Ryan Lee (EDD)**, the QC lead **Leah Fernandez**. Switch with the name menu in the top bar.
-6. **Correct the Today column** on Today vs our tool (as Leah) if you know how the client's team works today. It currently holds my wording from the review meeting.
+6. **Before and after** shows the client's process today beside the console, stage by stage. Nothing to set up.
 7. **Don't run** "Does it help?" or a proof-set run in the meeting. They are paid runs, and the results are already on the page.
 
 ## 1. What the AI knows (3 min)
@@ -83,7 +83,7 @@ Approve it only if Leah means to; it becomes a permanent version.
 
 ## 6. If there's time (2 min)
 
-- **Today vs our tool:** each step, today beside the console, who does it and what it costs; green where a person's work goes. The QC lead's corrected Today column is marked "the client's words".
+- **Before and after:** each stage, the client's process today beside the console, marked done for the person, faster or new, with how often it happened on these cases.
 - **Aadhaar:** upload the **Indian Aadhaar card** sample. The number's format and check digit run on the whole number; then only the last four digits are kept, in the case, its JSON and on the image, where OCR blacks the first eight out. UIDAI's rule, applied from the Aadhaar entry (mask_number). A second application with the same Aadhaar is still caught: the case keeps a keyed fingerprint of the number, not the number.
 - **Businesses:** the **dissolved company** sample. The status check fails under the company entry's list of statuses that can't be onboarded. The owners of the other samples are screened by name, straight from the register.
 - **Settings:** only operational switches remain (models, vendors, the QC sample, the auto-close switch). The rules and the wording are in the knowledge.
@@ -97,7 +97,7 @@ Approve it only if Leah means to; it becomes a permanent version.
 | Where is your decision matrix? | Not seen yet. Until it is, an escalated hit is High risk for a sanctions record or a likely true match, else Medium: one line in *Deciding a watchlist hit*, which the QC lead replaces. |
 | Where are our trackers? | Trackers & QC builds the FinCrime, Fraud and EDD trackers from the cases, in your SOP's columns, as CSV. Nobody types a row. |
 | Is anything hardcoded? | Standards stay in code: MRZ check digits, the Aadhaar and UK licence number checks, date arithmetic. The client's knowledge, rules and wording are entries. The operational switches are on Settings. |
-| What does it cost? | A few cents to read an ID and a few cents per watchlist hit the AI decides. The checks, the rules and the API are free. Today vs our tool shows the average on these cases. |
+| What does it cost? | A few cents to read an ID and a few cents per watchlist hit the AI decides. The checks, the rules and the API are free. Each case's SOP checklist shows what each step cost. |
 | Real World-Check, a real ID vendor? | Adapters are written (World-Check One, Azure Document Intelligence, Didit) and need the client's accounts. The demo screens on a 1,000-record stand-in. |
 | How accurate is it? | On uploads, the AI QA page shows where people checked it and where it acted alone. A full benchmark needs a person's right answers on a set of cases first. |
 | Who checked the entries? | Nobody yet. They were written for the demo from public sources and say so. Compliance reviews them before any live use. |

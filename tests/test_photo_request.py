@@ -2,8 +2,8 @@
 customer for a new photo instead of sending the case to an analyst; the case
 waits unscreened; the new photo goes through the workflow; a person takes over
 when the ID looks edited, after the Nth bad photo, or when an analyst takes
-it; and the pages that say so (the SOP's parts A and B, Today vs our tool,
-How it works, Settings). No network: the reader and the AI are stood in for.
+it; and the pages that say so (the SOP's parts A and B, How it works,
+Settings). No network: the reader and the AI are stood in for.
 
 Run:  .venv\\Scripts\\python.exe -m unittest -v tests.test_photo_request
 """
@@ -24,7 +24,7 @@ from fincrime.data.state_store import StateStore  # noqa: E402
 if StateStore.path != os.environ["FCC_STATE_DB"]:
     StateStore.path = os.environ["FCC_STATE_DB"]
 import app as fcc  # noqa: E402
-from fincrime import ai_qa, id_screening, photo_request, sop_parts, today_vs_tool  # noqa: E402
+from fincrime import ai_qa, id_screening, photo_request, sop_parts  # noqa: E402
 from fincrime.documents import id_scan, samples  # noqa: E402
 
 
@@ -291,19 +291,6 @@ class PageTests(unittest.TestCase):
         self.assertEqual(next(r for r in rules["id"] if r["key"] == "expired")["severity"], "warn")   # Settings', not the code's
         steps = sop_parts.process(dict(fcc.SCREEN_SETTINGS, photo_request=False), "R", "D", "S", "v3", False)
         self.assertIn("Switched off on Settings", steps[2]["does"])
-
-    def test_today_vs_our_tool(self):
-        c = self.client()
-        page = c.get("/today-vs-tool").data.decode("utf-8")
-        for needle in ("Today vs our tool", 'id="tv-live"', 'id="tv-steps"', 'id="tv-photo"', "manual-review queue",
-                       "The AI writes to the customer what is wrong", "Less work for a person", 'id="tv-who"', 'id="tv-fraud"',
-                       "SPECIMEN", "Didit declines every drawn one"):
-            self.assertIn(needle, page)
-        self.assertNotIn("Today vs our tool", c.get("/scan").data.decode("utf-8").split('class="app-nav"')[1].split("</nav>")[0])  # off the menu
-        rows = today_vs_tool.rows(dict(fcc.SCREEN_SETTINGS, photo_request=False, auto_verify=False), "R", "D", "S", "v3", False, "")
-        by = {r["key"]: r for r in rows}
-        self.assertEqual((by["photo"]["new"], by["close"]["new"]), (False, False))
-        self.assertIn("as today", by["photo"]["tool"])
 
     def test_the_qc_lead_sets_the_request_on_settings(self):
         page = self.client().get("/screening/settings").data.decode("utf-8")

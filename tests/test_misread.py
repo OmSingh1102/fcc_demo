@@ -20,7 +20,7 @@ from fincrime.data.state_store import StateStore  # noqa: E402
 if StateStore.path != os.environ["FCC_STATE_DB"]:
     StateStore.path = os.environ["FCC_STATE_DB"]
 import app as fcc  # noqa: E402
-from fincrime import context as ctx, id_screening, lessons, today_vs_tool  # noqa: E402
+from fincrime import context as ctx, id_screening, lessons  # noqa: E402
 from fincrime.documents import id_scan  # noqa: E402
 from tests.test_photo_request import a_read  # noqa: E402
 
@@ -88,10 +88,6 @@ class MisreadTests(unittest.TestCase):
         line = next(x for x in block.splitlines() if x.startswith("- Swedish passport:"))
         self.assertIn("Learned from cases: " + why, line)                              # the reader is told it from now on
         self.assertEqual(ctx.learned_lines("## Learned from cases\n- None yet.\n"), [])
-
-    def test_today_vs_our_tool_says_misreads_teach_it(self):
-        rows = {r["key"]: r for r in today_vs_tool.rows(id_screening.default_settings(), "R", "D", "S", "v3", False, "")}
-        self.assertIn("a field the AI read wrong", rows["learn"]["tool"])
 
 
 if __name__ == "__main__":

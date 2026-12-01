@@ -518,9 +518,9 @@ French minor and the Swedish holder) so they obey it.
 (`fincrime/context_api.py`, `/context/api`, `/api/v1/context/...`). The L2's
 direction: the product is the knowledge layer, not another case workflow.
 The menu says so: *The knowledge* (What the AI knows, How it learns,
-Screening SOP, Context API, Does it help?) comes first; Cases, Businesses,
-How it works, Today vs our tool and AI QA sit under *See it at work*, a
-sandbox. The top bar carries no "Case Management" tab, the logo opens What
+Screening SOP, Context API, Does it help?) comes first; Before and after,
+Try it, Cases, Businesses and Trackers & QC sit under *See it at work* (How
+it works, AI QA and Architecture are off the menu but open from a link). The top bar carries no "Case Management" tab, the logo opens What
 the AI knows, and Reset demo is a card on Settings for the QC lead (the
 other books keep it in the header). Any workflow or AI agent the client already has asks the layer with
 an intake key: `POST /api/v1/context/resolve` with an ID as it read it
@@ -765,20 +765,18 @@ with its reasons and the customer's message: why, for an SOP reason ("it
 expired on …"); for a fraud reason only that their identity could not be
 verified. Nobody is screened. An analyst can *Reopen for a person*, and a
 reopened case is not rejected again. Rejections are counted apart on AI QA,
-How it works and Today vs our tool. A twelfth sample, a screenshot of a
+How it works and Before and after. A twelfth sample, a screenshot of a
 passport open in a photo viewer, shows the image check. Under the client's
 process (above) a fraud finding goes to the escalation PIC instead of being
 rejected here; an expired document or a holder under age is still rejected
 by itself, the customer told why.
-**Today vs our tool** (`/today-vs-tool`, `fincrime/today_vs_tool.py`). The
-review meeting's question, step by step: what the team does today (as the
-meeting described it, as a default: the QC lead corrects it on the page,
-*Correct the Today column*, and a corrected step is marked "the client's
-words"), what the console does,
-who does it and what it costs, with what the console's own cases show so
-far, *Who handles what* (the AI alone, fixed rules in code, a person, and
-why the AI does not take every case; also on How it works), and what is
-free and what is paid in catching fraud.
+**Before and after** (`/before-after`, `fincrime/before_after.py`). Stage by
+stage (intake, the document, screening, after screening, the knowledge), the
+client's process today, in our own words, beside what the console adds, each
+marked done for the person, faster for the person, new, or kept as it was,
+with where to see it at work and how often it happened on the console's
+cases; a step Settings has off says so. It replaced *Today vs our tool*,
+whose old address now opens it.
 **The last knowledge out of code** (`fincrime/customer_words.py`; the
 entries `customer-messages`, `fraud-signs`, `risk-methodology`,
 `across-applications`, `company-any`). What customers are told is a context

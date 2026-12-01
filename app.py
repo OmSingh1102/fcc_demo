@@ -50,7 +50,7 @@ from fincrime.analytics.trackers import TrackerConsole, to_csv
 from fincrime.analytics.work import WorkConsole
 from fincrime import (across, ai_qa, auto_reject, before_after, benchmark, client_docs, context as context_layer, context_api, context_proof, data_confirm, decision_rules, kyb,
                       outbound, context_eval, decision_model, escalation, hit_rules, id_screening, lessons, masking, name_request, payout,
-                      photo_request, places, poa, sop_parts, today_vs_tool, upload_eval, watchlist)
+                      photo_request, places, poa, sop_parts, upload_eval, watchlist)
 from fincrime.data import vocab
 from fincrime.data import recon_book
 from fincrime.data.loader import SEED_VERSION, book_from, index_by_id, load_seed, relabel
@@ -253,7 +253,7 @@ _NAV_OWNER = (("kyc_", "kyc_list"), ("document", "kyc_list"), ("ns_", "ns_queue"
               ("ai_", "ai_screening"), ("qc_", "qc_sampling"), ("routing_", "routing_console"), ("sop_", "sop_page"), ("architecture", "architecture"), ("model_evaluation", "model_evaluation"), ("scan", "scan_id"),
               ("screening_sop", "screening_sop"), ("screening_settings", "screening_settings"), ("screening_trackers", "screening_trackers"), ("overview", "overview"), ("quality", "quality"), ("application", "scan_id"),
               ("context_learning", "context_learning"), ("context_lesson", "context_learning"), ("context_api", "context_api_page"),
-              ("context", "context_page"), ("today_vs_tool", "today_vs_tool_page"), ("kyb", "kyb_list"), ("try_", "try_page"), ("before_after", "before_after_page"))
+              ("context", "context_page"), ("kyb", "kyb_list"), ("try_", "try_page"), ("before_after", "before_after_page"))
 
 
 def _nav_owner(endpoint: str) -> str:
@@ -317,7 +317,8 @@ def _side_nav():
                 {"label": "Trackers & QC", "title": "The SOP's trackers (FinCrime, Fraud, EDD) and the QC sample of closed cases, "
                  "filled from the cases", "icon": "list", "endpoint": "screening_trackers", "active": owner == "screening_trackers",
                  "count": sum(1 for x in _scans() if escalation.holding(x)) or None}]},
-            # How it works, Today vs our tool, AI QA and Architecture are off the menu (2026-12-01); their pages still open
+            # How it works, AI QA and Architecture are off the menu (2026-12-01); their pages still open. Today vs our tool
+            # was replaced by Before and after.
             {"title": "Setup", "items": [setup[1]]},
         ]
     levels = _levels()
@@ -2050,34 +2051,6 @@ def _workflow_words():
             "didit_on": _idv_wanted()}
 
 
-# ─── Today vs our tool: the team's process now beside the console's ──────────
-@app.route("/today-vs-tool", methods=["GET", "POST"])
-def today_vs_tool_page():
-    """The review meeting's question, answered step by step: what the team
-    does today, what the console does, who does it, what it costs; on top,
-    what the console's own cases show so far. The QC lead corrects the Today
-    column here: it is the client's process, in the client's words."""
-    if request.method == "POST":
-        if "QC" not in _levels():
-            flash("Only the QC lead corrects the Today column.", "error")
-            return redirect(url_for("today_vs_tool_page"))
-        changed = today_vs_tool.edit(SCREEN_SETTINGS, request.form, _actor(), dates.now_str())
-        _save("settings", SCREEN_SETTINGS)
-        flash(f"The Today column saved: {len(changed)} step{'s' if len(changed) != 1 else ''} changed." if changed
-              else "Nothing changed in the Today column.", "success")
-        return redirect(url_for("today_vs_tool_page") + "#tv-steps")
-    scans = _scans()
-    costs = [s["model"]["cost"] for s in scans if isinstance((s.get("model") or {}).get("cost"), (int, float)) and s["model"]["cost"] > 0]
-    read_cost = f"${sum(costs) / len(costs):.2f}" if costs else ""
-    words = _workflow_words()
-    s = _rules_view()
-    qa = ai_qa.page(scans, s)
-    return render_template("today_vs_tool.html", rows=today_vs_tool.rows(s, read_cost=read_cost, **words),
-                           T=qa["totals"], photos=qa["photos"], s=s, words=words, can_edit="QC" in _levels(),
-                           today_by=SCREEN_SETTINGS.get("today_by"),
-                           most=photo_request.most(SCREEN_SETTINGS), nth=photo_request.nth)
-
-
 # ─── Before and after: the client's process today, and what this console adds ───
 @app.route("/before-after")
 def before_after_page():
@@ -2086,6 +2059,12 @@ def before_after_page():
     console's own cases (fincrime/before_after)."""
     sections = before_after.page(SCREEN_SETTINGS, _scans(), _lessons(), auto_reject.everywhere(SCREEN_SETTINGS))
     return render_template("before_after.html", sections=sections, summary=before_after.summary(sections))
+
+
+# Today vs our tool was replaced by Before and after: its old address opens it.
+@app.route("/today-vs-tool")
+def today_vs_tool_page():
+    return redirect(url_for("before_after_page"))
 
 
 # ─── Architecture: what the console is built of, and the models evaluated ───
@@ -2356,7 +2335,7 @@ def _upload_case():
 # that knowledge decides. Nothing is queued, assigned or tracked on this page; the case is kept, so the knowledge's
 # own pages (what it decided, the lessons) can point to it.
 _WORKFLOW_PAGES = {"scan_id", "scan_result", "application", "application_case", "scan_alerts", "kyb_list", "kyb_case",
-                   "overview", "today_vs_tool_page", "quality", "screening_trackers"}
+                   "overview", "quality", "screening_trackers"}
 
 
 @app.before_request

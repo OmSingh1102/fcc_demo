@@ -3,8 +3,7 @@
 (fincrime/customer_words), which findings count as fraud, the words that make
 a watchlist record a sanctions, PEP or adverse-media one, the shortest number
 compared across applications, the company statuses that cannot be onboarded;
-and the company reader's instructions on Settings and the Today column of
-Today vs our tool. Day one says what the code said; each entry, changed,
+and the company reader's instructions on Settings. Day one says what the code said; each entry, changed,
 changes the decision and is cited. No network, no model.
 
 Run:  .venv\\Scripts\\python.exe -m unittest -v tests.test_knowledge_entries
@@ -25,7 +24,7 @@ if StateStore.path != os.environ["FCC_STATE_DB"]:
     StateStore.path = os.environ["FCC_STATE_DB"]
 import app as fcc  # noqa: E402
 from fincrime import (across, auto_reject, context as ctx, context_api, customer_words, decision_rules as dr,  # noqa: E402
-                      id_screening, kyb, photo_request, today_vs_tool)
+                      id_screening, kyb, photo_request)
 from fincrime.documents import id_scan  # noqa: E402
 
 
@@ -208,27 +207,6 @@ class PageTests(unittest.TestCase):
             self.assertTrue(seen["system"].startswith("Read the company document"))
         page = self.client("leah.fernandez").get("/screening/settings").data.decode("utf-8")
         self.assertIn('id="settings-kyb-reader"', page)
-
-    def test_the_qc_lead_corrects_the_today_column(self):
-        fcc.SCREEN_SETTINGS.update(today={}, today_by=None)
-        self.addCleanup(fcc.SCREEN_SETTINGS.update, today={}, today_by=None)
-        analyst = self.client("amara.iyer")
-        page = analyst.get("/today-vs-tool").data.decode("utf-8")
-        self.assertNotIn('id="tv-edit"', page)
-        analyst.post("/today-vs-tool", data={"today_receive": "Hacked."})
-        self.assertEqual(fcc.SCREEN_SETTINGS["today"], {})                                  # only the QC lead
-        qc = self.client("leah.fernandez")
-        self.assertIn('id="tv-edit"', qc.get("/today-vs-tool").data.decode("utf-8"))
-        form = {f"today_{k}": v for k, v in today_vs_tool.TODAY.items()}
-        form["today_read"] = "  Our vendor's OCR reads the text;   a person keys in what it misses. "
-        r = qc.post("/today-vs-tool", data=form, follow_redirects=True)
-        page = r.data.decode("utf-8")
-        self.assertIn("The Today column saved: 1 step changed.", page)
-        self.assertEqual(fcc.SCREEN_SETTINGS["today"], {"read": "Our vendor's OCR reads the text; a person keys in what it misses."})
-        self.assertIn('class="tag tv-edited"', page)
-        self.assertIn("as the QC lead corrected it", page)
-        qc.post("/today-vs-tool", data=dict(form, today_read=""))                          # emptied: back to the meeting's words
-        self.assertEqual((fcc.SCREEN_SETTINGS["today"], fcc.SCREEN_SETTINGS["today_by"]), ({}, None))
 
 
 if __name__ == "__main__":
