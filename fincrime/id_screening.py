@@ -28,8 +28,8 @@ settings (kind "settings", id "screening"), not code.
 import hashlib
 import time
 
-from fincrime import (across, auto_reject, benchmark, context as ctx, decision_model, decision_rules, escalation, hit_rules,
-                      name_request, outbound, photo_request, places, poa, watchlist)
+from fincrime import (across, auto_reject, benchmark, context as ctx, data_confirm, decision_model, decision_rules, escalation,
+                      hit_rules, name_request, outbound, photo_request, places, poa, watchlist)
 from fincrime.adapters import azure_docintel, didit, world_check
 from fincrime.data import vocab
 from fincrime.documents import id_scan, postprocess
@@ -585,7 +585,8 @@ def case_summary(case, settings):
     if asked.get("status") == "waiting":            # not with a person: with the customer (fincrime/photo_request)
         what = ", ".join(asked.get("problems") or []) or ("not an identity document" if asked.get("kind") == "not_id" else "too poor to read")
         return {"label": "Waiting on the customer", "tone": "blue", "waiting_on_customer": True,
-                "reasons": [f"The AI asked the customer for a new photo (photo {asked.get('n', 1)}: {what}) on {asked.get('at', '')[:16]}",
+                "reasons": [f"{'An analyst' if asked.get('analyst') else 'The AI'} asked the customer for a new photo "
+                            f"(photo {asked.get('n', 1)}: {what}) on {asked.get('at', '')[:16]}",
                             "Nobody is screened until it comes; an analyst can take the case over instead"]}
     named = case.get("name_request") or {}
     if named.get("status") == name_request.WAITING:  # the hit-decision rules asked for the customer's full name
@@ -593,6 +594,11 @@ def case_summary(case, settings):
                 "reasons": [f"The customer was asked for their full name on {named.get('at', '')[:16]}: their name is shorter than "
                             f"the listed {', '.join(named.get('listed') or [])}",
                             "The hits it was asked for go to the AI again with the answer; an analyst can withdraw the request"]}
+    if data_confirm.rfi_waiting(case):              # the analyst asked the customer for information (fincrime/data_confirm)
+        rfi = case["rfi"]
+        return {"label": "Waiting on the customer", "tone": "blue", "waiting_on_customer": True,
+                "reasons": [f"An analyst asked the customer for information on {rfi.get('at', '')[:16]}: "
+                            f"{rfi.get('question', '')}", "An analyst records the answer on the case, or withdraws the request"]}
     held = _held_summary(case)                      # the client's process (fincrime/escalation): the PIC, SKOPENOW or EDD
     if held:
         return held
@@ -1099,6 +1105,8 @@ def auto_verify(case, settings):
         return ""                                   # a sanctioned or prohibited place: a person decides (fincrime/places)
     if name_request.waiting(case):
         return ""                                   # the customer's full name is asked for (fincrime/name_request)
+    if data_confirm.rfi_waiting(case):
+        return ""                                   # the analyst asked the customer for information (fincrime/data_confirm)
     if _not_accepted(case) or _image_unmasked(case):
         return ""                                   # a document not accepted, or a number not yet masked on the image
     if (sc.get("aml") or {}).get("sandbox"):

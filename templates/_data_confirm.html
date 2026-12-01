@@ -1,0 +1,156 @@
+{# Data Confirm (fincrime/data_confirm), as the client's own tool has it: the ID beside the name, the birthday and the
+   nationality the AI read, each corrected if need be and confirmed; OK confirms the data; Resubmit, Escalate and RFI
+   send the case on instead. A correction runs the checks again and screens the person again on the free list,
+   never on Didit. Used by the case page: dc_button in the rail, dc_card on the overview, dc_modal at the end. #}
+{% from "_modals.html" import modal_open, modal_close %}
+
+{% macro dc_button(s) %}
+{% set why = dc_why(s) %}
+{% if not why %}
+<button type="button" class="btn btn-primary btn-sm btn-block" id="dc-open" onclick="openModal('dc-modal')" title="Hold what the AI read against the ID, correct it, confirm it">{{ 'Confirm the data again' if s.data_confirm else 'Data Confirm' }}</button>
+{% elif s.status != 'closed' and (s.read or {}).fields %}
+<button type="button" class="btn btn-outline btn-sm btn-block" disabled title="{{ why }}">Data Confirm</button>
+{% endif %}
+{% endmacro %}
+
+{% macro dc_card(s) %}
+{% set dc, rfi = s.data_confirm, s.rfi %}
+{% if dc or rfi %}
+<div class="card mt-12" id="dc-card">
+    <div class="card-head"><div class="card-title">Data Confirm</div>
+        {% if dc %}<span class="badge emerald">Confirmed{% if dc.changes %} · {{ dc.changes|length }} corrected{% endif %}</span>{% endif %}</div>
+    <div class="card-body fact-list">
+        {% if dc %}
+        <div><span class="l">Confirmed by</span><span class="v">{{ dc.by|who }} · {{ dc.at[:16] }}</span></div>
+        {% for c in dc.changes %}<div id="dc-change-{{ c.field }}"><span class="l">{{ c.label }} corrected</span><span class="v">the AI read &ldquo;{{ c.ai or 'nothing' }}&rdquo; · now <b>{{ c.now }}</b></span></div>{% endfor %}
+        {% if not dc.changes %}<div><span class="l">Corrections</span><span class="v">none: confirmed as the AI read it</span></div>{% endif %}
+        {% if dc.summary %}<div><span class="l">Summary</span><span class="v">{{ dc.summary }}</span></div>{% endif %}
+        {% endif %}
+        {% if rfi %}
+        <div id="dc-rfi"><span class="l">Request for information</span><span class="v">{{ rfi.question }}<div class="tiny muted">{{ rfi.by|who }} · {{ rfi.at[:16] }} · {{ {'waiting': 'waiting on the customer', 'answered': 'answered', 'withdrawn': 'withdrawn'}.get(rfi.status, rfi.status) }}</div></span></div>
+        {% if rfi.answer %}<div><span class="l">The customer's answer</span><span class="v">{{ rfi.answer }}<div class="tiny muted">recorded by {{ rfi.answered_by|who }} · {{ rfi.answered_at[:16] }}</div></span></div>{% endif %}
+        {% if dc_rfi_waiting(s) %}
+        <div class="fact-actions" style="flex-direction:column;align-items:stretch">
+            <form method="post" action="{{ url_for('scan_data_confirm', scan_id=s.id) }}" style="margin:0">
+                <input type="hidden" name="action" value="rfi_answer">
+                <textarea class="textarea" name="answer" rows="2" maxlength="2000" required placeholder="The customer's answer"></textarea>
+                <div class="row mt-4" style="gap:6px"><button class="btn btn-primary btn-xs" type="submit" id="dc-rfi-answer">Record the answer</button>
+                    <button class="btn btn-outline btn-xs" type="submit" form="dc-rfi-withdraw-form">Withdraw the request</button></div>
+            </form>
+            <form method="post" action="{{ url_for('scan_data_confirm', scan_id=s.id) }}" id="dc-rfi-withdraw-form" style="margin:0"><input type="hidden" name="action" value="rfi_withdraw"></form>
+        </div>
+        {% endif %}
+        {% endif %}
+    </div>
+</div>
+{% endif %}
+{% endmacro %}
+
+{% macro dc_modal(s) %}
+{% if not dc_why(s) %}
+{% set f = (s.read or {}).fields or {} %}
+<style>
+    .dc-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
+    .dc-doc { background: #2b2b2b; border-radius: var(--radius-lg); display: flex; align-items: center; justify-content: center; min-height: 260px; overflow: hidden; }
+    .dc-doc img { max-width: 100%; max-height: 380px; object-fit: contain; display: block; }
+    .dc-row { display: flex; gap: 8px; align-items: center; }
+    .dc-row .input { flex: 1; min-width: 0; }
+    .dc-row .input[readonly] { background: var(--muted); }
+    .dc-field + .dc-field { margin-top: 10px; }
+    .dc-field label { font-size: 12px; color: var(--muted-foreground); display: block; margin-bottom: 4px; }
+    .dc-confirm.on { color: var(--success, #047857); border-color: currentColor; }
+    @media (max-width: 760px) { .dc-grid { grid-template-columns: 1fr; } }
+</style>
+{{ modal_open('dc-modal', 'Data Confirm', 'lg') }}
+<div class="modal-body dc-grid">
+    <div class="dc-doc"><img src="{{ url_for('scan_image', scan_id=s.id) }}" alt="The ID as uploaded"></div>
+    <form method="post" action="{{ url_for('scan_data_confirm', scan_id=s.id) }}" id="dc-form">
+        <input type="hidden" name="action" value="confirm">
+        {% for key, label in dc_fields %}
+        <div class="dc-field">
+            <label for="dc-{{ key }}"><span class="req">*</span> {{ label }}</label>
+            <div class="dc-row">
+                <input class="input input-sm dc-input" id="dc-{{ key }}" name="{{ key }}" value="{{ f[key] or '' }}" data-ai="{{ f[key] or '' }}" required{% if key == 'date_of_birth' %} placeholder="YYYY-MM-DD" pattern="\d{4}-\d{2}-\d{2}"{% endif %}>
+                <input type="hidden" name="confirmed_{{ key }}" value="" class="dc-flag">
+                <button type="button" class="btn btn-outline btn-xs dc-confirm" id="dc-confirm-{{ key }}">Confirm</button>
+            </div>
+            <div class="tiny muted dc-was" hidden>The AI read &ldquo;{{ f[key] or 'nothing' }}&rdquo;: this is a correction</div>
+        </div>
+        {% endfor %}
+        <div class="dc-field"><label for="dc-summary">Summary</label>
+            <textarea class="textarea" id="dc-summary" name="summary" rows="3" maxlength="200" placeholder="Manual input"></textarea></div>
+        <div class="tiny muted mt-8">A correction runs the checks again, screens the person again on the free list (never on Didit) and goes to the QC lead as a lesson.</div>
+    </form>
+</div>
+<div class="modal-foot">
+    <button type="button" class="btn btn-primary btn-sm" id="dc-resubmit" onclick="openModal('dc-resubmit-modal')">Resubmit</button>
+    <button type="button" class="btn btn-primary btn-sm" id="dc-escalate" onclick="openModal('dc-escalate-modal')">Escalate</button>
+    <button type="button" class="btn btn-primary btn-sm" id="dc-rfi" onclick="openModal('dc-rfi-modal')">RFI</button>
+    <span class="spacer"></span>
+    <button type="button" class="btn btn-outline btn-sm" onclick="closeModal('dc-modal')">Cancel</button>
+    <button type="submit" form="dc-form" class="btn btn-primary btn-sm" id="dc-ok" disabled title="Confirm each field first">OK</button>
+</div>
+{{ modal_close() }}
+
+{{ modal_open('dc-resubmit-modal', 'Resubmit: ask the customer for a new photo', 'sm', True) }}
+<form method="post" action="{{ url_for('scan_data_confirm', scan_id=s.id) }}">
+    <div class="modal-body">
+        <input type="hidden" name="action" value="resubmit">
+        <div class="small strong mb-8">What is wrong with the photo</div>
+        {% for p in dc_problems %}<label class="small" style="display:flex;gap:6px;align-items:center"><input type="checkbox" name="problems" value="{{ p }}"> {{ p|capitalize }}</label>{% endfor %}
+        <textarea class="textarea mt-8" name="note" rows="2" maxlength="500" placeholder="A note for the case (optional)"></textarea>
+        <div class="tiny muted mt-4">The customer is written to in the knowledge's words: what is wrong and how to take a better photo.</div>
+    </div>
+    <div class="modal-foot"><span class="spacer"></span><button type="button" class="btn btn-outline btn-sm" onclick="closeModal('dc-resubmit-modal')">Cancel</button><button class="btn btn-primary btn-sm" type="submit">Send</button></div>
+</form>
+{{ modal_close() }}
+
+{{ modal_open('dc-escalate-modal', 'Escalate to the escalation PIC', 'sm', True) }}
+<form method="post" action="{{ url_for('scan_data_confirm', scan_id=s.id) }}">
+    <div class="modal-body">
+        <input type="hidden" name="action" value="escalate">
+        <label class="small strong" for="dc-esc-note">Why <span class="req">*</span></label>
+        <textarea class="textarea mt-4" id="dc-esc-note" name="note" rows="3" maxlength="500" required placeholder="What you saw on the document"></textarea>
+        <div class="tiny muted mt-4">The PIC confirms it as a fake (Rejected) or clears it (the case goes on).</div>
+    </div>
+    <div class="modal-foot"><span class="spacer"></span><button type="button" class="btn btn-outline btn-sm" onclick="closeModal('dc-escalate-modal')">Cancel</button><button class="btn btn-primary btn-sm" type="submit">Escalate</button></div>
+</form>
+{{ modal_close() }}
+
+{{ modal_open('dc-rfi-modal', 'RFI: ask the customer for information', 'sm', True) }}
+<form method="post" action="{{ url_for('scan_data_confirm', scan_id=s.id) }}">
+    <div class="modal-body">
+        <input type="hidden" name="action" value="rfi">
+        <label class="small strong" for="dc-rfi-q">What the customer is asked <span class="req">*</span></label>
+        <textarea class="textarea mt-4" id="dc-rfi-q" name="question" rows="3" maxlength="1000" required placeholder="e.g. Please send the back of your ID card"></textarea>
+        <div class="tiny muted mt-4">The case waits on the answer; you record it on the case, or withdraw the request.</div>
+    </div>
+    <div class="modal-foot"><span class="spacer"></span><button type="button" class="btn btn-outline btn-sm" onclick="closeModal('dc-rfi-modal')">Cancel</button><button class="btn btn-primary btn-sm" type="submit">Send</button></div>
+</form>
+{{ modal_close() }}
+
+<script>
+(function () {
+    var form = document.getElementById('dc-form'), ok = document.getElementById('dc-ok');
+    if (!form) return;
+    var rows = Array.prototype.slice.call(form.querySelectorAll('.dc-field')).filter(function (r) { return r.querySelector('.dc-confirm'); });
+    function refresh() {
+        var all = rows.every(function (r) { return r.querySelector('.dc-flag').value === '1'; });
+        ok.disabled = !all; ok.title = all ? 'Confirm the data' : 'Confirm each field first';
+    }
+    rows.forEach(function (r) {
+        var input = r.querySelector('.dc-input'), flag = r.querySelector('.dc-flag'), btn = r.querySelector('.dc-confirm'), was = r.querySelector('.dc-was');
+        function set(on) {
+            flag.value = on ? '1' : ''; input.readOnly = on; btn.classList.toggle('on', on); btn.textContent = on ? 'Confirmed ✓' : 'Confirm';
+            refresh();
+        }
+        btn.addEventListener('click', function () {
+            if (!flag.value && !input.reportValidity()) return;
+            set(!flag.value);
+        });
+        input.addEventListener('input', function () { was.hidden = input.value.trim() === input.dataset.ai.trim(); });
+    });
+})();
+</script>
+{% endif %}
+{% endmacro %}

@@ -5,6 +5,7 @@
 {% from "_viewer.html" import viewer_tools %}
 {% from "_extracted.html" import extracted_card with context %}
 {% from "_context_knew.html" import knew_card with context %}
+{% from "_data_confirm.html" import dc_button, dc_card, dc_modal with context %}
 {% block title %}{{ (s.read or {}).get('fields', {}).get('full_name') or s.id }} - Screening case{% endblock %}
 
 {% block content %}
@@ -46,6 +47,7 @@
 
     <div class="rail-section rail-actions">
         {% include "_photo_request.html" %}{% include "_rejection.html" %}{% include "_process_actions.html" %}{% include "_name_request.html" %}{% include "_masking.html" %}
+        {{ dc_button(s) }}
         {% if not closed and ns.open %}
         <a class="btn btn-primary btn-sm btn-block" id="review-btn" href="{{ url_for('scan_alerts', scan_id=s.id) }}" title="The {{ wl }} hits: the AI's assessment, and the alert outcome">Review</a>
         {% else %}
@@ -213,6 +215,7 @@
             {% include "_poa_card.html" %}
             {% include "_payouts.html" %}
         </div>
+        {{ dc_card(s) }}
     </div>
 
     {# ── Documents: the uploaded image, what was read off it, the checks ── #}
@@ -414,6 +417,7 @@
 </div>
 <div class="modal-foot"><span class="spacer"></span><button type="button" class="btn btn-outline btn-sm" onclick="closeModal('extract-modal')">Close</button></div>
 {{ modal_close() }}
+{{ dc_modal(s) }}
 {% endblock %}
 
 {% block extra_js %}

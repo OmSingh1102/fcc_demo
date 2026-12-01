@@ -13,6 +13,7 @@ QC, Routing) · Analytics · Demo affordances · Main.
 """
 import base64
 import binascii
+import copy
 import hashlib
 import hmac
 import json
@@ -47,7 +48,7 @@ from fincrime.analytics.queues import QueueConsole
 from fincrime.analytics.routing_console import RoutingConsole
 from fincrime.analytics.trackers import TrackerConsole, to_csv
 from fincrime.analytics.work import WorkConsole
-from fincrime import (across, ai_qa, auto_reject, benchmark, client_docs, context as context_layer, context_api, context_proof, decision_rules, kyb,
+from fincrime import (across, ai_qa, auto_reject, benchmark, client_docs, context as context_layer, context_api, context_proof, data_confirm, decision_rules, kyb,
                       outbound, context_eval, decision_model, escalation, hit_rules, id_screening, lessons, masking, name_request, payout,
                       photo_request, places, poa, sop_parts, today_vs_tool, upload_eval, watchlist)
 from fincrime.data import vocab
@@ -2261,22 +2262,24 @@ def _screen_resume():
             _idv_start(rec["id"])
 
 
-def _screen_search(rec):
+def _screen_search(rec, settings=None):
     """The World-Check search for the person the ID names (hits confirmed
-    before keep their confirmation)."""
+    before keep their confirmation); `settings`: Settings, or a copy that
+    screens elsewhere (_free_settings)."""
+    settings = settings or SCREEN_SETTINGS
     who = id_screening.person(rec.get("read"))
     given = ((rec.get("screening") or {}).get("person") or {}).get("full_name_given")
     if given:                                       # the full name the customer gave when asked (fincrime/name_request)
         who["full_name_given"] = given
-    hits, source, error, csid, aml = id_screening.search(who, SCREEN_SETTINGS, rec.get("id", ""))
+    hits, source, error, csid, aml = id_screening.search(who, settings, rec.get("id", ""))
     before = {h["uid"]: h for h in (rec.get("screening") or {}).get("hits") or []}
     for h in hits:
         if before.get(h["uid"], {}).get("resolution"):
             h.update(ai=before[h["uid"]].get("ai"), resolution=before[h["uid"]]["resolution"])
-    rec["screening"] = {"person": who, "source": source, "source_label": id_screening.source_label(SCREEN_SETTINGS),
+    rec["screening"] = {"person": who, "source": source, "source_label": id_screening.source_label(settings),
                         "at": dates.now_str(), "hits": hits, "error": error, "case_system_id": csid, "aml": aml,
                         "searched": {k: who[k] for k in ("name", "dob", "sex", "nationality")},
-                        "candidates": id_screening.candidates(who, SCREEN_SETTINGS, hits, source)}
+                        "candidates": id_screening.candidates(who, settings, hits, source)}
 
 
 @app.route("/scan", methods=["GET", "POST"])
@@ -3883,6 +3886,91 @@ def scan_misread(scan_id):
     return back
 
 
+def _free_settings():
+    """Settings for a search that costs nothing: a correction never screens on Didit AML (the stand-in instead)."""
+    return dict(SCREEN_SETTINGS, screening_source="stand-in") if id_screening.source(SCREEN_SETTINGS) == "didit_aml" else SCREEN_SETTINGS
+
+
+def _recheck(rec):
+    """The checks run again on a corrected read; the rows other steps added (across applications, the proof of
+    address) kept."""
+    new = id_scan.checks(rec["read"], min_age=SCREEN_SETTINGS["min_age"], rules=SCREEN_SETTINGS.get("check_rules"))
+    labels = {c["label"] for c in new}
+    rec["checks"] = new + [c for c in rec.get("checks") or [] if c.get("label") not in labels]
+    rec["verdict"] = id_scan.verdict(rec)
+
+
+@app.route("/scan/<scan_id>/data-confirm", methods=["POST"])
+def scan_data_confirm(scan_id):
+    """Data Confirm (fincrime/data_confirm): the analyst confirms the name, the
+    birthday and the nationality the AI read, correcting what it read wrong
+    (the checks run again, the person is screened again on the free list,
+    never Didit, and each correction goes to the QC lead as a lesson); or
+    sends the case back for a new photo, escalates it, or asks the customer
+    for information, and records the answer."""
+    _scan(scan_id)
+    f, actor, at = request.form, _actor(), dates.now_str()
+    action = f.get("action", "confirm")
+    back = redirect(url_for("scan_result", scan_id=scan_id))
+    done = {}
+
+    def change(rec):
+        if action == "confirm":
+            before = copy.deepcopy(rec)
+            values = {k: f.get(k, "") for k, _ in data_confirm.FIELDS}
+            confirmed = {k for k, _ in data_confirm.FIELDS if f.get("confirmed_" + k)}
+            found = data_confirm.confirm(rec, values, confirmed, f.get("summary", ""), actor, at)
+            done.update(found=found, before=before)
+            if found:
+                _recheck(rec)
+                if data_confirm.rescreen(found) and id_screening.is_id(rec.get("read")):
+                    _screen_search(rec, _free_settings())
+                    done["screened"] = rec["screening"].get("source_label", "")
+        elif action == "resubmit":
+            data_confirm.resubmit(rec, f.getlist("problems"), f.get("note", ""), actor, at)
+        elif action == "escalate":
+            done["escalation"] = data_confirm.escalate(rec, f.get("note", ""), actor, at)
+        elif action == "rfi":
+            data_confirm.rfi(rec, f.get("question", ""), actor, at)
+        elif action == "rfi_answer":
+            data_confirm.rfi_answer(rec, f.get("answer", ""), actor, at)
+        elif action == "rfi_withdraw":
+            data_confirm.rfi_withdraw(rec, actor, at)
+        else:
+            raise ValueError("Unknown action.")
+
+    try:
+        _screen_update(scan_id, change)
+    except ValueError as exc:
+        flash(str(exc), "error")
+        return back
+    if action == "confirm":
+        found, sent = done["found"], []
+        with _LESSON_LOCK:                          # each correction is a lesson for the QC lead, as a misread report is
+            for c in found:
+                lesson = lessons.from_read(done["before"], actor, at, lessons.next_seq(_lessons()), c["field"], c["now"],
+                                           f.get("summary", ""))
+                _save(lessons.KIND, lesson)
+                sent.append(lesson["id"])
+        if not found:
+            flash("Data confirmed as the AI read it.", "success")
+        else:
+            words = "; ".join(f"{c['label']}: “{c['ai'] or 'nothing'}” → “{c['now']}”" for c in found)
+            flash(f"Data confirmed with {len(found)} correction{'s' if len(found) != 1 else ''} ({words}). The checks ran again"
+                  + (f"; the person was screened again on the {done['screened'].split(':')[0].split(' (')[0]} (a correction never "
+                     "uses Didit)" if done.get("screened") else "")
+                  + f". Sent to the QC lead as lesson{'s' if len(sent) != 1 else ''} {', '.join(sent)}.", "success")
+            if done.get("screened"):
+                _screen_queue(scan_id, why="data confirm")
+    else:
+        flash({"resubmit": "Sent back to the customer for a new photo, in the knowledge's words.",
+               "escalate": f"Escalated to the escalation PIC ({escalation._levels_words((done.get('escalation') or {}).get('levels'))}).",
+               "rfi": "The customer is asked for information: the case waits on the answer.",
+               "rfi_answer": "The customer's answer is on the case: it is back with a person.",
+               "rfi_withdraw": "The request for information is withdrawn: the case goes on without the answer."}[action], "success")
+    return back
+
+
 # ─── The learning loop: analysts' corrections, to the QC lead (fincrime/lessons) ───
 _LESSON_LOCK = threading.Lock()
 
@@ -4050,6 +4138,8 @@ def _context_load():
 app.jinja_env.globals["context_titles"] = context_layer.titles       # a case's matched entries, by title
 app.jinja_env.filters["merge_same"] = context_layer.merge_same      # "What the AI knew": entries that did the same thing, one card
 app.jinja_env.globals["workflow_shown"] = lambda: WORKFLOW_SHOWN     # off: the workflow screens open Try it
+app.jinja_env.globals.update(dc_why=data_confirm.can_confirm, dc_fields=data_confirm.FIELDS,   # Data Confirm on the case page
+                             dc_problems=data_confirm.RESUBMIT_PROBLEMS, dc_rfi_waiting=data_confirm.rfi_waiting)
 
 
 def _extracted(rec):
