@@ -2286,7 +2286,7 @@ def scan_id():
                                counts={k: sum(1 for s in scans if kind(s) == k) for k in ("open", "customer", "auto", "rejected", "closed")} | {"all": len(scans)},
                                auto_on=SCREEN_SETTINGS.get("auto_verify"), watched=sum(1 for s in scans if _watched(s)),
                                source=id_screening.source_label(SCREEN_SETTINGS), outcome=id_screening.outcome,
-                               samples=samples.shown(), sample_cost=_sample_cost())
+                               samples=samples.shown(), sample_cost=_sample_cost(), poa_required=poa.rules()["poa_required"])
     to_app = request.form.get("next") == "application"     # the import on Cases: the case opens as an application
     home = url_for("scan_id")
     sample = samples.get(request.form.get("sample", ""))
@@ -2298,6 +2298,15 @@ def scan_id():
             flash("Choose a photo or scan of the ID document, or pick a sample ID.", "error")
             return redirect(home)
         data, name = f.read(), f.filename
+    # the proof of address sent with the application, as the client's system sends it: a file, or for a sample
+    # ID its drawn recent bill (fincrime/poa)
+    proof = request.files.get("poa")
+    if sample and request.form.get("poa_sample") in poa.SAMPLE_KINDS:
+        proof_data, proof_name = poa.sample_png(sample, request.form["poa_sample"]), f"sample-poa-{request.form['poa_sample']}.png"
+    elif proof and proof.filename:
+        proof_data, proof_name = proof.read(), proof.filename
+    else:
+        proof_data, proof_name = None, ""
     reader = OCR_READER["id"] if request.form.get("via") == "ocr" else (request.form.get("model") or None)
     ok, record = _run_action(_new_scan, data, name, reader, _actor(), sample=sample)
     if not ok:
@@ -2305,7 +2314,27 @@ def scan_id():
     for message in (record.get("fallback"), record["error"], (record.get("screening") or {}).get("error")):
         if message:
             flash(message, "error")
+    if proof_data:
+        said = _application_poa(record["id"], proof_data, proof_name, _actor())
+        if said:
+            flash(*said)
     return redirect(url_for("application_case" if to_app else "scan_result", scan_id=record["id"]))
+
+
+def _application_poa(scan_id, data, name, actor):
+    """The proof of address that came with the application, read once the ID
+    is: (words, category) to flash, or None when the case needs none."""
+    rec = _scan_or_none(scan_id)
+    if not rec or not poa.waiting(rec):
+        return None                                 # closed (rejected) already, not an ID, or the rules ask for none
+    if not _takes_poa(rec):
+        return ("The proof of address was not read yet: the case waits on a new photo of the ID first. "
+                "Send it on the case page once the ID is in.", "error")
+    try:
+        words, accepted = _receive_poa(scan_id, data, name, actor)
+    except WorkflowError as exc:
+        return (str(exc), "error")
+    return (words, "success" if accepted else "error")
 
 
 # ─── KYB (fincrime/kyb): a business onboarded on its register extract, its owners identified ───
@@ -2964,26 +2993,32 @@ def _api_error(status, message):
 @app.route("/api/v1/cases", methods=["GET", "POST"])
 def api_cases():
     """POST an ID image (multipart `image`, or JSON `image_base64`), with an
-    optional `reference` (the client's own ID for the customer) and `model`:
-    the case as /api/v1/cases/<id> returns it, 201. GET: the cases, or those
-    of one `reference`."""
+    optional `reference` (the client's own ID for the customer), `model`, and
+    the proof of address sent with the application (multipart `poa`, or JSON
+    `poa_base64`): the case as /api/v1/cases/<id> returns it, 201. GET: the
+    cases, or those of one `reference`."""
     key = _intake_key()
     if not key:
         return _api_error(401, "A valid intake API key is required: the X-API-Key header, or Authorization: Bearer.")
     if request.method == "GET":
         ref = request.args.get("reference", "")
         return jsonify({"cases": [_scan_export(r) for r in _scans() if not ref or r.get("reference") == ref][:100]})
+    proof, proof_name = None, ""
     if request.files.get("image"):
         f = request.files["image"]
         data, name = f.read(), f.filename or "id"
         reference, reader = request.form.get("reference", ""), request.form.get("model", "")
+        if request.files.get("poa"):
+            proof, proof_name = request.files["poa"].read(), request.files["poa"].filename or "proof of address"
     else:
         body = request.get_json(silent=True) or {}
         try:
             data = base64.b64decode(body.get("image_base64") or "", validate=True)
+            proof = base64.b64decode(body.get("poa_base64") or "", validate=True) or None
         except (binascii.Error, ValueError):
-            return _api_error(400, "image_base64 is not base64.")
+            return _api_error(400, "image_base64 or poa_base64 is not base64.")
         name, reference, reader = str(body.get("filename") or "id.jpg"), str(body.get("reference") or ""), str(body.get("model") or "")
+        proof_name = str(body.get("poa_filename") or "proof-of-address.jpg")
     if not data:
         return _api_error(400, "Send the ID image: a multipart field `image`, or `image_base64` in a JSON body.")
     if reader and reader not in {m["id"] for m in _readers()}:
@@ -2992,6 +3027,8 @@ def api_cases():
         rec = _new_scan(data, name, reader or None, f"Intake API ({key['name']})", reference)
     except WorkflowError as exc:
         return _api_error(400, str(exc))
+    if proof:                                       # read once the ID is; the case says how it went (its poa)
+        _application_poa(rec["id"], proof, proof_name, f"Intake API ({key['name']})")
     key["last_used"] = dates.now_str()
     _save("settings", SCREEN_SETTINGS)
     return jsonify(_scan_export(_scan(rec["id"]))), 201, {"Location": url_for("api_case", scan_id=rec["id"])}
@@ -3523,16 +3560,52 @@ def scan_edd(scan_id):
     return redirect(_case_back(scan_id))
 
 
+def _takes_poa(rec):
+    """Does the case take a proof of address now? Not when it is closed, with
+    the PIC, waiting on a new photo of the ID, not an ID, or has one accepted."""
+    return not (rec.get("status") == "closed" or escalation.open_escalation(rec) or photo_request.waiting(rec)
+                or not id_screening.is_id(rec.get("read")) or poa.accepted(rec))
+
+
+def _receive_poa(scan_id, data, name, actor):
+    """The customer's proof of address on a case, sent with the application
+    (as the client's system sends it) or later on the case page: read by the
+    AI, held by code to the context layer's Proof of address, then accepted,
+    asked again, or escalated (fincrime/poa). Returns the flash words and
+    whether it was accepted. WorkflowError when the image is unusable."""
+    rec = _scan(scan_id)
+    jpeg, _info = uploads.prepare(data, "The proof of address")
+    reader = (rec.get("model") or {}).get("model")
+    got, used, error = poa.read(jpeg, reader if reader in {m["id"] for m in id_scan.models(SCREEN_SETTINGS.get("models"))}
+                                else SCREEN_SETTINGS["reader_model"], SCREEN_SETTINGS.get("models"), rec)
+    image = uploads.store("scans", scan_id + "-poa", jpeg)
+    at, outcome = dates.now_str(), []
+
+    def apply(r):
+        entry = poa.record(r, got, used, error, image, name, actor, at)
+        outcome.append(entry["outcome"])
+        if entry["outcome"] == "accepted":
+            id_screening.finish(r, SCREEN_SETTINGS)
+        elif entry["outcome"] in ("fraud", "escalate"):
+            escalation.escalate(r, "fraud" if entry["outcome"] == "fraud" else "restricted", poa.reasons(entry), at,
+                                cite=entry.get("rules") if entry["outcome"] == "escalate" else None)
+    rec = _screen_update(scan_id, apply)
+    said = {"accepted": "Proof of address accepted." + (f" The case closed as {rec['closed']['outcome']}." if rec.get("status") == "closed" else ""),
+            "resubmit": "Proof of address not accepted: the customer is asked for another (" + "; ".join((rec.get("poa") or {}).get("problems") or []) + ").",
+            "escalate": "The ID and the proof of address are both from a restricted country: escalated to the PIC.",
+            "fraud": "The proof of address shows signs of editing: escalated to the PIC as a suspected fake.",
+            "error": error or "The proof of address was not read."}
+    done = outcome[0] if outcome else "error"
+    return said.get(done, said["error"]), done == "accepted"
+
+
 @app.route("/scan/<scan_id>/poa", methods=["POST"])
 def scan_poa(scan_id):
-    """The customer's proof of address (the case page stands in for the
-    customer; the client's system would send it): read by the AI, held by
-    code to the context layer's Proof of address, then accepted, asked again,
-    or escalated (fincrime/poa)."""
+    """The customer's proof of address, sent later (the case page stands in
+    for the customer; the client's system sends it with the application)."""
     rec = _scan(scan_id)
     back = _case_back(scan_id)
-    if rec.get("status") == "closed" or escalation.open_escalation(rec) or photo_request.waiting(rec) \
-            or not id_screening.is_id(rec.get("read")) or poa.accepted(rec):
+    if not _takes_poa(rec):
         flash("This case takes no proof of address now: it is closed, with the PIC, waiting on a new photo of the ID, "
               "or has one accepted.", "error")
         return redirect(back)
@@ -3549,31 +3622,9 @@ def scan_poa(scan_id):
             flash("Choose the customer's proof of address.", "error")
             return redirect(back)
         data, name = f.read(), f.filename
-    ok, prepared = _run_action(uploads.prepare, data, "The proof of address")
-    if not ok:
-        return redirect(back)
-    jpeg, _info = prepared
-    reader = (rec.get("model") or {}).get("model")
-    got, used, error = poa.read(jpeg, reader if reader in {m["id"] for m in id_scan.models(SCREEN_SETTINGS.get("models"))}
-                                else SCREEN_SETTINGS["reader_model"], SCREEN_SETTINGS.get("models"), rec)
-    image = uploads.store("scans", scan_id + "-poa", jpeg)
-    at, outcome = dates.now_str(), []
-
-    def apply(r):
-        entry = poa.record(r, got, used, error, image, name, _actor(), at)
-        outcome.append(entry["outcome"])
-        if entry["outcome"] == "accepted":
-            id_screening.finish(r, SCREEN_SETTINGS)
-        elif entry["outcome"] in ("fraud", "escalate"):
-            escalation.escalate(r, "fraud" if entry["outcome"] == "fraud" else "restricted", poa.reasons(entry), at,
-                                cite=entry.get("rules") if entry["outcome"] == "escalate" else None)
-    rec = _screen_update(scan_id, apply)
-    said = {"accepted": "Proof of address accepted." + (f" The case closed as {rec['closed']['outcome']}." if rec.get("status") == "closed" else ""),
-            "resubmit": "Proof of address not accepted: the customer is asked for another (" + "; ".join((rec.get("poa") or {}).get("problems") or []) + ").",
-            "escalate": "The ID and the proof of address are both from a restricted country: escalated to the PIC.",
-            "fraud": "The proof of address shows signs of editing: escalated to the PIC as a suspected fake.",
-            "error": error or "The proof of address was not read."}
-    flash(said.get(outcome[0] if outcome else "error"), "success" if outcome and outcome[0] == "accepted" else "error")
+    ok, got = _run_action(_receive_poa, scan_id, data, name, _actor())
+    if ok:
+        flash(got[0], "success" if got[1] else "error")
     return redirect(back)
 
 
@@ -3646,6 +3697,8 @@ def _process_stage(rec):
         return {"label": "Waiting on the full name", "tone": "blue",
                 "title": "The customer was asked for their full name: shorter than a listed name"}
     if poa.waiting(rec) and not photo_request.waiting(rec):
+        if (id_screening.case_summary(rec, SCREEN_SETTINGS) or {}).get("label") == "Needs a person":
+            return None                             # a person has work first: the list says so, the proof of address under it
         asked = (rec.get("poa") or {}).get("outcome") == "resubmit"
         return {"label": "Proof of address asked again" if asked else "Waiting on proof of address", "tone": "blue",
                 "title": "; ".join((rec.get("poa") or {}).get("problems") or []) if asked else "no case closes without one"}
@@ -3653,6 +3706,7 @@ def _process_stage(rec):
 
 
 app.jinja_env.globals.update(process_stage=_process_stage, sla_of=escalation.sla, poa_samples=poa.SAMPLE_KINDS,
+                             poa_waiting=poa.waiting, takes_poa=_takes_poa,
                              fraud_to_pic=lambda: escalation.escalates_fraud(None),
                              fraud_typologies=escalation.TYPOLOGIES, skopenow_compare=escalation.SKOPENOW_COMPARE,
                              qc_errors=escalation.QC_ERRORS, qc_picked=escalation.qc_picked, my_levels=_levels,
@@ -3841,6 +3895,9 @@ def _scan_export(rec):
             # the customer's full name asked for (its message is what to show them), and the payouts checked
             "waiting_on_full_name": name_request.waiting(rec), "name_request": rec.get("name_request"),
             "payouts": rec.get("payouts") or [], "places": places.case_places(rec),
+            # the proof of address (fincrime/poa): what came of it, and the message for the customer when another is asked for
+            "waiting_on_proof_of_address": poa.waiting(rec),
+            "proof_of_address": rec.get("poa") and {k: rec["poa"].get(k) for k in ("outcome", "problems", "message", "at", "error")},
             "sample": (rec.get("sample") or {}).get("id", "")}
     return body
 

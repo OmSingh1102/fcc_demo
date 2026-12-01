@@ -2,7 +2,7 @@
    address it was held to, and, while the case takes one, the customer's reply sent from here (a file, or
    for a sample ID a drawn bill: recent, old, or issued in a restricted country). `back`: the page to return to. #}
 {% set pe = s.poa or {} %}
-{% set wanted = process_stage(s) and process_stage(s).label in ('Waiting on proof of address', 'Proof of address asked again') %}
+{% set wanted = poa_waiting(s) and takes_poa(s) %}
 {% if pe or wanted %}
 <div class="card" id="poa-card" style="grid-column: span 2">
     <div class="card-head"><div class="card-title">Proof of address</div>
@@ -26,7 +26,7 @@
         </div>
         {% if pe.outcome == 'resubmit' and pe.message %}<div class="tiny muted mt-8">What the customer is told:</div><blockquote class="photo-msg" id="poa-message">{{ pe.message }}</blockquote>{% endif %}
         {% if wanted %}
-        <div class="tiny muted mt-8">Here the demo sends the customer's proof of address; a live client's system sends it with the application. Reading it is one AI read.</div>
+        <div class="tiny muted mt-8">It normally comes with the application (on Cases, or the intake API's <code>poa</code>); here the demo sends it later, as the customer would. Reading it is one AI read.</div>
         {% if s.sample %}
         <form method="post" action="{{ url_for('scan_poa', scan_id=s.id) }}" class="mt-8" id="poa-samples">
             {% if back %}<input type="hidden" name="back" value="{{ back }}">{% endif %}

@@ -10,6 +10,7 @@ the readers and the AI are stood in for.
 
 Run:  .venv\\Scripts\\python.exe -m unittest -v tests.test_client_process
 """
+import io
 import os
 import sys
 import tempfile
@@ -217,7 +218,8 @@ class FlowTests(unittest.TestCase):
         for rec in StateStore.records("scan"):
             StateStore.delete("scan", [rec["id"]])
         fcc.SCREEN_SETTINGS.clear()
-        fcc.SCREEN_SETTINGS.update(id_screening.default_settings(), auto_verify=True, auto_needs_idv=False)
+        fcc.SCREEN_SETTINGS.update(id_screening.default_settings(), auto_verify=True, auto_needs_idv=False,
+                                   auto_qc_pct=0)           # no QC sample: which case is one depends on its ID
         self.reads = []
 
     def client(self, who="amara.iyer"):
@@ -290,6 +292,61 @@ class FlowTests(unittest.TestCase):
         self.assertTrue(rec["closed"]["auto"])
         self.assertEqual(len(rec["poa"]["history"]), 1)
         self.assertEqual(c.get(f"/scan/{sid}/poa/image").status_code, 200)
+
+    def test_the_proof_of_address_comes_with_the_application(self):
+        c = self.client()
+        page = c.get("/scan").data.decode("utf-8")
+        for needle in ('id="scan-poa"', 'id="sample-poa" checked', 'name="poa_sample" value="recent"'):
+            self.assertIn(needle, page)
+        self.reads = [us_read()]                            # a sample with its drawn recent bill: read, accepted, closed
+        with mock.patch.object(id_scan, "scan", self.scan), mock.patch.object(id_screening, "decide", self.decide), \
+                mock.patch.object(poa, "read", return_value=(a_bill(), {"model": "m", "label": "Model", "cost": 0.02}, "")):
+            r = c.post("/scan", data={"sample": "clean-passport", "model": "gemini-2.5-flash", "via": "ai", "poa_sample": "recent"},
+                       follow_redirects=True)
+        self.assertIn("Proof of address accepted. The case closed as No match", r.data.decode("utf-8"))
+        rec = next(s for s in StateStore.records("scan"))
+        self.assertEqual((rec["status"], rec["poa"]["outcome"], rec["poa"]["file"]), ("closed", "accepted", "sample-poa-recent.png"))
+        self.assertTrue(rec["closed"]["auto"])
+        StateStore.delete("scan", [rec["id"]])
+        from fincrime.documents import samples
+        self.reads = [us_read()]                            # an upload with the customer's file: the same
+        with mock.patch.object(id_scan, "scan", self.scan), mock.patch.object(id_screening, "decide", self.decide), \
+                mock.patch.object(poa, "read", return_value=(a_bill(), {"model": "m", "label": "Model", "cost": 0.02}, "")):
+            c.post("/scan", data={"image": (io.BytesIO(samples.png("clean-passport")), "id.png"), "model": "gemini-2.5-flash", "via": "ai",
+                                  "poa": (io.BytesIO(samples.png("clean-passport")), "bill.png")}, content_type="multipart/form-data")
+        rec = next(s for s in StateStore.records("scan"))
+        self.assertEqual((rec["status"], rec["poa"]["file"]), ("closed", "bill.png"))
+
+    def test_the_intake_api_takes_the_proof_of_address(self):
+        import base64
+        import hashlib
+        from fincrime.documents import samples
+        fcc.SCREEN_SETTINGS["intake_keys"] = [{"id": "K1", "name": "test", "hash": hashlib.sha256(b"secret-key").hexdigest()}]
+        self.reads = [us_read()]
+        png = base64.b64encode(samples.png("clean-passport")).decode()
+        with mock.patch.object(id_scan, "scan", self.scan), mock.patch.object(id_screening, "decide", self.decide), \
+                mock.patch.object(poa, "read", return_value=(a_bill(issued_on="2025-01-01"), {"model": "m", "label": "M", "cost": 0.02}, "")):
+            r = fcc.app.test_client().post("/api/v1/cases", json={"image_base64": png, "poa_base64": png},
+                                           headers={"X-API-Key": "secret-key"})
+        self.assertEqual(r.status_code, 201)
+        body = r.get_json()
+        self.assertEqual((body["status"], body["proof_of_address"]["outcome"], body["waiting_on_proof_of_address"]), ("open", "resubmit", True))
+        self.assertTrue(body["proof_of_address"]["message"])            # what to show the customer
+        bad = fcc.app.test_client().post("/api/v1/cases", json={"image_base64": png, "poa_base64": "%%"}, headers={"X-API-Key": "secret-key"})
+        self.assertEqual(bad.status_code, 400)
+
+    def test_the_list_says_needs_an_analyst_before_the_proof_of_address(self):
+        c = self.client()
+        read = us_read(fields={"full_name": "VERONICA TERESA CRUZ", "surname": "CRUZ", "given_names": "VERONICA TERESA",
+                               "date_of_birth": "1960-05-02", "document_number": "X31957740", "sex": "F"})
+        sid = self.upload(c, "pep-match", read)             # a hit for an analyst, and no proof of address yet
+        self.assertTrue(fcc._scan(sid)["screening"]["hits"])
+        self.assertIsNone(fcc._process_stage(fcc._scan(sid)))
+        listed = c.get("/scan").data.decode("utf-8")
+        self.assertIn("Needs an analyst", listed)
+        self.assertIn("proof of address still to come", listed)
+        self.assertNotIn("Waiting on proof of address", listed)
+        self.assertIn('id="poa-samples"', c.get(f"/scan/{sid}").data.decode("utf-8"))   # it can still be sent on the case page
 
     def test_a_pep_match_goes_through_skopenow_and_edd(self):
         c = self.client()

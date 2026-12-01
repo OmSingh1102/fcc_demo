@@ -43,6 +43,10 @@
                 <span class="small muted">or drop it here</span>
                 <input type="file" id="scan-file" name="image" accept="image/jpeg,image/png,image/webp" required>
             </label>
+            {% if poa_required %}
+            <label class="small mt-8" style="display:block" for="scan-poa">Proof of address <span class="tiny muted">optional · sent with the application, as the client's system sends it; read after the ID (one more AI read)</span>
+                <input type="file" id="scan-poa" name="poa" accept="image/jpeg,image/png,image/webp" class="input input-sm" style="width:100%;margin-top:4px"></label>
+            {% endif %}
             <div class="ap-opts">
                 <select name="model" id="scan-model" class="input input-sm" title="The AI model that reads the document"{% if not model_ready %} disabled{% endif %}>
                     {% for m in models %}<option value="{{ m.id }}"{% if m.id == default_model %} selected{% endif %}>{{ m.label }} · {% if m.price %}${{ m.price[0] }} / ${{ m.price[1] }} per M tokens{% else %}${{ m.per_page }} a page (Azure){% endif %}</option>{% endfor %}
@@ -53,11 +57,15 @@
         </form>
         <div id="scan-samples">
             <div class="small strong mb-8">Or a sample ID <span class="muted" style="font-weight:400">· {{ samples|length }} sample IDs: no customer's ID needed</span></div>
+            {% if poa_required %}
+            <label class="small mb-8" style="display:flex;gap:6px;align-items:center" title="Unticked, the case waits for the proof of address, sent later on the case page"><input type="checkbox" id="sample-poa" checked> With a proof of address: a drawn recent bill at the ID's address (one more AI read)</label>
+            {% endif %}
             <div class="ap-samples">
                 {% for x in samples %}
                 <form method="post" action="{{ url_for('scan_id') }}" class="scan-read sample-form">
                     <input type="hidden" name="next" value="application"><input type="hidden" name="via" value="ai">
                     <input type="hidden" name="sample" value="{{ x.id }}"><input type="hidden" name="model" value="{{ default_model }}" class="sample-model">
+                    {% if poa_required %}<input type="hidden" name="poa_sample" value="recent" class="sample-poa">{% endif %}
                     {# the picture only: nothing on the tile says what the sample should do #}
                     <button type="submit" class="sample-tile" id="sample-{{ x.id }}" title="Read sample ID {{ loop.index }} with AI"{% if not model_ready %} disabled{% endif %}>
                         <img src="{{ url_for('scan_sample_photo' if x.image else 'scan_sample_image', sample_id=x.id) }}" alt="Sample ID {{ loop.index }}" loading="lazy"></button>
@@ -110,7 +118,7 @@
                 {% elif process_stage(s) %}{% set st = process_stage(s) %}<span class="badge {{ st.tone }}" title="{{ st.title }}">{{ st.label }}</span>{% set c = sla_of(s) %}{% if c %}<div class="tiny {{ 'rose-text' if c.breached else 'muted' }}">{{ c.text }}</div>{% endif %}
                 {% elif (s.photo_request or {}).status == 'waiting' %}<span class="badge blue" title="{{ s.photo_request.message }}">Waiting on the customer</span><div class="tiny muted">the AI asked for a new photo</div>
                 {% elif s.qc_sample %}<span class="badge amber" title="The AI screening rule would have closed it; kept for an analyst as a QC sample">QC sample</span>
-                {% else %}<span class="badge slate">Needs an analyst</span>{% set c = sla_of(s) %}{% if c %}<div class="tiny {{ 'rose-text' if c.breached else 'muted' }}" title="{{ c.label }}, due {{ c.due[:16] }}">{{ c.text }}</div>{% endif %}{% endif %}</td>
+                {% else %}<span class="badge slate">Needs an analyst</span>{% if poa_waiting(s) %}<div class="tiny muted" title="No case closes without one">proof of address still to come</div>{% endif %}{% set c = sla_of(s) %}{% if c %}<div class="tiny {{ 'rose-text' if c.breached else 'muted' }}" title="{{ c.label }}, due {{ c.due[:16] }}">{{ c.text }}</div>{% endif %}{% endif %}</td>
             <td><a class="btn btn-outline btn-xs nowrap" href="{{ url_for('scan_result', scan_id=s.id) }}" target="_blank" rel="noopener" title="Opens in a new tab">Details<span class="ext-ic">{{ icon('external-link') }}</span></a></td></tr>
         {% endfor %}</tbody>
     </table>
@@ -138,6 +146,8 @@
             sent = true;
             var chosen = document.getElementById('scan-model'), model = form.querySelector('.sample-model');
             if (model && chosen && chosen.value) model.value = chosen.value;
+            var withPoa = document.getElementById('sample-poa'), bill = form.querySelector('.sample-poa');
+            if (bill && withPoa) bill.value = withPoa.checked ? 'recent' : '';
             card.classList.add('reading');
             var b = ev.submitter;
             if (b && b.id) b.textContent = 'Reading…';
