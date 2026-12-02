@@ -1,9 +1,10 @@
 ---
 title: US addresses
 kind: addresses
-countries: USA
+countries: USA, GUM, VIR, ASM, MNP
 used_by: decision
 ---
+- Guam, the US Virgin Islands, American Samoa and the Northern Mariana Islands use US ZIP codes and the postal service's codes in place of a state (GU, VI, AS, MP).
 - The postal service's abbreviations are the same address: Street / St, Avenue / Ave, Apartment / Apt / #, Suite / Ste, North / N.
 - ZIP codes are 5 digits, or ZIP+4 (12345-6789): the four extra digits do not make another address.
 - Military mail: APO, FPO or DPO with the state code AA, AE or AP (PSC 123 Box 4567, APO AE 09021) is a service member's address abroad, which US customer identification rules accept.

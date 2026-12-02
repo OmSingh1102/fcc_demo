@@ -604,8 +604,25 @@ headers, nothing stored: each kind of knowledge, what it holds, what ties it
 to a case (the document type and the country the ID gives) and the
 decisions it feeds (reading, the checks, rejecting, asking a new photo,
 comparing applications, deciding hits); then one country at a time, its
-entries and its gaps (France, Germany and Sweden have no names entry yet;
-five countries no addresses entry).
+entries and its gaps.
+
+**Every country** (`context.COUNTRIES`, `context.coverage`). The console
+knows all of ISO 3166-1 (and Kosovo) by name and nationality word, so an
+ID from any country is tied to its country; two-letter codes are left out
+for the countries added after the first 75, as they clash with the
+abbreviations a US address prints. Every inhabited country has one names
+entry and one addresses entry (regional ones: Sub-Saharan African, Central
+and Eastern European, Southeast Asian, Caribbean and Pacific, and so on), and
+any country's ID card, driving licence and residence permit is read under a
+general entry, as any passport is under ICAO 9303. The general entries reject
+on what Settings rejected on before them (expired, printed details that
+differ from the MRZ, an image that is not a photo of the real document; a
+licence, mostly without an MRZ, on the first and last), so nothing changed
+for those documents except that the case now cites the entry. A
+country's own document entry (number format, validity) is still what makes
+the checks hold its documents to rules: nine countries have them, and the
+client's list of where its customers come from says which to add next.
+Public conventions, written for the demo; not yet reviewed by compliance.
 
 **Seen in another application** (`fincrime/across.py`, the context entry
 `across-applications`). A vendor checks one ID at a time; the console holds

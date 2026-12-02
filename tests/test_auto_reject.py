@@ -56,8 +56,11 @@ class RuleTests(unittest.TestCase):
                                                                      "Swedish passport"))
         self.assertEqual(len(auto_reject.found(a_case(expired()), dict(s, auto_reject_on=["under_age"]))), 1)
         # a type the context layer has no entry for follows Settings' general rule
-        permit = expired(document_type="Residence permit")
+        permit = expired(document_type="Other identity document")
         self.assertEqual(auto_reject.rules_for(a_case(permit), s)[1], {"settings": True})
+        # any country's residence permit: the general entry says, as Settings did before it
+        any_permit = auto_reject.rules_for(a_case(expired(document_type="Residence permit")), dict(s, auto_reject_on=["under_age"]))
+        self.assertEqual((any_permit[0], any_permit[1]["entry"]), (["expired", "mrz_differs", "image_signs"], "residence-permit-any"))
         self.assertEqual(auto_reject.found(a_case(permit), dict(s, auto_reject_on=["under_age"])), [])
         # an Aadhaar card's entry rejects on the image only: it has no expiry to reject on
         aadhaar = a_case(a_read(document_type="Aadhaar card", issuing_country="India"))

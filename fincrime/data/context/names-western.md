@@ -1,7 +1,7 @@
 ---
 title: English-speaking countries' names
 kind: names
-countries: USA, GBR, CAN, AUS, NZL, IRL
+countries: USA, GBR, CAN, AUS, NZL, IRL, JAM, TTO, BHS, BRB, BLZ, GUY, ATG, DMA, GRD, KNA, LCA, VCT, BMU, CYM, VGB, VIR, TCA, AIA, MSR, FLK, SHN, GIB, IMN, JEY, GGY, PCN, NFK
 used_by: decision
 ---
 - Given name(s), then the surname; a record may drop middle names or keep only their initial (Sarah L. Murphy).

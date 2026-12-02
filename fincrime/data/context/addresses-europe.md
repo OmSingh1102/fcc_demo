@@ -1,7 +1,7 @@
 ---
 title: French, German, Swedish and Dutch addresses
 kind: addresses
-countries: FRA, DEU, SWE, NLD
+countries: FRA, DEU, SWE, NLD, GUF, GLP, MTQ, REU, MYT, SPM, BLM, MAF, NCL, PYF, WLF
 used_by: decision
 ---
 Source: public postal conventions, written for the demo; not yet reviewed by compliance.
@@ -10,4 +10,5 @@ Source: public postal conventions, written for the demo; not yet reviewed by com
 - France: the number before the street (12 rue de la Paix), with "bis" or "ter" for a second or third house on one number (12 bis); the 5-digit postcode before the town (75002 Paris). CEDEX after the town is a business delivery code, not another place.
 - Sweden: the street, then the number (Storgatan 21); the postcode is 5 digits written with a space after the third (753 31 Uppsala). "c/o" before a name means the person lives at someone else's address, which is common and not a sign of anything.
 - Netherlands: the street, the number and any addition (Keizersgracht 123-H, 45A); the postcode is 4 digits and 2 letters (1015 CJ Amsterdam), and one postcode with a house number is one address.
+- France's overseas departments and territories use French addresses, with 5-digit postcodes starting 97 or 98 (Guadeloupe 971, Réunion 974, Mayotte 976, French Polynesia 987, New Caledonia 988).
 - In all four, a record may give the town in its own language or in English (München / Munich, Göteborg / Gothenburg, Den Haag / The Hague): the same place.

@@ -43,7 +43,7 @@ class ResolveTests(unittest.TestCase):
         self.assertIn("fails its check digit", aadhaar["rules"]["findings"][0])
         self.assertEqual(aadhaar["rejection"]["would_reject"], [])                  # an Aadhaar entry rejects on the image only
         # a type with no entry of its own says so, and Settings' general rule decides
-        permit = context_api.resolve({"document_type": "Residence permit", "issuing_country": "Japan"}, s)
+        permit = context_api.resolve({"document_type": "Other identity document", "issuing_country": "Japan"}, s)
         self.assertIsNone(permit["rules"]["entry"])
         self.assertEqual(permit["rejection"]["decided_by"], {"settings": True})
         for bad, words in (({"document_type": "Library card", "issuing_country": "India"}, "document_type"),

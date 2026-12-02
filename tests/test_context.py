@@ -64,6 +64,28 @@ class EntryTests(unittest.TestCase):
                          (["Aadhaar card", "Passport", "PAN card"], "names-indian", "addresses-ind"))
         self.assertGreater(cov["names_countries"], 40)
 
+    def test_every_country_a_customer_can_come_from_is_covered(self):
+        cov = ctx.coverage()
+        inhabited = [c for c in ctx.COUNTRIES if c not in ctx.UNINHABITED]
+        self.assertGreaterEqual(len(ctx.COUNTRIES), 249)                     # all of ISO 3166-1, and Kosovo
+        self.assertEqual((cov["covered"], cov["missing"]), (len(inhabited), []))
+        for kind in ("names", "addresses"):                                   # one entry of each per country, never two
+            for code in inhabited:
+                self.assertEqual(len([e for e in ctx.entries(kind) if code in e["countries"]]), 1, (kind, code))
+        for doc in ("Passport", "National ID card", "Driving licence", "Residence permit"):
+            found = ctx.document_entries(doc, "Kenya")
+            self.assertEqual([e["countries"] for e in found], [["*"]], doc)
+        self.assertEqual({e["id"] for e in cov["general"]},
+                         {"passport-icao", "national-id-any", "drivers-licence-any", "residence-permit-any"})
+        self.assertEqual([ctx.get(eid)["rejects_on"] for eid in ("national-id-any", "drivers-licence-any", "residence-permit-any")],
+                         [["expired", "mrz_differs", "image_signs"], ["expired", "image_signs"],
+                          ["expired", "mrz_differs", "image_signs"]])                 # what Settings rejected them on before
+        self.assertEqual(ctx.decision_entry(a_read("National ID card", country="France", nationality="FRA"))["id"],
+                         "national-id-fra")                                   # a country's own entry comes first
+        poland = ctx.matched({"document_type": "National ID card", "issuing_country": "Poland", "fields": {"nationality": "Polish"}})
+        self.assertEqual([e["id"] for e in poland], ["national-id-any", "names-central-european", "addresses-europe-more",
+                                                     "lessons-screening"])
+
     def test_a_header_that_will_not_do_says_why(self):
         self.assertEqual(ctx.parse(GOOD, "passport-sgp")["valid_years"], [(5.0, 5.0), (10.0, 10.0)])
         for text, words in (("no header at all, just some words about passports", "three dashes"),
@@ -81,7 +103,9 @@ class EntryTests(unittest.TestCase):
 
     def test_a_country_as_a_document_prints_it(self):
         for text, code in (("United States (Nebraska)", "USA"), ("INDIAN", "IND"), ("British Citizen", "GBR"), ("GBR", "GBR"),
-                           ("Viet Nam", "VNM"), ("D", "DEU"), ("Narnia", ""), ("", "")):
+                           ("Viet Nam", "VNM"), ("D", "DEU"), ("Narnia", ""), ("", ""), ("Kenya", "KEN"), ("Türkiye", "TUR"),
+                           ("Turkey", "TUR"), ("Cote d'Ivoire", "CIV"), ("Georgia", "GEO"), ("United States (Georgia)", "USA"),
+                           ("Dominican", "DOM"), ("Congo", "COG"), ("DR Congo", "COD"), ("RKS", "XKX")):
             self.assertEqual(ctx.country(text), code, text)
 
     def test_a_read_matches_its_document_then_its_names_and_addresses(self):
@@ -90,7 +114,8 @@ class EntryTests(unittest.TestCase):
                                                           "lessons-screening"])
         self.assertEqual([e["id"] for e in ctx.matched(a_read("Aadhaar card"))], ["aadhaar-ind", "names-indian", "addresses-ind",
                                                                                     "lessons-screening"])
-        self.assertEqual([e["id"] for e in ctx.matched(a_read(country="Japan", nationality="JPN"))], ["passport-icao", "lessons-screening"])
+        self.assertEqual([e["id"] for e in ctx.matched(a_read(country="Japan", nationality="JPN"))],
+                         ["passport-icao", "names-east-asian", "addresses-east-asia", "lessons-screening"])
         self.assertEqual(ctx.matched(a_read("Not an identity document")), [])
         self.assertEqual(ctx.rules_entry(us)["id"], "passport-usa")
         self.assertIsNone(ctx.rules_entry(a_read(country="Japan", nationality="JPN")))    # the every-country entry gives no rules
@@ -255,6 +280,7 @@ class PageTests(unittest.TestCase):
     def test_the_page_shows_what_it_covers_and_the_menu_has_it(self):
         page = self.client().get("/context").data.decode("utf-8")
         for needle in ('id="ctx-version"', "C1 in force", 'id="ctx-cov-IND"', 'id="ctx-cov-other"', 'id="ctx-cov-names-names-arabic"',
+                       'id="ctx-cov-names-names-african"', "Places where no one lives", 'id="ctx-kpi-countries"',
                        'id="ctx-row-aadhaar-ind"', "number format · check digit", 'href="/context.md"',
                        ">What the AI knows<", 'id="ctx-impact"', "This is the product."):
             self.assertIn(needle, page)

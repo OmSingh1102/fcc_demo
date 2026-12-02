@@ -52,7 +52,9 @@ class EntryTests(unittest.TestCase):
         self.assertIn("not the last page", docs["passport-ind"]["photo_tips"])
         self.assertTrue(all(e["rejects_on"] is not None and e["photo_tips"] for e in docs.values()))
         self.assertEqual(ctx.decision_entry({"document_type": "Passport", "issuing_country": "Japan"})["id"], "passport-icao")
-        self.assertIsNone(ctx.decision_entry({"document_type": "Residence permit", "issuing_country": "Japan"}))
+        self.assertEqual(ctx.decision_entry({"document_type": "Residence permit", "issuing_country": "Japan"})["id"],
+                         "residence-permit-any")
+        self.assertIsNone(ctx.decision_entry({"document_type": "Other identity document", "issuing_country": "Japan"}))
         with self.assertRaises(ValueError):
             ctx.parse(docs["passport-gbr"]["text"].replace("rejects_on: expired", "rejects_on: whatever"), "passport-gbr")
         self.assertEqual(ctx.parse(docs["passport-gbr"]["text"].replace("rejects_on: expired, mrz_differs, image_signs",
@@ -85,7 +87,7 @@ class UseTests(unittest.TestCase):
         self.assertIn("reading the ID: the signs of a fake to look for", rows["fraud-signs"]["uses"])
         self.assertEqual(used["versions"], ["C1"])
         self.assertFalse(used["general_reject"])
-        permit = a_case(a_read(document_type="Residence permit", fields={"date_of_expiry": "2024-01-31"}))
+        permit = a_case(a_read(document_type="Other identity document", fields={"date_of_expiry": "2024-01-31"}))
         auto_reject.reject(permit, auto_reject.found(permit, s), s, "2026-11-26 10:01:00")
         self.assertTrue(ctx.case_use(permit)["general_reject"])                                    # a gap: no entry says
 
@@ -95,7 +97,7 @@ class UseTests(unittest.TestCase):
         auto_reject.reject(rejected, auto_reject.found(rejected, s), s, "2026-11-26 10:01:00")
         decided = a_case(a_read(), screening={"hits": [{"uid": "WC-1", "ai": {"status": "done", "context": {
             "version": "C1", "entries": ["passport-swe", "lessons-screening"]}}}]})
-        gap = a_case(a_read(document_type="Residence permit"))
+        gap = a_case(a_read(document_type="Other identity document"))
         out = ctx.impact([rejected, decided, gap])
         self.assertEqual((out["reads"], out["covered"], out["rejected"], out["rejected_ctx"], out["hits"], out["hits_ctx"]),
                          (3, 2, 1, 1, 1, 1))

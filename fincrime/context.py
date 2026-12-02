@@ -114,6 +114,99 @@ COUNTRIES = {
     "COD": ("Democratic Republic of the Congo", "CD", "DR Congo", "DRC", "Congo-Kinshasa"),
     "MMR": ("Myanmar", "MM", "Burma", "Burmese"), "LKA": ("Sri Lanka", "LK", "Sri Lankan"), "NPL": ("Nepal", "NP", "Nepali"),
 }
+# The rest of ISO 3166-1, so every country's ID is known by its country (plus Kosovo, whose user-assigned XKX is used
+# widely and whose passports print RKS). Names and nationality words only: their two-letter codes would collide with
+# the abbreviations a US address prints (GA, AL, PA, ME...). A word two countries share stays out (Dominican is the
+# Dominican Republic's above; Congolese could be either Congo). Added after the table above, so its words keep their
+# countries.
+COUNTRIES.update({
+    # Africa
+    "AGO": ("Angola", "Angolan"), "BEN": ("Benin", "Beninese"), "BWA": ("Botswana", "Motswana", "Batswana", "Botswanan"),
+    "BFA": ("Burkina Faso", "Burkinabe", "Burkinabé"), "BDI": ("Burundi", "Burundian"),
+    "CPV": ("Cabo Verde", "Cape Verde", "Cape Verdean", "Cabo Verdean"), "CMR": ("Cameroon", "Cameroonian", "Cameroun"),
+    "CAF": ("Central African Republic", "Central African"), "TCD": ("Chad", "Chadian", "Tchad"),
+    "COM": ("Comoros", "Comoran", "Comorian"), "COG": ("Congo", "Republic of the Congo", "Congo-Brazzaville"),
+    "CIV": ("Côte d'Ivoire", "Cote d'Ivoire", "Ivory Coast", "Ivorian"), "DJI": ("Djibouti", "Djiboutian"),
+    "GNQ": ("Equatorial Guinea", "Equatoguinean", "Equatorial Guinean"), "ERI": ("Eritrea", "Eritrean"),
+    "SWZ": ("Eswatini", "Swaziland", "Swazi"), "ETH": ("Ethiopia", "Ethiopian"), "GAB": ("Gabon", "Gabonese"),
+    "GMB": ("Gambia", "The Gambia", "Gambian"), "GHA": ("Ghana", "Ghanaian"), "GIN": ("Guinea", "Guinean"),
+    "GNB": ("Guinea-Bissau", "Bissau-Guinean"), "KEN": ("Kenya", "Kenyan"), "LSO": ("Lesotho", "Basotho", "Mosotho"),
+    "LBR": ("Liberia", "Liberian"), "MDG": ("Madagascar", "Malagasy"), "MWI": ("Malawi", "Malawian"), "MLI": ("Mali", "Malian"),
+    "MRT": ("Mauritania", "Mauritanian"), "MUS": ("Mauritius", "Mauritian"), "MYT": ("Mayotte", "Mahoran"),
+    "MOZ": ("Mozambique", "Mozambican", "Moçambique"), "NAM": ("Namibia", "Namibian"), "NER": ("Niger", "Nigerien"),
+    "REU": ("Réunion", "Reunion"), "RWA": ("Rwanda", "Rwandan"),
+    "SHN": ("Saint Helena, Ascension and Tristan da Cunha", "Saint Helena", "St Helena", "Ascension Island", "Tristan da Cunha"),
+    "STP": ("São Tomé and Príncipe", "Sao Tome and Principe", "Santomean"), "SEN": ("Senegal", "Senegalese"),
+    "SYC": ("Seychelles", "Seychellois"), "SLE": ("Sierra Leone", "Sierra Leonean"), "ZAF": ("South Africa", "South African"),
+    "TZA": ("Tanzania", "United Republic of Tanzania", "Tanzanian"), "TGO": ("Togo", "Togolese"), "UGA": ("Uganda", "Ugandan"),
+    "ESH": ("Western Sahara", "Sahrawi"), "ZMB": ("Zambia", "Zambian"), "ZWE": ("Zimbabwe", "Zimbabwean"),
+    # The Americas and the Caribbean
+    "AIA": ("Anguilla", "Anguillan"), "ATG": ("Antigua and Barbuda", "Antigua", "Antiguan"), "ABW": ("Aruba", "Aruban"),
+    "BHS": ("Bahamas", "The Bahamas", "Bahamian"), "BRB": ("Barbados", "Barbadian", "Bajan"), "BLZ": ("Belize", "Belizean"),
+    "BMU": ("Bermuda", "Bermudian"), "BES": ("Bonaire, Sint Eustatius and Saba", "Caribbean Netherlands", "Bonaire"),
+    "CYM": ("Cayman Islands", "Caymanian"), "CRI": ("Costa Rica", "Costa Rican"), "CUW": ("Curaçao", "Curacao"),
+    "DMA": ("Dominica",), "SLV": ("El Salvador", "Salvadoran", "Salvadorean"),
+    "FLK": ("Falkland Islands", "Falklands", "Falkland Islander"), "GUF": ("French Guiana", "Guyane", "French Guianese"),
+    "GRL": ("Greenland", "Greenlandic", "Greenlander"), "GRD": ("Grenada", "Grenadian"), "GLP": ("Guadeloupe", "Guadeloupean"),
+    "GUY": ("Guyana", "Guyanese"), "HTI": ("Haiti", "Haitian", "Haïti"), "HND": ("Honduras", "Honduran"),
+    "JAM": ("Jamaica", "Jamaican"), "MTQ": ("Martinique", "Martiniquais"), "MSR": ("Montserrat", "Montserratian"),
+    "NIC": ("Nicaragua", "Nicaraguan"), "PAN": ("Panama", "Panamanian", "Panamá"), "PRI": ("Puerto Rico", "Puerto Rican"),
+    "BLM": ("Saint Barthélemy", "Saint Barthelemy", "St Barts"),
+    "KNA": ("Saint Kitts and Nevis", "St Kitts and Nevis", "Kittitian", "Nevisian"),
+    "LCA": ("Saint Lucia", "St Lucia", "Saint Lucian"), "MAF": ("Saint Martin", "St Martin", "Saint-Martin"),
+    "SPM": ("Saint Pierre and Miquelon", "Saint-Pierre-et-Miquelon"),
+    "VCT": ("Saint Vincent and the Grenadines", "St Vincent and the Grenadines", "Saint Vincent", "Vincentian"),
+    "SXM": ("Sint Maarten",), "SUR": ("Suriname", "Surinam", "Surinamese"),
+    "TTO": ("Trinidad and Tobago", "Trinidad", "Tobago", "Trinidadian", "Tobagonian"),
+    "TCA": ("Turks and Caicos Islands", "Turks and Caicos"),
+    "VGB": ("British Virgin Islands", "Virgin Islands, British", "BVI"),
+    "VIR": ("United States Virgin Islands", "US Virgin Islands", "U.S. Virgin Islands", "Virgin Islands, U.S.", "USVI"),
+    "SGS": ("South Georgia and the South Sandwich Islands", "South Georgia"),
+    "UMI": ("United States Minor Outlying Islands",), "GUM": ("Guam", "Guamanian"),
+    "ASM": ("American Samoa", "American Samoan"), "MNP": ("Northern Mariana Islands", "Northern Marianas"),
+    # Asia and the Middle East
+    "AFG": ("Afghanistan", "Afghan"), "ARM": ("Armenia", "Armenian"), "AZE": ("Azerbaijan", "Azerbaijani", "Azeri"),
+    "BTN": ("Bhutan", "Bhutanese"), "BRN": ("Brunei", "Brunei Darussalam", "Bruneian"), "KHM": ("Cambodia", "Cambodian"),
+    "CYP": ("Cyprus", "Cypriot"), "GEO": ("Georgia", "Georgian", "Sakartvelo"), "ISR": ("Israel", "Israeli"),
+    "KAZ": ("Kazakhstan", "Kazakh", "Kazakhstani"), "KGZ": ("Kyrgyzstan", "Kyrgyz Republic", "Kyrgyz", "Kyrgyzstani"),
+    "LAO": ("Laos", "Lao People's Democratic Republic", "Lao PDR", "Lao", "Laotian"), "MDV": ("Maldives", "Maldivian"),
+    "MNG": ("Mongolia", "Mongolian"), "PSE": ("Palestine", "State of Palestine", "Palestinian", "Palestinian Territories"),
+    "TJK": ("Tajikistan", "Tajik", "Tajikistani"), "THA": ("Thailand", "Thai"), "TLS": ("Timor-Leste", "East Timor", "Timorese"),
+    "TUR": ("Türkiye", "Turkiye", "Turkey", "Turkish"), "TKM": ("Turkmenistan", "Turkmen"), "UZB": ("Uzbekistan", "Uzbek", "Uzbekistani"),
+    # Europe
+    "ALA": ("Åland Islands", "Aland Islands", "Aland"), "ALB": ("Albania", "Albanian", "Shqipëria"), "AND": ("Andorra", "Andorran"),
+    "AUT": ("Austria", "Austrian", "Österreich", "Osterreich"), "BLR": ("Belarus", "Belarusian", "Byelorussian"),
+    "BEL": ("Belgium", "Belgian", "Belgique", "België", "Belgien"),
+    "BIH": ("Bosnia and Herzegovina", "Bosnia", "Bosnian", "Herzegovinian"), "BGR": ("Bulgaria", "Bulgarian"),
+    "HRV": ("Croatia", "Croatian", "Hrvatska"), "CZE": ("Czechia", "Czech Republic", "Czech"),
+    "DNK": ("Denmark", "Danish", "Dane", "Danmark"), "EST": ("Estonia", "Estonian", "Eesti"),
+    "FRO": ("Faroe Islands", "Faroes", "Faroese"), "FIN": ("Finland", "Finnish", "Suomi"), "GIB": ("Gibraltar", "Gibraltarian"),
+    "GRC": ("Greece", "Greek", "Hellenic Republic", "Hellas"), "GGY": ("Guernsey",), "HUN": ("Hungary", "Hungarian", "Magyarország"),
+    "ISL": ("Iceland", "Icelandic", "Icelander", "Ísland"), "IMN": ("Isle of Man", "Manx"), "JEY": ("Jersey",),
+    "LVA": ("Latvia", "Latvian", "Latvija"), "LIE": ("Liechtenstein",), "LTU": ("Lithuania", "Lithuanian", "Lietuva"),
+    "LUX": ("Luxembourg", "Luxembourgish", "Luxembourger"), "MLT": ("Malta", "Maltese"),
+    "MDA": ("Moldova", "Republic of Moldova", "Moldovan"), "MCO": ("Monaco", "Monegasque"), "MNE": ("Montenegro", "Montenegrin"),
+    "MKD": ("North Macedonia", "Macedonia", "Republic of North Macedonia", "Macedonian"),
+    "NOR": ("Norway", "Norwegian", "Norge"), "POL": ("Poland", "Polish", "Polska"), "ROU": ("Romania", "Romanian", "România"),
+    "SMR": ("San Marino", "Sammarinese"), "SRB": ("Serbia", "Serbian", "Srbija"), "SVK": ("Slovakia", "Slovak Republic", "Slovak"),
+    "SVN": ("Slovenia", "Slovenian", "Slovene"), "SJM": ("Svalbard and Jan Mayen", "Svalbard"),
+    "CHE": ("Switzerland", "Swiss", "Schweiz", "Suisse", "Svizzera"), "VAT": ("Holy See", "Vatican", "Vatican City"),
+    "XKX": ("Kosovo", "RKS", "Kosovar", "Republic of Kosovo"),
+    # Oceania
+    "COK": ("Cook Islands", "Cook Islander"), "FJI": ("Fiji", "Fijian"), "PYF": ("French Polynesia", "Polynésie française"),
+    "KIR": ("Kiribati", "I-Kiribati"), "MHL": ("Marshall Islands", "Marshallese"),
+    "FSM": ("Micronesia", "Federated States of Micronesia", "Micronesian"), "NRU": ("Nauru", "Nauruan"),
+    "NCL": ("New Caledonia", "Nouvelle-Calédonie"), "NIU": ("Niue", "Niuean"), "NFK": ("Norfolk Island",), "PLW": ("Palau", "Palauan"),
+    "PNG": ("Papua New Guinea", "Papua New Guinean"), "PCN": ("Pitcairn", "Pitcairn Islands"), "WSM": ("Samoa", "Samoan"),
+    "SLB": ("Solomon Islands", "Solomon Islander"), "TKL": ("Tokelau",), "TON": ("Tonga", "Tongan"), "TUV": ("Tuvalu", "Tuvaluan"),
+    "VUT": ("Vanuatu", "Ni-Vanuatu"), "WLF": ("Wallis and Futuna",), "CXR": ("Christmas Island",),
+    "CCK": ("Cocos (Keeling) Islands", "Cocos Islands", "Keeling Islands"),
+    # No one lives there (UNINHABITED): known so a record naming them reads right, never a customer's country
+    "ATA": ("Antarctica",), "BVT": ("Bouvet Island",), "HMD": ("Heard Island and McDonald Islands",),
+    "ATF": ("French Southern Territories",), "IOT": ("British Indian Ocean Territory",),
+})
+# No permanent population: no names or addresses entry is needed for them (coverage()).
+UNINHABITED = ("ATA", "BVT", "HMD", "SGS", "ATF", "IOT", "UMI")
 _ALIAS = {}
 for _code, _names in COUNTRIES.items():
     for _n in (_code,) + _names:
@@ -1122,28 +1215,44 @@ def ontology():
 def coverage():
     """What the context layer covers: {"documents": rows for the countries
     with a document entry of their own ({code, name, documents [(type,
-    entry)], names, addresses}), "names_only": [(names entry, [country
-    names])] for the countries whose naming conventions alone are covered,
-    "names_countries": how many countries the names entries cover}."""
-    rows, named = {}, {}
+    entry)], names, addresses}), "groups": the other countries, grouped by
+    their names entry ({names, addresses: [entries], countries: [names]}),
+    "general": the every-country document entries they read under,
+    "names_countries" and "addresses_countries": how many countries those
+    entries cover, "covered": how many have both, "known": how many
+    countries the console knows, "missing": the inhabited countries short of
+    either, "uninhabited": the names of the places no one lives}."""
+    rows, named, placed = {}, {}, {}
     for e in entries():
         for code in e["countries"]:
             if code == "*":
                 continue
             if e["kind"] == "names":
                 named.setdefault(code, e)
+            if e["kind"] == "addresses":
+                placed.setdefault(code, e)
             row = rows.setdefault(code, {"code": code, "name": country_name(code), "documents": [], "names": None, "addresses": None})
             if e["kind"] == "document":
                 row["documents"] += [(d, e) for d in e["documents"]]
             elif e["kind"] in ("names", "addresses") and not row[e["kind"]]:
                 row[e["kind"]] = e
     full = sorted((r for r in rows.values() if r["documents"]), key=lambda r: (-len(r["documents"]), r["name"]))
-    only = {}
+    groups = {}
     for r in rows.values():
         if not r["documents"] and r["names"]:
-            only.setdefault(r["names"]["id"], (r["names"], []))[1].append(r["name"])
-    names_only = sorted(((e, sorted(c)) for e, c in only.values()), key=lambda t: -len(t[1]))
-    return {"documents": full, "names_only": names_only, "names_countries": len(named)}
+            g = groups.setdefault(r["names"]["id"], {"names": r["names"], "addresses": [], "countries": []})
+            g["countries"].append(r["name"])
+            if r["addresses"] and r["addresses"] not in g["addresses"]:
+                g["addresses"].append(r["addresses"])
+    for g in groups.values():
+        g["countries"].sort()
+    inhabited = [c for c in COUNTRIES if c not in UNINHABITED]
+    return {"documents": full, "groups": sorted(groups.values(), key=lambda g: -len(g["countries"])),
+            "general": [e for e in entries("document") if e["countries"] == ["*"]],
+            "names_countries": len(named), "addresses_countries": len(placed),
+            "covered": sum(1 for c in inhabited if c in named and c in placed), "known": len(COUNTRIES),
+            "missing": sorted(country_name(c) for c in inhabited if c not in named or c not in placed),
+            "uninhabited": [country_name(c) for c in UNINHABITED]}
 
 
 def merge_same(rows):

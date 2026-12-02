@@ -137,16 +137,16 @@ class RuleTests(unittest.TestCase):
         self.assertIn("rules: number format, check digit", aadhaar["facts"])
         self.assertIn("rejects on: a screen capture or a copy", aadhaar["facts"])
         self.assertEqual([c["code"] for c in o["countries"] if c["gaps"]], [])     # every covered country has names and addresses
-        # a country with a document entry and nothing else shows its gaps
+        # a country's own document entry without a photo tip shows that gap (its names and addresses: the regional entries)
         jpn = "\n".join(("---", "title: Japanese passport", "kind: document", "countries: JPN", "document: Passport",
                          "used_by: reader, decision", "reader_note: a red or dark blue booklet; dates DD MMM YYYY.", "---",
                          "## Rules", "- Adults: 10 years; under 20: 5 years.", ""))
         ctx.load([{"entry": "passport-jpn", "text": jpn, "n": 1, "seq": 1, "by": "leah.fernandez", "at": "2026-11-27 09:00:00",
                    "note": "Japan"}])
         japan = next(c for c in ctx.ontology()["countries"] if c["code"] == "JPN")
-        self.assertEqual(japan["gaps"], ["Japanese passport: no tip for a new photo",
-                                         "no names entry: its customers' hits are decided without its naming conventions",
-                                         "no addresses entry: its customers' hits are decided without its address conventions"])
+        self.assertEqual(japan["gaps"], ["Japanese passport: no tip for a new photo"])
+        self.assertEqual(([n["id"] for n in japan["names"]], [n["id"] for n in japan["addresses"]]),
+                         (["names-east-asian"], ["addresses-east-asia"]))
         every = {n["id"]: n["feeds"] for n in o["every"]}
         self.assertEqual(every["across-applications"], ["across"])
         self.assertIn("reject", every["passport-icao"])

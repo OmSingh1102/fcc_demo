@@ -1,7 +1,7 @@
 ---
 title: Arabic names
 kind: names
-countries: SAU, ARE, EGY, JOR, IRQ, SYR, LBN, KWT, QAT, OMN, BHR, YEM, MAR, DZA, TUN, LBY, SDN
+countries: SAU, ARE, EGY, JOR, IRQ, SYR, LBN, KWT, QAT, OMN, BHR, YEM, MAR, DZA, TUN, LBY, SDN, PSE, MRT, ESH
 used_by: decision
 ---
 - A name is often a chain: given name, father's name, grandfather's name, family or tribal name (Mohammed Abdullah Saleh Al-Harbi). Records keep different parts of the chain: the given and family names, or the first three.

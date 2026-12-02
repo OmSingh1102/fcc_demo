@@ -75,8 +75,8 @@
 
 <div class="ctx-kpis mt-12" id="ctx-kpis">
     <div class="ctx-kpi"><b>{{ entries|length }}</b><span class="small muted">entries</span></div>
-    <div class="ctx-kpi"><b>{{ coverage.documents|length }}</b><span class="small muted">countries whose documents it covers</span></div>
-    <div class="ctx-kpi"><b>{{ coverage.names_countries }}</b><span class="small muted">countries whose naming conventions it covers</span></div>
+    <div class="ctx-kpi" id="ctx-kpi-countries"><b>{{ coverage.covered }}</b><span class="small muted">countries whose names and addresses it covers</span></div>
+    <div class="ctx-kpi"><b>{{ coverage.documents|length }}</b><span class="small muted">countries with document entries of their own</span></div>
     <div class="ctx-kpi"><b>{{ with_rules }}</b><span class="small muted">document types with rules the checks apply</span></div>
     <div class="ctx-kpi"><b>{{ used }}</b><span class="small muted">case{{ 's' if used != 1 }} read or decided under it</span></div>
     <div class="ctx-kpi"><b>{{ approved }}</b><span class="small muted">lesson{{ 's' if approved != 1 }} learned{% if waiting %} · <a href="{{ url_for('context_learning') }}" id="ctx-lessons-waiting-link">{{ waiting|length }} waiting</a>{% endif %} · <a href="{{ url_for('context_learning') }}">how it learns</a></span></div>
@@ -84,7 +84,7 @@
 
 <div class="card pad-0 mt-12" id="ctx-coverage">
     <div class="card-head" style="padding-bottom:10px"><div><div class="card-title">What it covers</div>
-        <div class="card-sub">The countries whose documents have entries of their own, then those whose naming conventions alone are covered. Any other country gets the general passport rules, the fraud signs and the AI's own knowledge: add an entry to cover it.</div></div></div>
+        <div class="card-sub">Every country a customer can come from. First the countries whose documents have entries of their own; then the rest, whose IDs are read under the general entries for any passport, ID card, driving licence or residence permit, each with its own names and addresses entries. A country's own document entry adds its number format and validity to the checks: add one for the countries the client's customers come from most.</div></div></div>
     <div class="tbl-scroll">
     <table class="tbl">
         <thead><tr><th>Country</th><th>Documents</th><th>Names</th><th>Addresses</th></tr></thead>
@@ -95,13 +95,16 @@
             <td>{% if r.names %}<a href="{{ url_for('context_entry', entry_id=r.names.id) }}">{{ r.names.title }}</a>{% else %}<span class="muted">—</span>{% endif %}</td>
             <td>{% if r.addresses %}<a href="{{ url_for('context_entry', entry_id=r.addresses.id) }}">{{ r.addresses.title }}</a>{% else %}<span class="muted">—</span>{% endif %}</td></tr>
         {% endfor %}
-        {% for e, names in coverage.names_only %}
-        <tr id="ctx-cov-names-{{ e.id }}"><td class="strong">{{ names|length }} more countr{{ 'ies' if names|length != 1 else 'y' }}<div class="tiny muted" style="font-weight:400;max-width:360px;white-space:normal">{{ names|join(', ') }}</div></td>
-            <td class="small muted">General passport rules and fraud signs only</td>
-            <td><a href="{{ url_for('context_entry', entry_id=e.id) }}">{{ e.title }}</a></td><td class="muted">—</td></tr>
+        {% for g in coverage.groups %}{% set names = g.countries %}
+        <tr id="ctx-cov-names-{{ g.names.id }}"><td class="strong">{{ names|length }} more countr{{ 'ies' if names|length != 1 else 'y' }}<div class="tiny muted" style="font-weight:400;max-width:360px;white-space:normal">{{ names|join(', ') }}</div></td>
+            <td class="ctx-docs">{% for e in coverage.general %}<a class="tag" href="{{ url_for('context_entry', entry_id=e.id) }}" title="{{ e.title }}">{{ e.documents|join(', ') }}</a>{% endfor %}<div class="tiny muted">the general entries</div></td>
+            <td><a href="{{ url_for('context_entry', entry_id=g.names.id) }}">{{ g.names.title }}</a></td>
+            <td>{% for a in g.addresses %}<a href="{{ url_for('context_entry', entry_id=a.id) }}">{{ a.title }}</a>{% if not loop.last %}<br>{% endif %}{% else %}<span class="muted">—</span>{% endfor %}</td></tr>
         {% endfor %}
-        <tr id="ctx-cov-other"><td class="strong">Every other country</td>
-            <td class="small muted">Any passport (ICAO 9303) and the fraud signs; no rules of its own</td><td class="muted">—</td><td class="muted">—</td></tr>
+        <tr id="ctx-cov-other">{% if coverage.missing %}<td class="strong">Not covered yet<div class="tiny muted" style="font-weight:400;max-width:360px;white-space:normal">{{ coverage.missing|join(', ') }}</div></td>
+            <td class="small muted" colspan="3">The general document entries and the fraud signs, without names or addresses of their own: add an entry to cover them.</td>
+            {% else %}<td class="strong">Places where no one lives<div class="tiny muted" style="font-weight:400;max-width:360px;white-space:normal">{{ coverage.uninhabited|join(', ') }}</div></td>
+            <td class="small muted" colspan="3">Known to the console, so a record that names them reads right; no customer lives there, so they need no entries.</td>{% endif %}</tr>
         </tbody>
     </table>
     </div>

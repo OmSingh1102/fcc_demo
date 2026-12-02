@@ -1,7 +1,7 @@
 ---
 title: UK addresses
 kind: addresses
-countries: GBR
+countries: GBR, IMN, JEY, GGY, GIB
 used_by: decision
 ---
 Source: public Royal Mail conventions, written for the demo; not yet reviewed by compliance.
@@ -12,4 +12,5 @@ Source: public Royal Mail conventions, written for the demo; not yet reviewed by
 - Flats: Flat 3, 12 High Street; Flat 3 and 12 High Street may be written in either order, and "Apartment" is the same as "Flat".
 - The county is no longer needed in a postal address: a record with or without "West Yorkshire" is the same address. The post town (Leeds) may differ from the village or district the person names.
 - BFPO with a number is a British forces address abroad.
+- The Isle of Man (IM), Jersey (JE) and Guernsey (GY) use UK-style postcodes; Gibraltar has one postcode for the whole territory, GX11 1AA.
 - Proof of address: a council tax bill, a utility bill or a bank statement dated within the last 3 months.
