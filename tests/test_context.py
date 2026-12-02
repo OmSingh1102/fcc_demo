@@ -105,8 +105,15 @@ class EntryTests(unittest.TestCase):
         for text, code in (("United States (Nebraska)", "USA"), ("INDIAN", "IND"), ("British Citizen", "GBR"), ("GBR", "GBR"),
                            ("Viet Nam", "VNM"), ("D", "DEU"), ("Narnia", ""), ("", ""), ("Kenya", "KEN"), ("Türkiye", "TUR"),
                            ("Turkey", "TUR"), ("Cote d'Ivoire", "CIV"), ("Georgia", "GEO"), ("United States (Georgia)", "USA"),
-                           ("Dominican", "DOM"), ("Congo", "COG"), ("DR Congo", "COD"), ("RKS", "XKX")):
+                           ("Dominican", "DOM"), ("Congo", "COG"), ("DR Congo", "COD"), ("RKS", "XKX"),
+                           # the formal names ISO gives, as an ID or a record prints them
+                           ("REPUBLIC OF KENYA", "KEN"), ("Federal Republic of Germany", "DEU"), ("Korea, Republic of", "KOR"),
+                           ("Korea, Democratic People's Republic of", "PRK"), ("Republic of China (Taiwan)", "TWN"),
+                           ("People's Republic of China", "CHN"), ("Republic of the Congo", "COG"),
+                           ("Congo, The Democratic Republic of the", "COD"),
+                           ("United Kingdom of Great Britain and Northern Ireland", "GBR")):
             self.assertEqual(ctx.country(text), code, text)
+        self.assertEqual(len(ctx.FORMAL), 158)                 # the formal names of 158 countries
 
     def test_a_read_matches_its_document_then_its_names_and_addresses(self):
         us = a_read(country="United States of America", nationality="USA")

@@ -607,8 +607,10 @@ comparing applications, deciding hits); then one country at a time, its
 entries and its gaps.
 
 **Every country** (`context.COUNTRIES`, `context.coverage`). The console
-knows all of ISO 3166-1 (and Kosovo) by name and nationality word, so an
-ID from any country is tied to its country; two-letter codes are left out
+knows all of ISO 3166-1 (and Kosovo) by name, nationality word and the
+formal name ISO gives ("Republic of Kenya", "Korea, Republic of";
+`context.FORMAL`, checked against the iso-codes data), so an ID from any
+country is tied to its country; two-letter codes are left out
 for the countries added after the first 75, as they clash with the
 abbreviations a US address prints. Every inhabited country has one names
 entry and one addresses entry (regional ones: Sub-Saharan African, Central

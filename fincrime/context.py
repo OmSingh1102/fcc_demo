@@ -207,8 +207,75 @@ COUNTRIES.update({
 })
 # No permanent population: no names or addresses entry is needed for them (coverage()).
 UNINHABITED = ("ATA", "BVT", "HMD", "SGS", "ATF", "IOT", "UMI")
+# The formal names ISO 3166-1 gives (iso-codes data, checked 2026-12-02), as an ID or a
+# record may print them: "REPUBLIC OF KENYA", "Korea, Republic of". Lower priority than COUNTRIES.
+# Not ISO's: Taiwan's "Republic of China", which its passports print.
+FORMAL = {
+    "AFG": ('Islamic Republic of Afghanistan',), "AGO": ('Republic of Angola',), "ALB": ('Republic of Albania',),
+    "AND": ('Principality of Andorra',), "ARG": ('Argentine Republic',), "ARM": ('Republic of Armenia',),
+    "AUT": ('Republic of Austria',), "AZE": ('Republic of Azerbaijan',), "BDI": ('Republic of Burundi',),
+    "BEL": ('Kingdom of Belgium',), "BEN": ('Republic of Benin',), "BGD": ("People's Republic of Bangladesh",),
+    "BGR": ('Republic of Bulgaria',), "BHR": ('Kingdom of Bahrain',), "BHS": ('Commonwealth of the Bahamas',),
+    "BIH": ('Republic of Bosnia and Herzegovina',), "BLR": ('Republic of Belarus',),
+    "BOL": ('Plurinational State of Bolivia', 'Bolivia, Plurinational State of'),
+    "BRA": ('Federative Republic of Brazil',), "BTN": ('Kingdom of Bhutan',), "BWA": ('Republic of Botswana',),
+    "CHE": ('Swiss Confederation',), "CHL": ('Republic of Chile',), "CIV": ("Republic of Côte d'Ivoire",),
+    "CMR": ('Republic of Cameroon',),
+    "COD": ('Congo, The Democratic Republic of the', 'The Democratic Republic of the Congo'),
+    "COL": ('Republic of Colombia',), "COM": ('Union of the Comoros',), "CPV": ('Republic of Cabo Verde',),
+    "CRI": ('Republic of Costa Rica',), "CUB": ('Republic of Cuba',), "CYP": ('Republic of Cyprus',),
+    "DEU": ('Federal Republic of Germany',), "DJI": ('Republic of Djibouti',), "DMA": ('Commonwealth of Dominica',),
+    "DNK": ('Kingdom of Denmark',), "DZA": ("People's Democratic Republic of Algeria",), "ECU": ('Republic of Ecuador',),
+    "EGY": ('Arab Republic of Egypt',), "ERI": ('the State of Eritrea',), "ESP": ('Kingdom of Spain',),
+    "EST": ('Republic of Estonia',), "ETH": ('Federal Democratic Republic of Ethiopia',),
+    "FIN": ('Republic of Finland',), "FJI": ('Republic of Fiji',), "FRA": ('French Republic',),
+    "FSM": ('Micronesia, Federated States of',), "GAB": ('Gabonese Republic',),
+    "GBR": ('United Kingdom of Great Britain and Northern Ireland',), "GHA": ('Republic of Ghana',),
+    "GIN": ('Republic of Guinea',), "GMB": ('Republic of the Gambia',), "GNB": ('Republic of Guinea-Bissau',),
+    "GNQ": ('Republic of Equatorial Guinea',), "GTM": ('Republic of Guatemala',), "GUY": ('Republic of Guyana',),
+    "HKG": ('Hong Kong Special Administrative Region of China',), "HND": ('Republic of Honduras',),
+    "HRV": ('Republic of Croatia',), "HTI": ('Republic of Haiti',), "IDN": ('Republic of Indonesia',),
+    "IND": ('Republic of India',), "IRN": ('Iran, Islamic Republic of',), "IRQ": ('Republic of Iraq',),
+    "ISL": ('Republic of Iceland',), "ISR": ('State of Israel',), "ITA": ('Italian Republic',),
+    "JOR": ('Hashemite Kingdom of Jordan',), "KAZ": ('Republic of Kazakhstan',), "KEN": ('Republic of Kenya',),
+    "KHM": ('Kingdom of Cambodia',), "KIR": ('Republic of Kiribati',),
+    "KOR": ('Korea, Republic of', 'Republic of Korea'), "KWT": ('State of Kuwait',), "LBN": ('Lebanese Republic',),
+    "LBR": ('Republic of Liberia',), "LIE": ('Principality of Liechtenstein',),
+    "LKA": ('Democratic Socialist Republic of Sri Lanka',), "LSO": ('Kingdom of Lesotho',),
+    "LTU": ('Republic of Lithuania',), "LUX": ('Grand Duchy of Luxembourg',), "LVA": ('Republic of Latvia',),
+    "MAC": ('Macao Special Administrative Region of China',), "MAR": ('Kingdom of Morocco',),
+    "MCO": ('Principality of Monaco',), "MDA": ('Moldova, Republic of',), "MDG": ('Republic of Madagascar',),
+    "MDV": ('Republic of Maldives',), "MEX": ('United Mexican States',), "MHL": ('Republic of the Marshall Islands',),
+    "MLI": ('Republic of Mali',), "MLT": ('Republic of Malta',), "MMR": ('Republic of Myanmar',),
+    "MNP": ('Commonwealth of the Northern Mariana Islands',), "MOZ": ('Republic of Mozambique',),
+    "MRT": ('Islamic Republic of Mauritania',), "MUS": ('Republic of Mauritius',), "MWI": ('Republic of Malawi',),
+    "NAM": ('Republic of Namibia',), "NER": ('Republic of the Niger',), "NGA": ('Federal Republic of Nigeria',),
+    "NIC": ('Republic of Nicaragua',), "NLD": ('Kingdom of the Netherlands',), "NOR": ('Kingdom of Norway',),
+    "NPL": ('Federal Democratic Republic of Nepal',), "NRU": ('Republic of Nauru',), "OMN": ('Sultanate of Oman',),
+    "PAK": ('Islamic Republic of Pakistan',), "PAN": ('Republic of Panama',), "PER": ('Republic of Peru',),
+    "PHL": ('Republic of the Philippines',), "PLW": ('Republic of Palau',),
+    "PNG": ('Independent State of Papua New Guinea',), "POL": ('Republic of Poland',),
+    "PRK": ("Korea, Democratic People's Republic of",), "PRT": ('Portuguese Republic',),
+    "PRY": ('Republic of Paraguay',), "PSE": ('the State of Palestine', 'Palestine, State of'),
+    "QAT": ('State of Qatar',), "RWA": ('Rwandese Republic',), "SAU": ('Kingdom of Saudi Arabia',),
+    "SDN": ('Republic of the Sudan',), "SEN": ('Republic of Senegal',), "SLE": ('Republic of Sierra Leone',),
+    "SLV": ('Republic of El Salvador',), "SMR": ('Republic of San Marino',), "SOM": ('Federal Republic of Somalia',),
+    "SRB": ('Republic of Serbia',), "SSD": ('Republic of South Sudan',),
+    "STP": ('Democratic Republic of Sao Tome and Principe',), "SUR": ('Republic of Suriname',),
+    "SVN": ('Republic of Slovenia',), "SWE": ('Kingdom of Sweden',), "SWZ": ('Kingdom of Eswatini',),
+    "SYC": ('Republic of Seychelles',), "SYR": ('Syrian Arab Republic',), "TCD": ('Republic of Chad',),
+    "TGO": ('Togolese Republic',), "THA": ('Kingdom of Thailand',), "TJK": ('Republic of Tajikistan',),
+    "TLS": ('Democratic Republic of Timor-Leste',), "TON": ('Kingdom of Tonga',),
+    "TTO": ('Republic of Trinidad and Tobago',), "TUN": ('Republic of Tunisia',), "TUR": ('Republic of Türkiye',),
+    "TWN": ('Republic of China', 'Taiwan, Province of China'), "TZA": ('Tanzania, United Republic of',),
+    "UGA": ('Republic of Uganda',), "URY": ('Eastern Republic of Uruguay',), "UZB": ('Republic of Uzbekistan',),
+    "VEN": ('Bolivarian Republic of Venezuela', 'Venezuela, Bolivarian Republic of'),
+    "VIR": ('Virgin Islands of the United States',), "VUT": ('Republic of Vanuatu',),
+    "WSM": ('Independent State of Samoa',), "YEM": ('Republic of Yemen',), "ZAF": ('Republic of South Africa',),
+    "ZMB": ('Republic of Zambia',), "ZWE": ('Republic of Zimbabwe',),
+}
 _ALIAS = {}
-for _code, _names in COUNTRIES.items():
+for _code, _names in list(COUNTRIES.items()) + list(FORMAL.items()):
     for _n in (_code,) + _names:
         _ALIAS.setdefault(re.sub(r"[^A-Z]", "", _n.upper()), _code)
 
