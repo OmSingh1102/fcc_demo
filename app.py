@@ -4786,7 +4786,7 @@ def model_evaluation():
     danger = lambda t, c: t != "False positive" and c == "False positive"      # noqa: E731
     deciding = [dict(m, view=decision_model.matrix_view(m["matrix"], None, danger)) for m in upload_eval.deciding(scans)]
     model = _ctx_eval_model()
-    runs = [dict(r, summary=context_proof.verdict(r) if r.get("scope") == context_proof.SCOPE else context_eval.summary(r),
+    runs = [dict(r, summary=context_proof.verdict(r) if r.get("scope") in context_proof.SETS else context_eval.summary(r),
                  stale=r["status"] == "running" and r["id"] not in _CTX_EVAL_ACTIVE)
             for r in _ctx_eval_runs()[:5]]
     scopes = {k: context_eval.candidates(scans, k == "answered") for k in ("decided", "answered")}
@@ -4795,7 +4795,7 @@ def model_evaluation():
                            reader_label=labels.get(reader, reader), decider_label=labels.get(decider, decider),
                            ctx_free=context_eval.free(scans), ctx_runs=runs, ctx_running=bool(_CTX_EVAL_ACTIVE),
                            ctx_scopes={k: {"n": len(v), "cost": context_eval.estimate(v, model)} for k, v in scopes.items()}
-                           | {"proof": {"n": len(context_proof.CASES), "cost": context_proof.estimate(model)}},
+                           | {k: {"n": len(cases), "cost": context_proof.estimate(model, k)} for k, cases in context_proof.SETS.items()},
                            ctx_model=model, ctx_version=context_layer.version(), can_run="QC" in _levels(),
                            model_ready=id_scan.model_ready())
 
@@ -4846,6 +4846,21 @@ def _ctx_eval_job(run_id):
         _CTX_EVAL_ACTIVE.discard(run_id)
 
 
+def _proof_start(scope, actor):
+    """A proof run saved and started (in this thread under the test client):
+    the run record."""
+    model, at = _ctx_eval_model(), dates.now_str()
+    run = context_proof.new_run("CE-" + "".join(ch for ch in at if ch.isdigit()), model, id_screening.sop_current(_sop_stored()),
+                                context_layer.version(), actor, at, scope)
+    _save(context_eval.KIND, run)
+    _CTX_EVAL_ACTIVE.add(run["id"])
+    if app.testing:
+        _ctx_eval_job(run["id"])
+    else:
+        threading.Thread(target=_ctx_eval_job, args=(run["id"],), name="context-eval", daemon=True).start()
+    return run
+
+
 @app.route("/model-evaluation/context", methods=["POST"])
 def context_eval_run():
     """The QC lead runs the comparison: paid, two model calls a hit."""
@@ -4859,18 +4874,12 @@ def context_eval_run():
     if not id_scan.model_ready():
         flash("No model is configured (LLM_FOUNDRY_KEY): nothing can be decided.", "error")
         return back
-    if request.form.get("scope") == context_proof.SCOPE:  # the proof set: six made-up hits that turn on the context layer
-        model, at = _ctx_eval_model(), dates.now_str()
-        run = context_proof.new_run("CE-" + "".join(ch for ch in at if ch.isdigit()), model, id_screening.sop_current(_sop_stored()),
-                                    context_layer.version(), _actor(), at)
-        _save(context_eval.KIND, run)
-        _CTX_EVAL_ACTIVE.add(run["id"])
-        if app.testing:
-            _ctx_eval_job(run["id"])
-        else:
-            threading.Thread(target=_ctx_eval_job, args=(run["id"],), name="context-eval", daemon=True).start()
-        flash(f"Proof set started: {len(context_proof.CASES)} made-up hits, each decided without and with the context layer by "
-              f"{model['label']} (about ${context_proof.estimate(model):.2f}). The page fills as it goes.", "success")
+    scope = request.form.get("scope")
+    if scope in context_proof.SETS:     # a proof set: made-up hits that turn on the context layer (public customs, or the client's rules)
+        run = _proof_start(scope, _actor())
+        flash(f"Proof set started: {len(run['rows'])} made-up hits, each decided without and with the context layer by "
+              f"{run['model_label']} (about ${context_proof.estimate(_ctx_eval_model(), scope):.2f}). The page fills as it goes.",
+              "success")
         return back
     answered = request.form.get("scope") == "answered"
     pairs = context_eval.candidates(_scans(), answered)

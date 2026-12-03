@@ -45,8 +45,8 @@
                 {% elif run.stale %}<span class="badge amber">stopped at {{ m.done }} of {{ m.rows }}: the server restarted</span>
                 {% elif run.status == 'stopped' %}<span class="badge amber">stopped: {{ run.error }}</span>
                 {% else %}<span class="badge emerald">done</span>{% endif %} · ${{ '%.2f'|format(run.cost) }} at list price</div>
-            {% if run.scope == 'proof' and m.both %}
-            <div class="note info small mt-8" id="eval-proof-headline"><b>The proof set</b>: made-up hits whose right answer turns on a context entry. The AI was right on <b>{{ m.right_without }} of {{ m.both }}</b> without the context layer and <b>{{ m.right_with }} of {{ m.both }}</b> with it.
+            {% if run.scope in ('proof', 'proof_client') and m.both %}
+            <div class="note info small mt-8" id="eval-proof-headline">{% if run.scope == 'proof_client' %}<b>The proof set: the client's rules</b>: made-up hits whose right answer turns on the client's own lists and hit rules, which no model can know.{% else %}<b>The proof set: public customs</b>: made-up hits whose right answer turns on a naming or address custom in a context entry.{% endif %} The AI was right on <b>{{ m.right_without }} of {{ m.both }}</b> without the context layer and <b>{{ m.right_with }} of {{ m.both }}</b> with it.
                 {% if m.fixed %}The context put right: {{ m.fixed|join(', ') }}.{% endif %}{% if m.broke %} It put wrong: {{ m.broke|join(', ') }}.{% endif %}
                 {% if not m.fixed and not m.broke %}No case changed between right and wrong: on these the model already knew what the entries say.{% endif %}
                 A model does not always answer the same twice: run it again before drawing a line.</div>
@@ -79,7 +79,8 @@
                 <select class="input input-sm" name="scope" aria-label="Which hits" style="width:auto;max-width:100%">
                     <option value="decided" data-n="{{ ctx_scopes.decided.n }}" data-cost="{{ '%.2f'|format(ctx_scopes.decided.cost) }}">Every hit the AI has decided ({{ ctx_scopes.decided.n }}, about ${{ '%.2f'|format(ctx_scopes.decided.cost) }})</option>
                     <option value="answered" data-n="{{ ctx_scopes.answered.n }}" data-cost="{{ '%.2f'|format(ctx_scopes.answered.cost) }}">Only those an analyst gave an outcome ({{ ctx_scopes.answered.n }}, about ${{ '%.2f'|format(ctx_scopes.answered.cost) }})</option>
-                    <option value="proof" data-n="{{ ctx_scopes.proof.n }}" data-cost="{{ '%.2f'|format(ctx_scopes.proof.cost) }}" id="eval-proof-option">The proof set: {{ ctx_scopes.proof.n }} made-up hits that turn on a context entry (about ${{ '%.2f'|format(ctx_scopes.proof.cost) }})</option>
+                    <option value="proof" data-n="{{ ctx_scopes.proof.n }}" data-cost="{{ '%.2f'|format(ctx_scopes.proof.cost) }}" id="eval-proof-option">The proof set, public customs: {{ ctx_scopes.proof.n }} made-up hits that turn on a naming or address custom (about ${{ '%.2f'|format(ctx_scopes.proof.cost) }})</option>
+                    <option value="proof_client" data-n="{{ ctx_scopes.proof_client.n }}" data-cost="{{ '%.2f'|format(ctx_scopes.proof_client.cost) }}" id="eval-proof-client-option">The proof set, the client's rules: {{ ctx_scopes.proof_client.n }} made-up hits that turn on its lists and hit rules (about ${{ '%.2f'|format(ctx_scopes.proof_client.cost) }})</option>
                 </select>
                 <button class="btn btn-primary btn-sm" type="submit" {% if ctx_running or not model_ready %}disabled title="{{ 'A comparison is running' if ctx_running else 'No model is configured' }}"{% endif %}>{{ icon('activity') }} Run the comparison</button>
                 <span class="tiny muted">Paid: two model calls a hit, at {{ ctx_model.label }}'s list price. Nothing on the cases changes.</span>

@@ -703,6 +703,21 @@ That version ran on 26 Nov too ($0.92): again 6 of 6 right both ways; the
 model knew even the July 2025 merger unaided. On public conventions a strong
 model needs no context layer: its value is the client's own rules and
 lessons, the rules it decides, and the citation on every decision.
+A second set, *the client's rules* (`CLIENT_CASES`, scope `proof_client`),
+turns on what only the client's entries say: a sanctions record about
+Venezuela, on neither of its lists of places (a clear); 1987 against a listed
+1989, under its 3-year gap (to L2); an extra name on the customer's ID (a
+clear); one weak reason alone (to L2); a partial name with another place of
+birth, two weak reasons (a clear); and a full date of birth that differs as
+the control. A test holds each answer to the code's own reading of the rules
+(`hit_rules`). Run on 4 Dec 2026 (Claude Opus 4.8, $0.99, started at the
+developer's request): right on 4 of 6 without the context layer and 6 of 6
+with it; the context put right the Venezuela record and the two weak
+reasons, and put nothing wrong. Both sides are given SOP v4, which already
+states the client's "one strong reason or two weak ones", so the year gap,
+the extra name and the single weak reason came out right either way: what
+the context added is the client's lists and which reasons are weak. One
+run: a model does not always answer the same twice.
 **Learning loop** (`fincrime/lessons.py`, *Lessons from analysts* on
 `/context`). The context layer learns from the cases, through the QC lead.
 Three things an analyst does become a lesson (StateStore kind `lesson`):
