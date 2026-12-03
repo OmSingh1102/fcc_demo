@@ -199,8 +199,8 @@ These hold the client's rules (in our words), the console's own rules or the ana
 
 ## Saved versions in the database
 
-An entry saved on the Context page overrides its file. One does:
-- **passport-swe version 2**, saved by the QC lead from lesson L1;
-- it still says `valid_years: 5` and "5 years for everyone".
-
-Until a new version is saved, a child's 3-year Swedish passport will be flagged, whatever the file now says (correction 1).
+An entry saved on the Context page overrides its file. One does: passport-swe.
+- **Version 2** was saved by the QC lead from lesson L1. It still said `valid_years: 5` and "5 years for everyone", so a child's 3-year Swedish passport would have been flagged.
+- **Version 3** was saved on 3 December 2026 at the developer's request, not by the QC lead. It is the checked file text with lesson L1 kept as it was. The context layer is now C3.
+- Version 2 stays in the entry's history.
+- A backup of the database from before the save is `fincrime_screening.db.backup-before-passport-swe-v3`. It is not in the repository.
