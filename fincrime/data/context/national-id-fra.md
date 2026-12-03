@@ -13,7 +13,7 @@ valid_years: 10, 15
 rejects_on: image_signs
 photo_tips: the side of the ID card with your photo and name, laid flat in good light, with nothing over it
 ---
-Source: service-public.fr and the ANTS on the carte nationale d'identité; ICAO Doc 9303 Part 5 for the MRZ of the card issued since 2021. Written for the demo from public knowledge; not yet checked against these sources or reviewed by compliance.
+Source: service-public.fr and the ANTS on the carte nationale d'identité; ICAO Doc 9303 Part 5 for the MRZ of the card issued since 2021. Written for the demo from public knowledge; its facts were checked on 3 December 2026 (see CONTEXT_CHECKS.md). Not yet reviewed by compliance.
 
 ## How to recognise it
 - "RÉPUBLIQUE FRANÇAISE" and "CARTE NATIONALE D'IDENTITÉ" across the top. Since 2021: credit-card size, a chip, the MRZ (3 lines) on the back. Before: a larger laminated card with a 2-line zone on the front.

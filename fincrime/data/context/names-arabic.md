@@ -4,7 +4,7 @@ kind: names
 countries: SAU, ARE, EGY, JOR, IRQ, SYR, LBN, KWT, QAT, OMN, BHR, YEM, MAR, DZA, TUN, LBY, SDN, PSE, MRT, ESH
 used_by: decision
 ---
-Source: ICAO Doc 9303 Part 3, which gives a table for writing Arabic names in Latin letters; records rarely follow one system, and no standard covers the naming customs. Written for the demo from public knowledge; not yet checked against these sources or reviewed by compliance.
+Source: ICAO Doc 9303 Part 3, which gives a table for writing Arabic names in Latin letters; records rarely follow one system, and no standard covers the naming customs. Written for the demo from public knowledge; its facts were checked on 3 December 2026 (see CONTEXT_CHECKS.md). Not yet reviewed by compliance.
 
 - A name is often a chain: given name, father's name, grandfather's name, family or tribal name (Mohammed Abdullah Saleh Al-Harbi). Records keep different parts of the chain: the given and family names, or the first three.
 - bin / ibn (son of) and bint (daughter of) may be written or left out; Al- / El- (the) may be joined, hyphenated, spaced or dropped: Al-Harbi, Alharbi, Al Harbi, Harbi.

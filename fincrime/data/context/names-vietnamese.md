@@ -4,7 +4,7 @@ kind: names
 countries: VNM
 used_by: decision
 ---
-Source: ICAO Doc 9303 Part 3 for diacritics and Đ in the MRZ; no standard covers the naming customs. Written for the demo from public knowledge; not yet checked against these sources or reviewed by compliance.
+Source: ICAO Doc 9303 Part 3 for diacritics and Đ in the MRZ; no standard covers the naming customs. Written for the demo from public knowledge; its facts were checked on 3 December 2026 (see CONTEXT_CHECKS.md). Not yet reviewed by compliance.
 
 - Order: family name, middle name(s), given name (NGUYỄN VĂN AN). A Western form often reverses it (An Van Nguyen); people are called by the given name, the last word.
 - A few family names cover most of the country (Nguyễn alone about 4 in 10, then Trần, Lê, Phạm): a name match on them is weak evidence; the date of birth decides.

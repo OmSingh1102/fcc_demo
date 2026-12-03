@@ -4,12 +4,12 @@ kind: document
 countries: *
 document: Residence permit
 used_by: reader, decision
-reader_note: a card one country issues to a citizen of another: the issuing country and the nationality differ, and the holder's names follow the nationality's conventions. EU permits follow one model: a card with a three-line MRZ on the back and, on the front, the type of permit and remarks (work allowed, family member...). The US Permanent Resident Card (green card) carries a three-line MRZ starting C1USA, the USCIS number and a category code. Dates follow the issuing country's order.
+reader_note: a card one country issues to a citizen of another: the issuing country and the nationality differ, and the holder's names follow the nationality's conventions. EU permits follow one model: a card with a three-line MRZ on the back and, on the front, the type of permit and remarks (work allowed, family member...). The US Permanent Resident Card (green card) carries a three-line MRZ starting C1USA (C2USA for a commuter living in Canada or Mexico), the USCIS number and a category code. Dates follow the issuing country's order.
 fields: Surname, Given names, Date of birth, Nationality, Document number, Date of expiry
 rejects_on: expired, mrz_differs, image_signs
 photo_tips: the side of the residence permit with your photo and name, laid flat in good light, with nothing covering it
 ---
-Source: ICAO Doc 9303 Part 5 (the card and its three-line MRZ); the EU's uniform residence permit (Council Regulation (EC) No 1030/2002); USCIS for the US Permanent Resident Card (Form I-551). Written for the demo from public knowledge; not yet checked against these sources or reviewed by compliance.
+Source: ICAO Doc 9303 Part 5 (the card and its three-line MRZ); the EU's uniform residence permit (Council Regulation (EC) No 1030/2002); USCIS for the US Permanent Resident Card (Form I-551). Written for the demo from public knowledge; its facts were checked on 3 December 2026 (see CONTEXT_CHECKS.md). Not yet reviewed by compliance.
 
 ## How to recognise it
 - "Residence permit" in the issuing country's language (Aufenthaltstitel, Titre de séjour, Permiso de residencia, Permesso di soggiorno, Karta pobytu...), the type of permit, the holder's nationality and the remarks.

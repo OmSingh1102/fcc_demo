@@ -12,7 +12,7 @@ number_note: five letters, four digits, one letter, with P in 4th place for a pe
 rejects_on: image_signs
 photo_tips: the front of the PAN card, with your photo, name, date of birth and the 10-character PAN all in the picture
 ---
-Source: India's Income Tax Department (incometax.gov.in) for the PAN card and its 10-character number. Written for the demo from public knowledge; not yet checked against these sources or reviewed by compliance.
+Source: India's Income Tax Department (incometax.gov.in) for the PAN card and its 10-character number. Written for the demo from public knowledge; its facts were checked on 3 December 2026 (see CONTEXT_CHECKS.md). Not yet reviewed by compliance.
 
 ## How to recognise it
 - Permanent Account Number card, issued by the Income Tax Department, Government of India: a PVC card or an e-PAN (a PDF).
@@ -29,7 +29,7 @@ Source: India's Income Tax Department (incometax.gov.in) for the PAN card and it
 ## Rules
 - An individual customer's PAN has P in 4th place; any other letter belongs to a company, a trust or another entity, so the check holds a customer's PAN to P (change number_format here when businesses are screened).
 - No address and no expiry: a PAN never proves an address.
-- A PAN must be linked to the holder's Aadhaar; since July 2023 an unlinked PAN is inoperative.
+- A PAN must be linked to the holder's Aadhaar; since July 2023 an unlinked PAN is inoperative, unless the holder is exempt (a non-resident, a foreign citizen, someone aged 80 or over, or a resident of Assam, Jammu and Kashmir or Meghalaya).
 
 ## Signs of a fake
 - A 4th letter other than P on an individual's card; a 5th letter that is not the surname's first letter.

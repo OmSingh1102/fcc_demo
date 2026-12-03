@@ -12,7 +12,7 @@ valid_years: 6, 10
 rejects_on: expired, mrz_differs, image_signs
 photo_tips: the photo page, laid flat, with the two lines of letters and <<< along the bottom fully in the picture
 ---
-Source: Germany's Federal Ministry of the Interior (bmi.bund.de) for the German passport; ICAO Doc 9303 Parts 3 and 4 for its MRZ, where Germany's code is D. Written for the demo from public knowledge; not yet checked against these sources or reviewed by compliance.
+Source: Germany's Federal Ministry of the Interior (bmi.bund.de) for the German passport; ICAO Doc 9303 Parts 3 and 4 for its MRZ, where Germany's code is D. Written for the demo from public knowledge; its facts were checked on 3 December 2026 (see CONTEXT_CHECKS.md). Not yet reviewed by compliance.
 
 ## How to recognise it
 - Burgundy booklet, EUROPÄISCHE UNION / BUNDESREPUBLIK DEUTSCHLAND on the cover. Its code is D (the one country whose code is not three letters), in the MRZ too: D<<, not DEU.

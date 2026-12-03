@@ -4,7 +4,7 @@ kind: names
 countries: JPN, KOR, PRK, MNG
 used_by: decision
 ---
-Source: the Hepburn romanisation Japan's passports use (Ministry of Foreign Affairs of Japan); the Revised Romanization of Korean (2000), which many Korean names do not follow (Kim, Lee, Park); ICAO Doc 9303 Part 3 for Mongolian Cyrillic. Written for the demo from public knowledge; not yet checked against these sources or reviewed by compliance.
+Source: the Hepburn romanisation Japan's passports use (Ministry of Foreign Affairs of Japan); the Revised Romanization of Korean (2000), which many Korean names do not follow (Kim, Lee, Park); ICAO Doc 9303 Part 3 for Mongolian Cyrillic. Written for the demo from public knowledge; its facts were checked on 3 December 2026 (see CONTEXT_CHECKS.md). Not yet reviewed by compliance.
 
 - Family name first in Japanese and Korean (Tanaka Hiroshi, Kim Min-jun); passports print it in the surname field, and Western forms often reverse it. The same two names in either order are one name.
 - Japanese: passports use Hepburn romanisation, and a long vowel may be dropped or written OU, OH or OO: Ōno is ONO, OHNO or OONO; Satō is SATO, SATOU or SATOH. A married couple share one surname, usually the husband's, so a woman's record may hold her birth surname.

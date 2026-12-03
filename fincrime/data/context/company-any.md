@@ -8,10 +8,10 @@ reader_note: a registry's extract or certificate for a company of any country: r
 owner_threshold: 25
 bad_status: dissolved, liquidation, struck off, removed, administration, closed, inactive
 ---
-Source: FATF's beneficial ownership guidance and the EU's anti-money laundering directives, written for the demo; not yet reviewed by compliance.
+Source: FATF's beneficial ownership guidance, the EU's anti-money laundering directive (EU) 2015/849 and its Anti-Money Laundering Regulation (EU) 2024/1624, written for the demo; its facts were checked on 3 December 2026 (see CONTEXT_CHECKS.md). Not yet reviewed by compliance.
 
 ## Rules
-- The beneficial owners are the people who ultimately own or control the company: in the EU and the UK, more than 25% of the shares or voting rights (25% plus one share). Each one is identified.
+- The beneficial owners are the people who ultimately own or control the company: in the EU and the UK, more than 25% of the shares or voting rights (25% plus one share); from 10 July 2027 the EU's Anti-Money Laundering Regulation (EU) 2024/1624 sets 25% or more. Each one is identified.
 - When nobody passes that line, the senior managing official (a director or the chief executive) is identified instead.
 - A company that no longer trades (dissolved, struck off, in liquidation) cannot be onboarded.
 - Where the country has its own entry (a number format, its registry's bands), that entry decides; this one is the general rule for a country with none.

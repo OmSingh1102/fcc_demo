@@ -12,7 +12,7 @@ valid_years: 5, 10
 rejects_on: expired, mrz_differs, image_signs
 photo_tips: the photo page, laid flat, with the two lines of letters and <<< along the bottom fully in the picture
 ---
-Source: Immigration, Refugees and Citizenship Canada (canada.ca), which runs Passport Canada; ICAO Doc 9303 Parts 3 and 4 for its MRZ. Written for the demo from public knowledge; not yet checked against these sources or reviewed by compliance.
+Source: Immigration, Refugees and Citizenship Canada (canada.ca), which runs Passport Canada; ICAO Doc 9303 Parts 3 and 4 for its MRZ. Written for the demo from public knowledge; its facts were checked on 3 December 2026 (see CONTEXT_CHECKS.md). Not yet reviewed by compliance.
 
 ## How to recognise it
 - Dark blue booklet, CANADA on the cover; code CAN. Issued by Passport Canada (the authority line names the office, such as GATINEAU or MISSISSAUGA).

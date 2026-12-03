@@ -628,8 +628,13 @@ Each entry opens with a Source line naming the standard or authority it
 follows (ICAO Doc 9303, ISO/IEC 18013-1, the issuing office, USPS
 Publication 28, the UPU's address formats; for naming customs, that no
 standard covers them), for the people who review it: the AI is not given
-it (`context.for_ai`). Written for the demo from public knowledge; not yet
-checked against those sources or reviewed by compliance.
+it (`context.for_ai`). Written for the demo from public knowledge; on
+3 December 2026 the facts in 57 entries were checked against those
+sources, or the nearest public ones, and 26 corrections made:
+`CONTEXT_CHECKS.md` lists what was checked, against what, what changed and
+what could not be confirmed. None has yet been reviewed by compliance. The
+other 13 entries hold the client's rules, the console's own rules or
+analysts' lessons, which no public source can check.
 
 **Seen in another application** (`fincrime/across.py`, the context entry
 `across-applications`). A vendor checks one ID at a time; the console holds

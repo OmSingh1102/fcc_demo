@@ -4,7 +4,7 @@ kind: names
 countries: NGA, GHA, KEN, ETH, ERI, SOM, DJI, TZA, UGA, RWA, BDI, COD, COG, CMR, CAF, TCD, NER, MLI, BFA, SEN, GMB, GIN, SLE, LBR, CIV, TGO, BEN, GAB, ZMB, ZWE, MWI, ZAF, NAM, BWA, LSO, SWZ, MDG, MUS, SYC, COM, MYT, SSD
 used_by: decision
 ---
-Source: no standard covers naming customs. Written for the demo from public knowledge; not yet reviewed by compliance.
+Source: no standard covers naming customs; written for the demo from public knowledge, and its facts were checked on 3 December 2026 (see CONTEXT_CHECKS.md). Not yet reviewed by compliance.
 
 - Order: documents from French-speaking countries often print the family name first and in capitals (DIALLO Mamadou); records may reverse it. Go by the fields as printed, not the order.
 - West African Muslim names (Senegal, Gambia, Mali, Guinea, Niger, Burkina Faso, northern Nigeria and Ghana): Arabic given names in local or French spelling: Mamadou, Mohamed, Muhammad; Amadou, Ahmed; Ousmane, Usman, Othman; Aliou, Ali; Fatoumata, Fatima; Mariama, Maryam. A few family names are carried by millions (Diallo, Bah, Barry, Sow, Traoré, Coulibaly, Keita, Diop, Ndiaye, Bello, Abubakar): the date of birth decides.

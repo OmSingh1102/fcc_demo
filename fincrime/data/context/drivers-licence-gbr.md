@@ -14,7 +14,7 @@ valid_years: 3, 10
 rejects_on: expired, image_signs
 photo_tips: the front of the photocard licence (the side with your photo), laid flat; the old paper counterpart is not needed
 ---
-Source: the DVLA (gov.uk) and, for Northern Ireland, the DVA; the numbered fields follow the EU licence format (Directive 2006/126/EC). Written for the demo from public knowledge; not yet checked against these sources or reviewed by compliance.
+Source: the DVLA (gov.uk) and, for Northern Ireland, the DVA; the numbered fields follow the EU licence format (Directive 2006/126/EC). Written for the demo from public knowledge; its facts were checked on 3 December 2026 (see CONTEXT_CHECKS.md). Not yet reviewed by compliance.
 
 ## How to recognise it
 - A pink card in the EU driving licence format, "DRIVING LICENCE" and "UK" across the top, the holder's photo on the left, fields numbered 1 to 9.
@@ -27,7 +27,7 @@ Source: the DVLA (gov.uk) and, for Northern Ireland, the DVA; the numbered field
 ## Rules
 - The photocard is renewed every 10 years; from age 70 the licence runs 3 years at a time.
 - The driver number's digits must match the date of birth printed in field 3: a licence whose number does not carry the holder's date of birth is not the holder's (or not genuine).
-- Since June 2015 there is no paper counterpart: a customer does not need to send one.
+- Since 8 June 2015 a licence from Great Britain has no paper counterpart: a customer does not need to send one.
 - The address in field 8 can be out of date (a driver must tell the DVLA when they move, but many do not).
 
 ## Signs of a fake

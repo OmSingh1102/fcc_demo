@@ -9,7 +9,7 @@ number_format: [0-9]{8}|(SC|NI|OC|SO|NC|R0)[0-9]{6}
 number_note: 8 digits, or SC, NI, OC, SO, NC or R0 and 6 digits
 owner_threshold: 25
 ---
-Source: public Companies House guidance, written for the demo; not yet reviewed by compliance.
+Source: public Companies House guidance (gov.uk), written for the demo; its facts were checked on 3 December 2026 (see CONTEXT_CHECKS.md). Not yet reviewed by compliance.
 
 ## How to recognise it
 - The company overview Companies House publishes for every UK company, or the certificate of incorporation it issues ("The Registrar of Companies for England and Wales hereby certifies...").

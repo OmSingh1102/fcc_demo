@@ -4,7 +4,7 @@ kind: names
 countries: USA, GBR, CAN, AUS, NZL, IRL, JAM, TTO, BHS, BRB, BLZ, GUY, ATG, DMA, GRD, KNA, LCA, VCT, BMU, CYM, VGB, VIR, TCA, AIA, MSR, FLK, SHN, GIB, IMN, JEY, GGY, PCN, NFK
 used_by: decision
 ---
-Source: no standard covers naming customs. Written for the demo from public knowledge; not yet reviewed by compliance.
+Source: no standard covers naming customs; written for the demo from public knowledge, and its facts were checked on 3 December 2026 (see CONTEXT_CHECKS.md). Not yet reviewed by compliance.
 
 - Given name(s), then the surname; a record may drop middle names or keep only their initial (Sarah L. Murphy).
 - Short and pet forms stand for the full name: Bill or Will for William, Bob for Robert, Liz or Beth for Elizabeth, Peggy or Meg for Margaret, Jack for John, Ted or Ed for Edward, Kate for Katherine.

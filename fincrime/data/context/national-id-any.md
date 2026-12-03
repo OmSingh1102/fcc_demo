@@ -9,7 +9,7 @@ fields: Surname, Given names, Date of birth, Document number
 rejects_on: expired, mrz_differs, image_signs
 photo_tips: the side of the ID card with your photo and name, laid flat in good light, with nothing covering it
 ---
-Source: ICAO Doc 9303 Part 5 (ID cards with a three-line MRZ of 30 characters, TD1) and Part 3 (check digits; letters outside A to Z). Written for the demo from public knowledge; not yet checked against these sources or reviewed by compliance.
+Source: ICAO Doc 9303 Part 5 (ID cards with a three-line MRZ of 30 characters, TD1) and Part 3 (check digits; letters outside A to Z). Written for the demo from public knowledge; its facts were checked on 3 December 2026 (see CONTEXT_CHECKS.md). Not yet reviewed by compliance.
 
 A country's own entry for its ID card, when there is one, comes before this one.
 
@@ -19,7 +19,7 @@ A country's own entry for its ID card, when there is one, comes before this one.
 
 ## Rules
 - The MRZ's check digits follow the same standard as a passport's (weights 7, 3, 1). As on a passport, the MRZ drops diacritics and may cut a long name short: neither is a mismatch.
-- How long a card runs depends on the country and the holder's age: 5, 10 and 15 years are common, and some countries issue cards that never expire to older holders (Spain's DNI from 70). A card without an expiry date may be valid: only a printed expiry date that has passed rejects a card, and an analyst can reopen it.
+- How long a card runs depends on the country and the holder's age: 5, 10 and 15 years are common, and some countries have issued cards that never expire to older holders (Spain's DNI from 70, until a 2025 decree gave them an expiry date; those already issued are still in use). A card without an expiry date may be valid: only a printed expiry date that has passed rejects a card, and an analyst can reopen it.
 - Many cards do not print the nationality, as only citizens hold them; it may be in the MRZ only.
 - Some countries issue identity cards to foreign residents as well: the nationality then differs from the issuing country, and the names entry to use is the nationality's.
 

@@ -4,7 +4,7 @@ kind: addresses
 countries: IND
 used_by: decision
 ---
-Source: India Post for the PIN code; UIDAI for the address an Aadhaar carries. Written for the demo from public knowledge; not yet checked against these sources or reviewed by compliance.
+Source: India Post for the PIN code; UIDAI for the address an Aadhaar carries. Written for the demo from public knowledge; its facts were checked on 3 December 2026 (see CONTEXT_CHECKS.md). Not yet reviewed by compliance.
 
 - A relation line opens many addresses: S/O (son of), D/O, W/O (wife of) or C/O (care of) and a name. It is part of the address, not another one.
 - Landmarks are common and part of the address: Near Hanuman Mandir, Opp. Bus Stand, Behind Post Office.

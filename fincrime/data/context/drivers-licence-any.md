@@ -9,7 +9,7 @@ fields: Surname, Given names, Date of birth, Document number
 rejects_on: expired, image_signs
 photo_tips: the front of your driving licence, with your photo and name, laid flat in good light, with nothing covering it
 ---
-Source: ISO/IEC 18013-1 (the ISO driving licence and its numbered fields) and the EU's driving licence directive (Directive 2006/126/EC). Written for the demo from public knowledge; not yet checked against these sources or reviewed by compliance.
+Source: ISO/IEC 18013-1 (the ISO driving licence and its numbered fields) and the EU's driving licence directive (Directive 2006/126/EC). Written for the demo from public knowledge; its facts were checked on 3 December 2026 (see CONTEXT_CHECKS.md). Not yet reviewed by compliance.
 
 A country's own entry (UK, US), when there is one, comes before this one.
 
