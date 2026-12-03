@@ -4,6 +4,8 @@ kind: names
 countries: ESP, MEX, ARG, COL, PER, CHL, VEN, ECU, BOL, URY, PRY, GTM, CUB, DOM, BRA, PRT, HND, SLV, NIC, CRI, PAN, PRI, AND, GNQ, AGO, MOZ, CPV, GNB, STP, TLS
 used_by: decision
 ---
+Source: ICAO Doc 9303 Part 3 for accents and Ñ in the MRZ; no standard covers the naming customs. Written for the demo from public knowledge; not yet checked against these sources or reviewed by compliance.
+
 - Spanish-speaking countries: given name(s), then two surnames, the father's first and the mother's second (María José García López). Records often keep only the first surname (García), join the two with a hyphen, or put both in the surname field.
 - Portuguese and Brazilian names put the mother's surname first and the father's last (João Silva Santos: Santos is the father's); a record keeping only the last surname keeps the father's.
 - Compound given names (María José, José Luis) are one name: a record may keep only the first part.

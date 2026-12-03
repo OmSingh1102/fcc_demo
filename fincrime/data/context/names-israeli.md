@@ -4,7 +4,7 @@ kind: names
 countries: ISR
 used_by: decision
 ---
-Source: public conventions, written for the demo; not yet reviewed by compliance.
+Source: ICAO Doc 9303 Part 3 for how a name is written in the MRZ; no standard covers the naming customs. Written for the demo from public knowledge; not yet checked against these sources or reviewed by compliance.
 
 - A given name and a family name. Many families took a Hebrew family name in place of a European one (Grün became Ben-Gurion): a record may hold the earlier name.
 - One Hebrew name has several Latin spellings: Yitzhak, Itzhak, Isaac; Chaim, Haim, Khaim (Ch, H and Kh for one letter); Cohen, Kohen, Kahan.

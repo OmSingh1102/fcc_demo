@@ -4,7 +4,7 @@ kind: names
 countries: RUS, UKR, BLR
 used_by: decision
 ---
-Source: public conventions, written for the demo; not yet reviewed by compliance.
+Source: ICAO Doc 9303 Part 3 (its table for writing Cyrillic in Latin letters) and Ukraine's official transliteration (Cabinet of Ministers resolution No. 55 of 2010); no standard covers the naming customs. Written for the demo from public knowledge; not yet checked against these sources or reviewed by compliance.
 
 - Three names: the given name, the patronymic (the father's given name with -ovich or -evich for a man, -ovna or -evna for a woman: Ivanovich, Ivanovna) and the family name. Passports for travel print only the family and given names; internal documents and many records add the patronymic, sometimes as a middle name.
 - Family names change with sex: Ivanov and Ivanova, Petrovsky and Petrovskaya. A husband and wife, or a brother and sister, differ in the last letters: not a different family.

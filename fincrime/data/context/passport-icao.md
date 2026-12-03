@@ -9,6 +9,8 @@ fields: Surname, Given names, Document number, Nationality, Date of birth, Sex, 
 rejects_on: expired, mrz_differs, image_signs
 photo_tips: the photo page, laid flat, with the two lines of letters and <<< along the bottom fully in the picture
 ---
+Source: ICAO Doc 9303, Machine Readable Travel Documents: Part 3 (check digits; how letters outside A to Z are written in the MRZ) and Part 4 (the passport data page and its two-line MRZ, TD3). Written for the demo from public knowledge; not yet checked against these sources or reviewed by compliance.
+
 ## How to recognise it
 - A booklet; the data page carries the photo, the printed fields and, along the bottom, two lines of 44 characters: the machine-readable zone (MRZ, format TD3).
 - Line 1: P, the issuing state's three-letter code, then SURNAME<<GIVEN<NAMES padded with <.

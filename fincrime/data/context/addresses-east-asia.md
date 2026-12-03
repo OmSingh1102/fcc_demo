@@ -4,7 +4,7 @@ kind: addresses
 countries: CHN, HKG, MAC, TWN, JPN, KOR, PRK
 used_by: decision
 ---
-Source: public postal conventions, written for the demo; not yet reviewed by compliance.
+Source: the Universal Postal Union's address standard (UPU S42) and the address formats it publishes for its member countries; Japan Post for Japan's postcodes; South Korea's road-name address system (in use since 2014). Written for the demo from public knowledge; not yet checked against these sources or reviewed by compliance.
 
 - In Chinese, Japanese and Korean an address runs from the largest to the smallest (province or prefecture, city, district, street, number, building, flat); in English the other way round. The same address may appear in either order.
 - China: province, city, district (qu), street (lu: road, jie: street, dadao: avenue), number (hao), building, unit, room; a 6-digit postcode. Older spellings name the same cities: Peking / Beijing, Canton / Guangzhou, Amoy / Xiamen.

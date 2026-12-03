@@ -4,7 +4,7 @@ kind: addresses
 countries: ESP, PRT, ITA, BEL, LUX, AUT, CHE, LIE, IRL, DNK, NOR, FIN, ISL, POL, CZE, SVK, HUN, ROU, MDA, BGR, GRC, CYP, MLT, HRV, SVN, SRB, BIH, MNE, MKD, ALB, XKX, EST, LVA, LTU, AND, MCO, SMR, VAT, FRO, GRL, ALA, SJM
 used_by: decision
 ---
-Source: public postal conventions, written for the demo; not yet reviewed by compliance.
+Source: the Universal Postal Union's address standard (UPU S42) and the address formats it publishes for its member countries. Written for the demo from public knowledge; not yet checked against these sources or reviewed by compliance.
 
 - The postcode comes before the town in most of Europe. Its form tells the country: 4 digits (Austria, Belgium, Switzerland, Denmark, Norway, Hungary, Bulgaria, Cyprus, Slovenia, Albania, North Macedonia; LV-1050 in Latvia, MD-2001 in Moldova, L-1234 in Luxembourg); 5 digits (Spain, Italy, Finland, Croatia, Estonia, Serbia, Bosnia, Montenegro, Kosovo; written 105 57 in Greece and 110 00 in Czechia and Slovakia, LT-01100 in Lithuania); 00-000 in Poland; 0000-000 in Portugal; 6 digits in Romania; three letters and four digits in Malta (VLT 1117); AD500 in Andorra; 3 digits in Iceland. Ireland's Eircode (A65 F4E2, since 2015) names one address.
 - The street, then the number, in most of the continent. Spain adds the floor and door (Calle Mayor, 12, 3º B; 2º izq.), Portugal the floor and side (2º Esq., Dto), Belgium the box for a flat (Rue Haute 12 bte 3, bus 3 in Dutch). Many Irish rural addresses have no number: the townland and county stand in.

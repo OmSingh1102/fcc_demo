@@ -255,6 +255,12 @@ class AiTests(unittest.TestCase):
             self.assertFalse(title in seen["system"], title)
         self.assertEqual(ai["context"]["version"], "C1")
         self.assertIn("names-indian", ai["context"]["entries"])
+        # every entry names its source for the people who review it; the AI is not given it
+        self.assertEqual([e["id"] for e in ctx.entries() if "Source:" not in e["body"]], [])
+        self.assertIn("Source: India's Ministry of External Affairs", ctx.get("passport-ind")["body"])
+        self.assertNotIn("Source:", seen["system"])
+        self.assertNotIn("Source:", ctx.reader_block())
+        self.assertEqual(ctx.for_ai("Source: x.\n\n## Rules\n- a\n\nSource: y.\n- b\n"), "## Rules\n- a\n\n- b\n")
 
 
 class PageTests(unittest.TestCase):

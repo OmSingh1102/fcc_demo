@@ -12,6 +12,8 @@ valid_years: 5-5.75, 10-10.75
 rejects_on: expired, mrz_differs, image_signs
 photo_tips: the photo page, laid flat, with the two lines of letters and <<< along the bottom fully in the picture
 ---
+Source: HM Passport Office (gov.uk) for the UK passport; ICAO Doc 9303 Parts 3 and 4 for its MRZ. Written for the demo from public knowledge; not yet checked against these sources or reviewed by compliance.
+
 ## How to recognise it
 - Burgundy booklet until 2020, dark blue since; code GBR. Issued by HM Passport Office (HMPO); older books say Identity and Passport Service (IPS).
 

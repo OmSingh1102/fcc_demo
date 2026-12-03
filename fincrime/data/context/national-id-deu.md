@@ -13,7 +13,7 @@ valid_years: 6, 10
 rejects_on: expired, mrz_differs, image_signs
 photo_tips: the front of the ID card (the side with your photo); if we ask for your address, the back as well
 ---
-Source: public information on the German ID card issued since November 2010, written for the demo; not yet reviewed by compliance.
+Source: Germany's Federal Ministry of the Interior (bmi.bund.de) on the ID card issued since November 2010; ICAO Doc 9303 Part 5 for its three-line MRZ. Written for the demo from public knowledge; not yet checked against these sources or reviewed by compliance.
 
 ## How to recognise it
 - "BUNDESREPUBLIK DEUTSCHLAND" and "PERSONALAUSWEIS" (with "IDENTITY CARD" and "CARTE D'IDENTITÉ") across the top; credit-card size, issued since November 2010 (the older laminated card is larger and has expired by now).

@@ -9,7 +9,7 @@ fields: Surname, Given names, Date of birth, Nationality, Document number, Date 
 rejects_on: expired, mrz_differs, image_signs
 photo_tips: the side of the residence permit with your photo and name, laid flat in good light, with nothing covering it
 ---
-Source: public ICAO 9303, EU and USCIS conventions, written for the demo; not yet reviewed by compliance.
+Source: ICAO Doc 9303 Part 5 (the card and its three-line MRZ); the EU's uniform residence permit (Council Regulation (EC) No 1030/2002); USCIS for the US Permanent Resident Card (Form I-551). Written for the demo from public knowledge; not yet checked against these sources or reviewed by compliance.
 
 ## How to recognise it
 - "Residence permit" in the issuing country's language (Aufenthaltstitel, Titre de séjour, Permiso de residencia, Permesso di soggiorno, Karta pobytu...), the type of permit, the holder's nationality and the remarks.

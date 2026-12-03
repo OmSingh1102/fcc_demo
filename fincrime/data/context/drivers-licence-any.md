@@ -9,7 +9,9 @@ fields: Surname, Given names, Date of birth, Document number
 rejects_on: expired, image_signs
 photo_tips: the front of your driving licence, with your photo and name, laid flat in good light, with nothing covering it
 ---
-Source: public ISO/IEC 18013 and EU licence conventions, written for the demo; not yet reviewed by compliance. A country's own entry (UK, US), when there is one, comes before this one.
+Source: ISO/IEC 18013-1 (the ISO driving licence and its numbered fields) and the EU's driving licence directive (Directive 2006/126/EC). Written for the demo from public knowledge; not yet checked against these sources or reviewed by compliance.
+
+A country's own entry (UK, US), when there is one, comes before this one.
 
 ## How to recognise it
 - The country's or state's name, "driving licence" in its language (Führerschein, Permis de conduire, Permiso de conducción, Licencia de conducir, Patente di guida, Prawo jazdy...), the photo, and on the back the vehicle categories (A, B, C...) with their dates.

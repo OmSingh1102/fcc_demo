@@ -12,6 +12,8 @@ number_note: five letters, four digits, one letter, with P in 4th place for a pe
 rejects_on: image_signs
 photo_tips: the front of the PAN card, with your photo, name, date of birth and the 10-character PAN all in the picture
 ---
+Source: India's Income Tax Department (incometax.gov.in) for the PAN card and its 10-character number. Written for the demo from public knowledge; not yet checked against these sources or reviewed by compliance.
+
 ## How to recognise it
 - Permanent Account Number card, issued by the Income Tax Department, Government of India: a PVC card or an e-PAN (a PDF).
 

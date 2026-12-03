@@ -12,6 +12,8 @@ valid_years: 5, 10
 rejects_on: expired, mrz_differs, image_signs
 photo_tips: the photo page, laid flat, with the two lines of letters and <<< along the bottom fully in the picture
 ---
+Source: the US Department of State (travel.state.gov) for the US passport and the Next Generation Passport; ICAO Doc 9303 Parts 3 and 4 for its MRZ. Written for the demo from public knowledge; not yet checked against these sources or reviewed by compliance.
+
 ## How to recognise it
 - Blue booklet; code USA; nationality printed as UNITED STATES OF AMERICA. Books issued since 2021 (Next Generation Passport) have a polycarbonate data page and a number that starts with a letter.
 

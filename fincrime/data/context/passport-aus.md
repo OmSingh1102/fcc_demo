@@ -12,6 +12,8 @@ valid_years: 5, 10
 rejects_on: expired, mrz_differs, image_signs
 photo_tips: the photo page, laid flat, with the two lines of letters and <<< along the bottom fully in the picture
 ---
+Source: the Australian Passport Office (passports.gov.au); ICAO Doc 9303 Parts 3 and 4 for its MRZ. Written for the demo from public knowledge; not yet checked against these sources or reviewed by compliance.
+
 ## How to recognise it
 - Dark blue booklet, AUSTRALIA on the cover; code AUS. Issued by the Australian Passport Office (the authority line says AUSTRALIA).
 

@@ -5,6 +5,8 @@ countries: PAK
 used_by: decision
 father_in_name: yes
 ---
+Source: NADRA (Pakistan's National Database and Registration Authority) for what its identity card, the CNIC, prints; no standard covers the naming customs. Written for the demo from public knowledge; not yet checked against these sources or reviewed by compliance.
+
 - The father's name is often added to a person's given names (Bilal Ahmed: Bilal, son of Ahmed), and an ID commonly prints it on a line of its own (the CNIC's Father Name; Husband Name for a married woman).
 - father_in_name: the father's name an ID prints is part of the person's name. A listed or screened name that holds the father's name, though the ID's own name line does not, is still the customer's verified name.
 - The spellings are shared with Arabic names (Muhammad, Mohammad, Mohd, Md; Abdul belongs with the name after it): see Arabic names. Pakistani names rarely carry the long Arabic chain of grandfathers, and seldom a tribal Al-.

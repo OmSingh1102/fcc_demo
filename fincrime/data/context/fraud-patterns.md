@@ -4,6 +4,8 @@ kind: fraud
 countries: *
 used_by: reader
 ---
+Source: the team's own log of the fakes it catches.
+
 A living log: when the team catches a new kind of fake, add it here with the date, what gave it away and what to do. The AI reading every ID is given this log.
 
 ## Seen by the team

@@ -4,7 +4,7 @@ kind: addresses
 countries: GBR, IMN, JEY, GGY, GIB
 used_by: decision
 ---
-Source: public Royal Mail conventions, written for the demo; not yet reviewed by compliance.
+Source: Royal Mail's addressing guidance and its Postcode Address File (PAF); the British Forces Post Office for BFPO. Written for the demo from public knowledge; not yet checked against these sources or reviewed by compliance.
 
 - The postcode is two parts: the outward code (an area and district, SW1A or LS6) and the inward code (a digit and two letters, 1AA or 2QT), written with a space. A missing space or lower case is the same postcode.
 - A postcode covers a handful of neighbouring addresses, not one: the house number or name is what makes the address.

@@ -4,6 +4,8 @@ kind: addresses
 countries: USA, GUM, VIR, ASM, MNP
 used_by: decision
 ---
+Source: USPS Publication 28, Postal Addressing Standards (abbreviations, ZIP+4, the codes for US territories). Written for the demo from public knowledge; not yet checked against these sources or reviewed by compliance.
+
 - Guam, the US Virgin Islands, American Samoa and the Northern Mariana Islands use US ZIP codes and the postal service's codes in place of a state (GU, VI, AS, MP).
 - The postal service's abbreviations are the same address: Street / St, Avenue / Ave, Apartment / Apt / #, Suite / Ste, North / N.
 - ZIP codes are 5 digits, or ZIP+4 (12345-6789): the four extra digits do not make another address.

@@ -4,7 +4,9 @@ kind: names
 countries: THA, IDN, MYS, BRN, PHL, MMR, KHM, LAO, CXR, CCK
 used_by: decision
 ---
-Source: public conventions, written for the demo; not yet reviewed by compliance. Christmas Island and the Cocos (Keeling) Islands, though Australian, are home mostly to Malay and Chinese families: their names follow the Malay lines below and Chinese names.
+Source: no standard covers naming customs. Written for the demo from public knowledge; not yet reviewed by compliance.
+
+Christmas Island and the Cocos (Keeling) Islands, though Australian, are home mostly to Malay and Chinese families: their names follow the Malay lines below and Chinese names.
 
 - Thai: the given name, then the family name. Family names are long and nearly unique to one family (Wongsawat), and their Latin spelling varies (Somchai, Somchay). A short nickname (Lek, Nok) is used day to day but is not on the ID. Changing a given or family name is common and legal: a record may hold a former name.
 - Malay (Malaysia, Brunei, and Malays in Singapore): no family name. The given name is followed by bin (son of) or binti (daughter of) and the father's given name: Ahmad bin Ismail, whose children are bin or binti Ahmad. Records may drop bin and binti; Mohd and Muhd stand for Muhammad. Titles at the front (Tengku, Raja, Wan, Nik, Syed, Sharifah) are part of the name as printed; a record may drop them.

@@ -6,6 +6,8 @@ used_by: checks
 compares: number
 min_number: 5
 ---
+Source: the console's own rule (one identity document belongs to one person), written for the demo; not yet reviewed by compliance.
+
 One identity document belongs to one person. When the same document turns up on another person's application, one of the two is not who it says it is. A vendor that checks one ID at a time cannot see this; the console holds every application, so every new ID is compared with the others.
 
 ## What is compared

@@ -4,7 +4,7 @@ kind: addresses
 countries: NGA, GHA, KEN, ETH, ERI, SOM, DJI, TZA, UGA, RWA, BDI, COD, COG, CMR, CAF, TCD, NER, MLI, BFA, SEN, GMB, GIN, GNB, SLE, LBR, CIV, TGO, BEN, GAB, GNQ, AGO, ZMB, ZWE, MWI, MOZ, ZAF, NAM, BWA, LSO, SWZ, MDG, MUS, SYC, COM, CPV, STP, SSD
 used_by: decision
 ---
-Source: public postal conventions, written for the demo; not yet reviewed by compliance.
+Source: the Universal Postal Union's address standard (UPU S42) and the address formats it publishes for its member countries; Ghana Post for the GhanaPost GPS digital address. Written for the demo from public knowledge; not yet checked against these sources or reviewed by compliance.
 
 - Many homes have no street name or number: an address names the area or neighbourhood (quartier) and a landmark (behind the market, opposite the mosque, off Main Road, by the junction). A P.O. Box (BP, boîte postale, in French-speaking countries; CP, caixa postal, in Portuguese-speaking ones) is the usual mailing address, so a customer's P.O. Box and a record's district can both be right.
 - Kenya: P.O. Box 12345-00100 Nairobi; the 5 digits after the dash are the post office's postal code, not part of the box. Uganda and Tanzania also use P.O. Boxes.

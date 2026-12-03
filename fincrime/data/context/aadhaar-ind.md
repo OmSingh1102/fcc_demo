@@ -14,6 +14,8 @@ rejects_on: image_signs
 mask_number: yes
 photo_tips: the front of the card, with your photo and the 12-digit number; a masked Aadhaar (only the last four digits showing) is fine, and so is a clear photo of the printed e-Aadhaar letter
 ---
+Source: UIDAI (uidai.gov.in), which issues Aadhaar: the card, e-Aadhaar, the secure QR code and masked Aadhaar; the Verhoeff scheme for the number's check digit. Written for the demo from public knowledge; not yet checked against these sources or reviewed by compliance.
+
 ## How to recognise it
 - Issued by UIDAI (Unique Identification Authority of India): a paper letter, a PVC card or e-Aadhaar (a PDF). Newer ones carry a digitally signed secure QR code.
 

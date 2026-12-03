@@ -14,7 +14,7 @@ valid_years: 3, 10
 rejects_on: expired, image_signs
 photo_tips: the front of the photocard licence (the side with your photo), laid flat; the old paper counterpart is not needed
 ---
-Source: public DVLA information, written for the demo; not yet reviewed by compliance.
+Source: the DVLA (gov.uk) and, for Northern Ireland, the DVA; the numbered fields follow the EU licence format (Directive 2006/126/EC). Written for the demo from public knowledge; not yet checked against these sources or reviewed by compliance.
 
 ## How to recognise it
 - A pink card in the EU driving licence format, "DRIVING LICENCE" and "UK" across the top, the holder's photo on the left, fields numbered 1 to 9.

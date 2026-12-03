@@ -4,7 +4,7 @@ kind: names
 countries: KAZ, UZB, KGZ, TJK, TKM, AZE, ARM, GEO
 used_by: decision
 ---
-Source: public conventions, written for the demo; not yet reviewed by compliance.
+Source: ICAO Doc 9303 Part 3 for Cyrillic and for letters outside A to Z; the Latin alphabets Azerbaijan, Uzbekistan and Turkmenistan adopted in the 1990s; no standard covers the naming customs. Written for the demo from public knowledge; not yet checked against these sources or reviewed by compliance.
 
 - The Soviet pattern is still common: the given name, a patronymic, and a family name ending in -ov or -ev (-ova, -eva for women). Since independence some people have dropped the Russian ending (Rahmonov became Rahmon in Tajikistan, where -zoda endings are now common) or use a national patronymic: Kazakh -uly (son of) and -kyzy (daughter of). The same person may appear with and without the Russian ending.
 - Azerbaijani: the patronymic is the father's name with oglu (son) or qizi (daughter) after it (Ilham Heydar oglu); family names end in -ov, -ova, -li or -zade.

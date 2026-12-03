@@ -4,7 +4,7 @@ kind: addresses
 countries: FRA, DEU, SWE, NLD, GUF, GLP, MTQ, REU, MYT, SPM, BLM, MAF, NCL, PYF, WLF
 used_by: decision
 ---
-Source: public postal conventions, written for the demo; not yet reviewed by compliance.
+Source: the Universal Postal Union's address standard (UPU S42) and the address formats it publishes for its member countries, for Germany, France, Sweden, the Netherlands and France's overseas territories. Written for the demo from public knowledge; not yet checked against these sources or reviewed by compliance.
 
 - Germany: the street, then the house number (Hauptstraße 12); the 5-digit postcode before the town (10115 Berlin). "Str." is Straße, and ß may be written ss.
 - France: the number before the street (12 rue de la Paix), with "bis" or "ter" for a second or third house on one number (12 bis); the 5-digit postcode before the town (75002 Paris). CEDEX after the town is a business delivery code, not another place.

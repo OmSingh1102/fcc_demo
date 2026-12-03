@@ -73,7 +73,7 @@ def rules(case=None):
         from fincrime import places                 # the client's list of places (places imports decision_rules too)
         out["restricted_countries"] = places.countries(case)
     out["_entry"] = ctx.cite(entry) if entry else None
-    out["_body"] = entry["body"] if entry else ""
+    out["_body"] = ctx.for_ai(entry["body"]) if entry else ""         # what the AI reading a POA is given
     return out
 
 

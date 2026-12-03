@@ -4,7 +4,7 @@ kind: addresses
 countries: SGP, MYS, BRN, IDN, PHL, THA, MMR, KHM, LAO, TLS
 used_by: decision
 ---
-Source: public postal conventions, written for the demo; not yet reviewed by compliance.
+Source: the Universal Postal Union's address standard (UPU S42) and the address formats it publishes for its member countries. Written for the demo from public knowledge; not yet checked against these sources or reviewed by compliance.
 
 - Singapore: the block and street (Blk 123 Ang Mo Kio Ave 6), the unit (#05-123: floor 5, unit 123) and a 6-digit postcode that names one building.
 - Malaysia: Jalan or Jln (road), Lorong (lane), Taman (housing estate), Kampung (village); a 5-digit postcode before the town, then the state. Brunei: kampong, mukim and district, with a postcode of two letters and four digits (BS8811).

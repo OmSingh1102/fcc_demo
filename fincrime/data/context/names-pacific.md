@@ -4,7 +4,7 @@ kind: names
 countries: FJI, PNG, SLB, VUT, WSM, ASM, TON, KIR, TUV, NRU, FSM, MHL, PLW, COK, NIU, TKL, GUM, MNP
 used_by: decision
 ---
-Source: public conventions, written for the demo; not yet reviewed by compliance.
+Source: no standard covers naming customs. Written for the demo from public knowledge; not yet reviewed by compliance.
 
 - Most people have a Christian given name and a family name. In parts of the Pacific (Tonga, Kiribati, Tuvalu, parts of Melanesia) the father's given name serves as the family name, so it changes with each generation and father and child have different surnames.
 - Samoa and American Samoa: a chief's title (a matai name) is placed before the name or used as the surname once it is conferred; a record may hold the name from before or after the title.

@@ -4,7 +4,7 @@ kind: addresses
 countries: RUS, UKR, BLR, KAZ, UZB, KGZ, TJK, TKM, AZE, ARM, GEO, MNG
 used_by: decision
 ---
-Source: public postal conventions, written for the demo; not yet reviewed by compliance.
+Source: the Universal Postal Union's address standard (UPU S42) and the address formats it publishes for its member countries. Written for the demo from public knowledge; not yet checked against these sources or reviewed by compliance.
 
 - Written from the largest to the smallest: the postcode, the region (oblast, krai), the district (raion), the city, the street, the house, the building, the flat: 125009, g. Moskva, ul. Tverskaya, d. 7, kv. 12. Latin versions often reverse it. g. is gorod (city), obl. oblast, ul. ulitsa (street), pr. prospekt, per. pereulok (lane), d. dom (house), korp. or str. a building, kv. kvartira (flat).
 - Postcodes: 6 digits in Russia, Belarus, Kazakhstan, Uzbekistan, Kyrgyzstan, Tajikistan and Turkmenistan; 5 in Ukraine and Mongolia; 4 in Armenia and Georgia, and in Azerbaijan after AZ (AZ 1000).

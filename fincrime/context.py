@@ -858,6 +858,12 @@ def cite(entry):
     return {"entry": entry["id"], "title": entry["title"], "version": version(), "n": entry.get("n", 1)} if entry else None
 
 
+def for_ai(body):
+    """An entry's text as an AI is given it: without its Source line, which is
+    for the people who review the entry."""
+    return re.sub(r"^Source:.*\n(?:[ \t]*\n)?", "", body or "", flags=re.M)
+
+
 def reader_block():
     """What the AI reading an ID is given beside its instructions: a line per
     document it knows, and the fraud entries."""
@@ -871,7 +877,7 @@ def reader_block():
                          + (f" Dates in numbers: {e['date_order']}." if e.get("date_order") else "")
                          + (" Learned from cases: " + " ".join(x[2:] for x in learned) if learned else ""))
         else:
-            lines.append(f"- {e['title']}:\n" + "\n".join("  " + x for x in e["body"][:3000].splitlines() if x.strip()))
+            lines.append(f"- {e['title']}:\n" + "\n".join("  " + x for x in for_ai(e["body"])[:3000].splitlines() if x.strip()))
     if not lines:
         return ""
     return (f"\n\n## What the team knows (context layer {version()})\nUse it to read and review the document: the formats each "
@@ -900,7 +906,7 @@ def decision_block(found):
     return (f"\n\n## Context for this customer (context layer {version()})\nWhat the team knows about this customer's document, "
             "names and addresses. Use it to judge whether a difference between the customer and the record is a convention "
             "(a name order, a transliteration, a renamed place) or a different person.\n\n"
-            + "\n\n".join(f"### {e['title']}\n" + re.sub(r"^##(?=\s)", "####", e["body"], flags=re.M) for e in use))
+            + "\n\n".join(f"### {e['title']}\n" + re.sub(r"^##(?=\s)", "####", for_ai(e["body"]), flags=re.M) for e in use))
 
 
 def stamp(found):

@@ -4,7 +4,7 @@ kind: addresses
 countries: SAU, ARE, EGY, JOR, IRQ, SYR, LBN, KWT, QAT, OMN, BHR, YEM, MAR, DZA, TUN, LBY, SDN, PSE, ISR, TUR, IRN, AFG, MRT, ESH
 used_by: decision
 ---
-Source: public postal conventions, written for the demo; not yet reviewed by compliance.
+Source: the Universal Postal Union's address standard (UPU S42) and the address formats it publishes for its member countries. Written for the demo from public knowledge; not yet checked against these sources or reviewed by compliance.
 
 - Gulf states: few homes receive post at a street address, so a P.O. Box is the usual mailing address and is not a sign of anything. A home is described by area or community, street, building or villa, and flat.
 - Saudi Arabia's National Address: a 4-digit building number, the street, the district, the city, a 5-digit postcode and a 4-digit additional number; it also has a short form of 4 letters and 4 digits. The UAE has no postcodes; Dubai buildings carry a 10-digit Makani number. Qatar uses zone, street and building numbers; Kuwait area, block, street and house; Bahrain building, road and block; Oman a P.O. Box with a 3-digit P.C.

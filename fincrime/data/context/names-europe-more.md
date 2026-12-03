@@ -4,7 +4,7 @@ kind: names
 countries: ITA, SMR, VAT, MLT, GRC, CYP, DNK, NOR, FIN, ISL, FRO, GRL, ALA, SJM
 used_by: decision
 ---
-Source: public conventions, written for the demo; not yet reviewed by compliance.
+Source: ICAO Doc 9303 Part 3 for letters outside A to Z (Æ, Ø, Þ, Ð, Ä, Ö) in the MRZ; no standard covers the naming customs. Written for the demo from public knowledge; not yet checked against these sources or reviewed by compliance.
 
 - Italian: given name(s), then the surname. A married woman keeps her birth surname on her documents and may add her husband's. Particles (De, Di, Del, La, Lo) are part of the surname, joined or apart: De Luca, Deluca; Di Stefano, Distefano. Maria may be a man's second name (Gian Maria).
 - Greek and Greek Cypriot: a woman's family name is the genitive of the man's (Papadopoulos, Papadopoulou); some, like Georgiou, are the same for both. Greek ID cards print the father's given name, which a record may hold as a middle name. Passports transliterate by the ELOT 743 standard (Georgios, Dimitrios, Konstantinos) while people and records use other forms (Yiorgos, George; Demetrios, Jim; Costas): one name. Turkish Cypriots' names follow Turkish names.

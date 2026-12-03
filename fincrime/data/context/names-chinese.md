@@ -4,6 +4,8 @@ kind: names
 countries: CHN, HKG, TWN, SGP, MAC
 used_by: decision
 ---
+Source: Hanyu Pinyin (ISO 7098) for mainland China's spellings; Hong Kong, Macao and Taiwan spell names their own ways, and no standard covers the naming customs. Written for the demo from public knowledge; not yet checked against these sources or reviewed by compliance.
+
 - Family name first, then the given name, usually one or two syllables (ZHANG Wei). Western forms often reverse it.
 - Romanisation differs by place: Pinyin in mainland China (Zhang, Chen, Huang); Cantonese spellings in Hong Kong and Macao (Cheung, Chan, Wong); often Wade-Giles in Taiwan (Chang, Chen, Huang); Hokkien and other dialects in Singapore (Tan for Chen, Lim for Lin). One name in characters can be several names in Latin letters.
 - A two-syllable given name may be joined, hyphenated or spaced: Xiaoming, Xiao-Ming, Xiao Ming.

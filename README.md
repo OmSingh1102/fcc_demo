@@ -624,7 +624,12 @@ for those documents except that the case now cites the entry. A
 country's own document entry (number format, validity) is still what makes
 the checks hold its documents to rules: nine countries have them, and the
 client's list of where its customers come from says which to add next.
-Public conventions, written for the demo; not yet reviewed by compliance.
+Each entry opens with a Source line naming the standard or authority it
+follows (ICAO Doc 9303, ISO/IEC 18013-1, the issuing office, USPS
+Publication 28, the UPU's address formats; for naming customs, that no
+standard covers them), for the people who review it: the AI is not given
+it (`context.for_ai`). Written for the demo from public knowledge; not yet
+checked against those sources or reviewed by compliance.
 
 **Seen in another application** (`fincrime/across.py`, the context entry
 `across-applications`). A vendor checks one ID at a time; the console holds

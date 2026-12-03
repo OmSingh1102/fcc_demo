@@ -4,7 +4,7 @@ kind: addresses
 countries: JAM, TTO, BHS, BRB, BLZ, GUY, SUR, HTI, ATG, DMA, GRD, KNA, LCA, VCT, BMU, CYM, VGB, TCA, AIA, MSR, ABW, CUW, SXM, BES, FLK, SHN, NZL, FJI, PNG, SLB, VUT, WSM, TON, KIR, TUV, NRU, FSM, MHL, PLW, COK, NIU, TKL, PCN
 used_by: decision
 ---
-Source: public postal conventions, written for the demo; not yet reviewed by compliance.
+Source: the Universal Postal Union's address standard (UPU S42) and the address formats it publishes for its member countries; New Zealand Post for New Zealand addresses. Written for the demo from public knowledge; not yet checked against these sources or reviewed by compliance.
 
 - Most of these places have no postcodes in daily use. An address names the house or lot, the street or village, the parish or district and the island; a P.O. Box is the usual mailing address.
 - Parishes are the regions in Jamaica, Barbados, Antigua, Dominica, Grenada, Saint Kitts and Nevis, Saint Vincent and Bermuda (St. Andrew, St. Michael). Kingston's districts are numbered (Kingston 5, Kingston 10). Guyana and Belize: lot, village and region (Lot 12, Plaisance, East Coast Demerara).

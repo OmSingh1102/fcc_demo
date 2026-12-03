@@ -12,6 +12,8 @@ number_note: 12 digits
 rejects_on: expired, image_signs
 photo_tips: the front of the card, with your photo and the 12-digit number; the chip side is not needed
 ---
+Source: Vietnam's Ministry of Public Security and the Law on Identification (2023, in force from 1 July 2024) for the CCCD and Căn cước cards; ICAO Doc 9303 Part 5 for the MRZ on the back. Written for the demo from public knowledge; not yet checked against these sources or reviewed by compliance.
+
 ## How to recognise it
 - Card size, with a chip. Căn cước công dân (CCCD); renamed Căn cước from 1 July 2024, when the new card stopped printing the place of residence on its face (it is in the chip). The old paper ID cards (CMND, 9 or 12 digits) are no longer valid.
 

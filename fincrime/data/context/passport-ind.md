@@ -13,6 +13,8 @@ valid_years: 0-5, 10
 rejects_on: expired, mrz_differs, image_signs
 photo_tips: the page with your photo (not the last page, which has your address), laid flat, with the two lines of letters and <<< along the bottom fully in the picture
 ---
+Source: India's Ministry of External Affairs (Passport Seva, passportindia.gov.in); ICAO Doc 9303 Parts 3 and 4 for its MRZ. Written for the demo from public knowledge; not yet checked against these sources or reviewed by compliance.
+
 ## How to recognise it
 - Dark blue booklet (ordinary passport); code IND; nationality INDIAN. Issued by a Regional Passport Office, named under Place of issue.
 

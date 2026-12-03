@@ -4,7 +4,7 @@ kind: names
 countries: FRA, DEU, SWE, NLD, AUT, CHE, LIE, BEL, LUX, MCO, GUF, GLP, MTQ, REU, SPM, BLM, MAF, NCL, PYF, WLF, HTI, ABW, CUW, SXM, BES, SUR
 used_by: decision
 ---
-Source: public conventions, written for the demo; not yet reviewed by compliance.
+Source: ICAO Doc 9303 Part 3 for how letters outside A to Z (Ä, Ö, Ü, ß, Å, É) are written in the MRZ; no standard covers the naming customs. Written for the demo from public knowledge; not yet checked against these sources or reviewed by compliance.
 
 - The same conventions hold where these languages are spoken: German in Austria, Switzerland and Liechtenstein; French in Belgium, Luxembourg, Switzerland, Monaco, France's overseas departments and territories, and Haiti; Dutch in Belgium (Flemish), Suriname and the Dutch Caribbean. Swiss records may also hold Italian names (see Italian, Greek, Maltese and Nordic names), and Suriname's Hindustani, Javanese and Chinese names follow their own conventions.
 

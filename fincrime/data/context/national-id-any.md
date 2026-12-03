@@ -9,7 +9,9 @@ fields: Surname, Given names, Date of birth, Document number
 rejects_on: expired, mrz_differs, image_signs
 photo_tips: the side of the ID card with your photo and name, laid flat in good light, with nothing covering it
 ---
-Source: public ICAO 9303 and national conventions, written for the demo; not yet reviewed by compliance. A country's own entry for its ID card, when there is one, comes before this one.
+Source: ICAO Doc 9303 Part 5 (ID cards with a three-line MRZ of 30 characters, TD1) and Part 3 (check digits; letters outside A to Z). Written for the demo from public knowledge; not yet checked against these sources or reviewed by compliance.
+
+A country's own entry for its ID card, when there is one, comes before this one.
 
 ## How to recognise it
 - The country's name and "identity card" in its own language (Carte d'identité, Personalausweis, Documento de identidad, Cédula de identidad, Carta d'identità, Dowód osobisty...), the photo, the name and the date of birth.

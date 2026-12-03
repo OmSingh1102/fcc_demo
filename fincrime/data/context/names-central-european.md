@@ -4,7 +4,7 @@ kind: names
 countries: POL, CZE, SVK, HUN, ROU, MDA, BGR, HRV, SVN, SRB, BIH, MNE, MKD, ALB, XKX, EST, LVA, LTU
 used_by: decision
 ---
-Source: public conventions, written for the demo; not yet reviewed by compliance.
+Source: ICAO Doc 9303 Part 3 for letters outside A to Z (Ł, Ő, Č, Ș) and for Cyrillic; no standard covers the naming customs. Written for the demo from public knowledge; not yet checked against these sources or reviewed by compliance.
 
 - Family names change with sex: Polish -ski and -ska, -cki and -cka (Kowalski, Kowalska); Czech and Slovak women add -ová (Novák, Nováková), though some Czech women now use the form without it; Latvian -s and -a (Ozols, Ozola); Lithuanian women's names end in -ienė when married and -aitė, -ytė, -utė or -ūtė when not (Kazlauskas, Kazlauskienė, Kazlauskaitė); Bulgarian and Macedonian -ov and -ova. Different endings on one family name are one family.
 - Bulgarians carry a patronymic as a middle name (Ivan Petrov Georgiev: Petrov from the father Petar); a record may hold or drop it.

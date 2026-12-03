@@ -10,6 +10,8 @@ fields: Document number, Surname, Given names, Address, Date of birth, Date of i
 rejects_on: expired, image_signs
 photo_tips: the front of the licence or state ID card, laid flat, with no holder or sleeve over it
 ---
+Source: the AAMVA DL/ID Card Design Standard (the card and its PDF417 barcode); the states' motor vehicle agencies for each state's number and validity; the REAL ID Act of 2005 for the star. Written for the demo from public knowledge; not yet checked against these sources or reviewed by compliance.
+
 ## How to recognise it
 - Issued by a state's motor vehicle agency (DMV, BMV, MVA), the state's name across the top. A state ID card looks the same without driving privileges. The US has no national ID card: a "National ID card" read as American is a state ID card.
 
