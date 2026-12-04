@@ -1,6 +1,8 @@
 """The client's process after the checks (fincrime/escalation.py,
 fincrime/poa.py and their pages), from the client's FinCrime SOP: a fake ID
-goes to the escalation PIC instead of being rejected by the console; a
+is rejected at once and the escalation PIC reviews the rejection (the
+entry's reject then review; the client's own order, the PIC first, is
+escalate, tested too); a
 possible or true match goes to SKOPENOW (a US person) and EDD, a PEP approved
 by L2; no case closes without an accepted proof of address (6 months, the
 ID's name, not from a restricted country; ID and proof of address both from
@@ -65,7 +67,11 @@ class RuleTests(unittest.TestCase):
     def test_the_process_is_the_context_layers(self):
         r = escalation.rules(a_case())
         self.assertEqual((r["fraud_action"], r["edd_on"], r["us_person_check"], r["pep_approver"], r["sla_hours"], r["sla_edd_days"],
-                          r["qc_closed_pct"]), ("escalate", ["Possible match", "True match"], True, "L2", 48, 14, 10))
+                          r["qc_closed_pct"]), ("reject then review", ["Possible match", "True match"], True, "L2", 48, 14, 10))
+        self.assertTrue(escalation.escalates_fraud(a_case()) and escalation.rejects_first(a_case()))
+        said = ctx.parse("---\ntitle: T\nkind: rules\ncountries: *\nused_by: checks\nfraud_action: Reject  then Review\n---\n"
+                         "The client's process, in a few words at least here.", "t")
+        self.assertEqual(said["fraud_action"], "reject then review")
         self.assertEqual(r["_entry"]["entry"], "escalation-rules")
         p = poa.rules(a_case())
         self.assertEqual((p["poa_required"], p["poa_max_months"]), (True, 6))
@@ -288,7 +294,69 @@ class FlowTests(unittest.TestCase):
         with mock.patch.object(poa, "read", return_value=(got, {"model": "m", "label": "Model", "cost": 0.02}, "")):
             return c.post(f"/scan/{sid}/poa", data={"sample": kind}, follow_redirects=True).data.decode("utf-8")
 
-    def test_a_screen_capture_goes_to_the_pic_and_the_fraud_tracker(self):
+    def test_a_screen_capture_is_rejected_then_the_pic_reviews_it(self):
+        c = self.client()
+        sid = self.upload(c, "screen-capture", a_read(image_signs=["screen capture"], note="A window bar and a taskbar"))
+        rec = fcc._scan(sid)
+        self.assertEqual((rec["status"], rec["closed"]["outcome"], rec["escalation"]["status"]), ("closed", "Rejected", "review"))
+        self.assertTrue(rec["rejection"]["fraud"] and rec["escalation"]["after"])
+        self.assertNotIn("screen", rec["rejection"]["message"].lower())     # the customer is never told what gave it away
+        self.assertNotIn("screening", rec)                  # nobody screened
+        self.assertEqual(rec["escalation"]["typology"], "Screen capture or copy")
+        page = c.get(f"/scan/{sid}").data.decode("utf-8")
+        for needle in ('id="escalation-review"', "Rejected by the AI: the PIC reviews it", "Rejected first, reviewed after",
+                       "Screen capture or copy", "The escalation PIC decides: Mario Kim, Nisha Rao", 'id="rejection-pic"', "PIC review"):
+            self.assertIn(needle, page)
+        self.assertNotIn('id="escalation-form"', page)      # not for L1
+        self.assertNotIn('id="rejection-reopen"', page)     # only the PIC's "Not fraud" reopens a rejected fake
+        refused = c.post(f"/scan/{sid}/reopen", follow_redirects=True).data.decode("utf-8")
+        self.assertIn("only the PIC&#39;s", refused)
+        self.assertEqual(fcc._scan(sid)["status"], "closed")
+        refused = c.post(f"/scan/{sid}/escalation", data={"decision": "confirm", "note": "fake"}, follow_redirects=True).data.decode("utf-8")
+        self.assertIn("The escalation PIC (L2) decides", refused)
+        pic = self.client("nisha.rao")
+        self.assertIn("Rejected: the PIC to review", pic.get("/screening/trackers?tab=fraud").data.decode("utf-8"))
+        self.assertIn('id="escalation-form"', pic.get(f"/scan/{sid}").data.decode("utf-8"))
+        done = pic.post(f"/scan/{sid}/escalation", data={"decision": "confirm", "typology": "Screen capture or copy",
+                                                         "note": "A photo viewer window"}, follow_redirects=True).data.decode("utf-8")
+        self.assertIn("the AI&#39;s rejection stands", done)
+        rec = fcc._scan(sid)
+        self.assertEqual((rec["status"], rec["closed"]["outcome"], rec["escalation"]["status"]), ("closed", "Rejected", "confirmed"))
+        self.assertTrue(rec["closed"]["fraud"])
+        self.assertEqual(rec["closed"]["reviewed"]["typology"], "Screen capture or copy")
+        self.assertIn("Fraud confirmed after the AI's rejection", pic.get(f"/scan/{sid}").data.decode("utf-8"))
+        self.assertIn("Fraud confirmed", pic.get("/screening/trackers?tab=fraud").data.decode("utf-8"))
+        csv = pic.get("/screening/trackers?download=fraud").data.decode("utf-8-sig")
+        self.assertIn("Rejected by the AI: ", csv)
+        self.assertIn("Screen capture or copy", csv)
+        again = pic.post(f"/scan/{sid}/escalation", data={"decision": "clear", "note": "x"}, follow_redirects=True).data.decode("utf-8")
+        self.assertIn("no escalation waiting for the PIC", again)       # decided once: the confirmed fraud is not reopened
+        self.assertEqual(fcc._scan(sid)["status"], "closed")
+
+    def test_the_pic_finds_a_rejected_fake_is_not_fraud_and_it_is_reopened(self):
+        c = self.client()
+        sid = self.upload(c, "screen-capture", a_read(image_signs=["screen capture"], note="A window bar and a taskbar"))
+        pic = self.client("nisha.rao")
+        with mock.patch.object(id_screening, "decide", self.decide):
+            done = pic.post(f"/scan/{sid}/escalation", data={"decision": "clear", "note": "A scan the customer's bank sent; the card is genuine"},
+                            follow_redirects=True).data.decode("utf-8")
+        self.assertIn("Not fraud: the AI&#39;s rejection is reopened", done)
+        rec = fcc._scan(sid)
+        self.assertEqual((rec["status"], rec["escalation"]["status"]), ("open", "cleared"))
+        self.assertEqual(rec["rejection"]["reopened"]["by"], "nisha.rao@straive.com")
+        self.assertIn("screening", rec)                     # it goes on: screened, with a person
+        self.assertFalse(fcc.auto_reject.found(rec, fcc.SCREEN_SETTINGS))   # not rejected again
+        page = pic.get(f"/scan/{sid}").data.decode("utf-8")
+        self.assertIn("Not fraud: reopened after the AI's rejection", page)
+        self.assertIn("as the escalation PIC: not fraud", page)
+        self.assertIn("Not fraud: reopened", pic.get("/screening/trackers?tab=fraud").data.decode("utf-8"))
+
+    def test_under_the_clients_order_a_screen_capture_goes_to_the_pic_first(self):
+        real = escalation.rules
+        with mock.patch.object(escalation, "rules", lambda case=None: dict(real(case), fraud_action="escalate")):
+            self.check_pic_first()
+
+    def check_pic_first(self):
         c = self.client()
         sid = self.upload(c, "screen-capture", a_read(image_signs=["screen capture"], note="A window bar and a taskbar"))
         rec = fcc._scan(sid)

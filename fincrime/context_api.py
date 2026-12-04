@@ -121,7 +121,8 @@ def _process(case):
     and the QC share; each citing its entry (None when no entry says)."""
     flow, where = escalation.rules(case), poa.rules(case)
     return {
-        "fraud": {"action": flow["fraud_action"], "to": "the escalation PIC (L2)" if flow["fraud_action"] == "escalate" else "rejected by itself",
+        "fraud": {"action": flow["fraud_action"], "to": {"escalate": "the escalation PIC (L2)", escalation.REVIEW_AFTER: "rejected by itself, then reviewed by the escalation PIC (L2)"}
+                  .get(flow["fraud_action"], "rejected by itself"),
                   "entry": flow["_entry"]},
         "proof_of_address": ({"required": where["poa_required"], "max_months": where["poa_max_months"],
                               "restricted_countries": where["restricted_countries"],

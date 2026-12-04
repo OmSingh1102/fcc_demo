@@ -552,12 +552,18 @@ held, so nothing decides differently on the day they came in.
 **The client's own process, as its FinCrime SOP has it** (`fincrime/escalation.py`,
 `fincrime/poa.py`, the rules entries `escalation-rules` and `proof-of-address`).
 The steps are the client's, unchanged; the knowledge and the AI do the work
-in each. A fake ID (a fraud finding, Didit's decline, another person's
-document) is not rejected by the console: it goes to the *escalation PIC*
-(L2) with a suggested fraud typology, unscreened, the customer told nothing
-yet; the PIC confirms it (Rejected, the Fraud tracker keeps the typology) or
-clears it (the case goes on). `fraud_action: reject` gives back the old
-behaviour. No case closes, by itself or by a person, until a *proof of
+in each. A fake ID the checks find (a fraud finding, Didit's decline) is
+rejected by the console at once, the customer told only that their identity
+could not be verified, and the *escalation PIC* (L2) reviews the rejection
+after, with a suggested fraud typology: confirms it (it stays Rejected, the
+Fraud tracker keeps the typology) or finds it is not fraud (the case is
+reopened, screened, with a person; an analyst's Reopen is refused on it).
+This is `fraud_action: reject then review`, set on 4 Dec 2026 for our L2's
+ask that fake or invalid IDs be rejected automatically; it turns round the
+client's SOP, where the PIC decides before any rejection (`fraud_action:
+escalate`, the customer told nothing until then). Another person's document
+and an edited proof of address still go to the PIC first under either.
+`fraud_action: reject` rejects a fake with no review. No case closes, by itself or by a person, until a *proof of
 address* is accepted: the AI reads it, code holds it to the entry (issued
 within 6 months, legible, in the ID's name, not issued in a restricted
 country: a stand-in list, Russia from the client's review meeting, until the
@@ -811,9 +817,10 @@ verified. Nobody is screened. An analyst can *Reopen for a person*, and a
 reopened case is not rejected again. Rejections are counted apart on AI QA,
 How it works and Before and after. A twelfth sample, a screenshot of a
 passport open in a photo viewer, shows the image check. Under the client's
-process (above) a fraud finding goes to the escalation PIC instead of being
-rejected here; an expired document or a holder under age is still rejected
-by itself, the customer told why.
+process (above) a fraud finding is rejected here too and the escalation PIC
+reviews it after (with `fraud_action: escalate`, the PIC decides first); an
+expired document or a holder under age is rejected by itself, the customer
+told why.
 **Before and after** (`/before-after`, `fincrime/before_after.py`). Stage by
 stage (intake, the document, screening, after screening, the knowledge), the
 client's process today, in our own words, beside what the console adds, each

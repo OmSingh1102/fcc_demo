@@ -37,7 +37,7 @@ STAGES = [
         ("fake", "A fake or edited ID",
          "The analyst compares the document with a specimen library by eye, escalates it to the PIC and fills a fraud tracker.",
          "Code catches data that does not add up (check digits, number formats, dates); the AI flags signs of editing and screen "
-         "captures; the ID vendor checks it is genuine. A suspected fake goes to the PIC with a suggested fraud typology, and the "
+         "captures; the ID vendor checks it is genuine. A suspected fake is rejected or goes to the PIC, as the client's process entry says, with a suggested fraud typology, and the "
          "fraud tracker fills itself.",
          "auto", ("screening_trackers", "Trackers & QC"), "escalated", None),
         ("across", "One document, two people",

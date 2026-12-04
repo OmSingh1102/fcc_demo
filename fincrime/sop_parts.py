@@ -127,7 +127,12 @@ def process(settings, reader, decider, source, sop_version, didit_on):
          "An analyst can reopen a rejected case for a person."
          + (f" A fake (a fraud finding, Didit's decline, another person's document) is not rejected: it goes to the escalation PIC "
             f"({who('escalation_pic')}), with a suggested fraud typology, under {flow['_entry']['title']} ({flow['_entry']['version']}); the PIC confirms it "
-            "(Rejected) or clears it (the case goes on)." if flow["fraud_action"] == "escalate" and flow["_entry"] else "")),
+            "(Rejected) or clears it (the case goes on)." if flow["fraud_action"] == "escalate" and flow["_entry"] else
+            f" A fake the ID checks find (a fraud finding, Didit's decline) is rejected at once, the customer told only that their "
+            f"identity could not be verified, and the escalation PIC ({who('escalation_pic')}) reviews the rejection after, under "
+            f"{flow['_entry']['title']} ({flow['_entry']['version']}): confirms the fraud and its typology, or finds it is not fraud and "
+            "reopens the case for a person. Another person's document still goes to the PIC first."
+            if flow["fraud_action"] == escalation.REVIEW_AFTER and flow["_entry"] else "")),
         ("Is the document genuine?", "Didit checks the document is a real one of its type, not a copy, a capture or an edit."
          if didit_on else "Didit's check is off on Settings: not checked (the free rules of Part A still catch data that does not add up).",
          "Didit (paid)" if didit_on else "-", "Didit does not approve this very document: the case does not close by itself."

@@ -21,7 +21,7 @@
     {% if tab != 'qc' %}
     <div class="card-head" style="padding-bottom:10px"><div><div class="card-title">{{ titles[tab] }}</div>
         <div class="card-sub">{% if tab == 'fincrime' %}Every case: intake, stage, the service level ({{ rules.sla_hours or '-' }} hours to confirm and screen, {{ rules.sla_edd_days or '-' }} days for EDD) and the outcome.
-            {% elif tab == 'fraud' %}Every case escalated to the PIC as a suspected fake, with the fraud typology the PIC confirmed or the one suggested.
+            {% elif tab == 'fraud' %}Every case escalated to the PIC as a suspected fake, or rejected by the AI as one for the PIC to review, with the fraud typology the PIC confirmed or the one suggested.
             {% elif tab == 'resubmit' %}Every request to a customer to send something again: a new photo of the ID, another proof of address, the full name when it is shorter than a listed one. Asked, answered, or still waiting.
             {% else %}Every possible or true match past L1: the SKOPENOW report for a US person, then EDD, a PEP approved by {{ rules.pep_approver or 'the EDD PIC' }}.{% endif %}</div></div>
         <a class="btn btn-outline btn-sm" href="{{ url_for('screening_trackers', download=tab) }}" id="download-{{ tab }}">{{ icon('download') }} CSV</a></div>

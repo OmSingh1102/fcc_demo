@@ -10,12 +10,17 @@
     <div class="tiny muted">What the customer is told{% if rj.fraud %} (a fraud reason: never what gave it away){% endif %}:</div>
     <blockquote class="photo-msg" id="rejection-message">{{ rj.message }}</blockquote>
     {% if rj.words or rj.fraud_entry %}<div class="tiny" id="rejection-words-source">{% if rj.words %}The wording: <a href="{{ url_for('context_entry', entry_id=rj.words.entry) }}">{{ rj.words.title }}</a> ({{ rj.words.version }}){% endif %}{% if rj.words and rj.fraud_entry %} · {% endif %}{% if rj.fraud_entry %}what counts as fraud: <a href="{{ url_for('context_entry', entry_id=rj.fraud_entry.entry) }}">{{ rj.fraud_entry.title }}</a> ({{ rj.fraud_entry.version }}){% endif %}</div>{% endif %}
+    {% set review = s.escalation or {} %}
+    {% if review.after and review.status in ('review', 'confirmed') %}
+    <div class="tiny mt-4" id="rejection-pic">{% if review.status == 'review' %}A suspected fake: the escalation PIC reviews this rejection, and only the PIC's "Not fraud" reopens it.{% else %}The escalation PIC confirmed the fraud ({{ review.typology }}).{% endif %}</div>
+    {% else %}
     <form method="post" action="{{ url_for('scan_reopen', scan_id=s.id) }}" id="rejection-reopen"
           onsubmit="return confirm('Reopen the case for a person? It is screened, its hits go to the AI, and a person decides; it is not rejected again.');">
         {% if back %}<input type="hidden" name="back" value="{{ back }}">{% endif %}
         <button class="btn btn-outline btn-xs" type="submit">Reopen for a person</button>
     </form>
+    {% endif %}
 </div>
 {% elif rj and rj.reopened %}
-<div class="note info small mt-8" id="rejection-reopened">The AI rejected this ID ({{ rj.reasons|map(attribute='label')|join('; ') }}); {{ rj.reopened.by|who }} reopened it on {{ rj.reopened.at[:16] }} for a person.</div>
+<div class="note info small mt-8" id="rejection-reopened">The AI rejected this ID ({{ rj.reasons|map(attribute='label')|join('; ') }}); {{ rj.reopened.by|who }} reopened it on {{ rj.reopened.at[:16] }} for a person{% if (s.escalation or {}).after and s.escalation.status == 'cleared' %}, as the escalation PIC: not fraud{% endif %}.</div>
 {% endif %}

@@ -418,9 +418,14 @@ def progress(case):
     closed = case.get("status") == "closed"
     asked = (case.get("photo_request") or {}).get("status") == "waiting" and not closed
     if closed and (case.get("closed") or {}).get("rejected"):     # rejected by itself: never screened (fincrime/auto_reject)
-        return [{"label": label, "at": at, "state": "done", "n": n} for n, (label, at) in enumerate(
+        out = [{"label": label, "at": at, "state": "done", "n": n} for n, (label, at) in enumerate(
             (("Submitted", case["at"]), ("ID Verification", case.get("photo_at") or case["at"]),
              ("Rejected by the AI", case["closed"].get("at", ""))), 1)]
+        review = case.get("escalation") or {}
+        if review.get("after"):                     # a fake, rejected first: the PIC reviews it (fincrime/escalation)
+            out.append({"label": "PIC review", "at": (review.get("decided") or {}).get("at", ""), "n": 4,
+                        "state": "current" if review.get("status") == "review" else "done"})
+        return out
     steps = [("Submitted", case["at"], True),
              ("Waiting on a new photo" if asked else "ID Verification", case.get("photo_at") or case["at"] if case.get("read") and not asked else "",
               bool(case.get("read")) and not asked),
@@ -431,7 +436,8 @@ def progress(case):
     if esc and not sc:                              # escalated before anyone was screened
         steps[2:4] = [("Escalated to the PIC", (esc.get("decided") or {}).get("at", ""), esc.get("status") != "open")]
     elif esc:
-        steps.insert(-1, ("Escalated to the PIC", (esc.get("decided") or {}).get("at", ""), esc.get("status") != "open"))
+        steps.insert(-1, ("PIC review" if esc.get("after") else "Escalated to the PIC", (esc.get("decided") or {}).get("at", ""),
+                          esc.get("status") != "open"))
     if sk:
         steps.insert(-1, ("SKOPENOW report", sk.get("done_at", ""), sk.get("status") != "requested"))
     if edd:
@@ -603,8 +609,10 @@ def case_summary(case, settings):
     reasons, waiting, severe = [], [], False
     reopened = (case.get("rejection") or {}).get("reopened")
     if reopened:
-        reasons.append("Reopened by an analyst from the AI's rejection ("
-                       + "; ".join(r["label"] for r in case["rejection"].get("reasons") or []) + "): a person decides")
+        by_pic = (case.get("escalation") or {}).get("after") and (case.get("escalation") or {}).get("status") == "cleared"
+        reasons.append(("Reopened by the escalation PIC, not fraud," if by_pic else "Reopened by an analyst")
+                       + " from the AI's rejection (" + "; ".join(r["label"] for r in case["rejection"].get("reasons") or [])
+                       + "): a person decides")
     if case.get("photo_handoff"):
         reasons.append(case["photo_handoff"]["why"])
     read = case.get("read")

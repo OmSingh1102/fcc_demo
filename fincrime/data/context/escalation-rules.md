@@ -3,7 +3,7 @@ title: Escalation, EDD and service levels
 kind: rules
 countries: *
 used_by: checks
-fraud_action: escalate
+fraud_action: reject then review
 edd_on: Possible match, True match
 us_person_check: yes
 pep_approver: L2
@@ -23,10 +23,11 @@ The client's process after the checks: what the console never decides alone, who
 
 Source: the client's FinCrime SOP (version 2, August 2026): the roles matrix, the service levels, Data Confirming and Data Screening with the EDD pipeline. Written for the demo; not yet reviewed by the client's compliance team.
 
-## A fake ID goes to the escalation PIC
-- A fraudulent ID (forged, AI-generated, tampered, a screen capture or copy, or another person's document) is not rejected by the console: it goes to the escalation PIC, an L2 senior investigator, with what the checks found and a suggested fraud typology. Nobody is screened, and the customer is told nothing yet.
-- The PIC confirms it (the case closes as Rejected, the customer gets the message without the reason, and the Fraud Tracker keeps the typology) or finds it is not fraud (the case goes on: screened, with a person).
-- fraud_action: escalate. Write reject to let the console reject a fake by itself.
+## A fake ID is rejected, and the escalation PIC reviews it
+- A fake the ID checks find (what the fraud entry counts as fraud: printed details that differ from the MRZ, a screen capture or copy, and the rest it lists; Didit's decline when Settings rejects on it) is rejected by the console at once. The customer is told only that their identity could not be verified, never what gave it away. Nobody is screened.
+- The rejection then goes to the escalation PIC, an L2 senior investigator, with what the checks found and a suggested fraud typology. The PIC confirms it (the case stays Rejected and the Fraud Tracker keeps the typology) or finds it is not fraud (the case is reopened: screened, with a person).
+- Another person's document, and an edited proof of address, still go to the PIC first and are not rejected by the console: either application may be the genuine one.
+- fraud_action: reject then review. This turns round the client's SOP, where a fake goes to the PIC before any rejection: our L2's ask was that fake or invalid IDs are rejected automatically. Write escalate for the client's order (the PIC first, the customer told nothing until the PIC decides), or reject to let the console reject a fake with no review.
 
 ## A possible or true match goes on to EDD
 - edd_on: once every hit has an outcome, a case with a possible match or a true match (a medium or high risk hit) does not close at L1.

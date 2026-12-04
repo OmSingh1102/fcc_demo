@@ -316,7 +316,7 @@ def _side_nav():
                  "count": sum(1 for b in _businesses() if b.get("status") == "open")},
                 {"label": "Trackers & QC", "title": "The SOP's trackers (FinCrime, Fraud, EDD) and the QC sample of closed cases, "
                  "filled from the cases", "icon": "list", "endpoint": "screening_trackers", "active": owner == "screening_trackers",
-                 "count": sum(1 for x in _scans() if escalation.holding(x)) or None}]},
+                 "count": sum(1 for x in _scans() if escalation.holding(x) or escalation.open_review(x)) or None}]},
             # How it works, AI QA and Architecture are off the menu (2026-12-01); their pages still open. Today vs our tool
             # was replaced by Before and after.
             {"title": "Setup", "items": [setup[1]]},
@@ -2353,8 +2353,14 @@ def _try_verdict(rec, a):
     closed, ask, rj = rec.get("closed") or {}, rec.get("photo_request") or {}, rec.get("rejection") or {}
     text = lambda xs: [x if isinstance(x, str) else (x.get("label") or x.get("text") or x.get("reason") or str(x))  # noqa: E731
                     for x in xs or [] if x]
-    if closed.get("rejected") or rj:
-        return {"label": "Rejected", "tone": "rose", "lines": text(rj.get("reasons")) or text([closed.get("note")]), "told": rj.get("message", "")}
+    if closed.get("rejected") or (rj and not rj.get("reopened")):
+        review = rec.get("escalation") or {}
+        pic = ([f"The escalation PIC ({escalation._levels_words(review.get('levels'))}) reviews the rejection: confirms the fraud, "
+                "or finds it is not fraud and reopens the case"] if escalation.open_review(rec) else
+               [f"Fraud confirmed by the escalation PIC ({review.get('typology', '')})"] if review.get("after") and review.get("status") == "confirmed"
+               else [])
+        return {"label": "Rejected", "tone": "rose", "lines": (text(rj.get("reasons")) or text([closed.get("note")])) + pic,
+                "told": rj.get("message", "")}
     if ask.get("status") == "waiting":
         return {"label": "Ask the customer for a new photo", "tone": "amber", "lines": text(ask.get("problems")), "told": ask.get("message", "")}
     if closed.get("auto"):
@@ -2809,12 +2815,17 @@ def scan_image_remove(scan_id):
 
 def _refuse(record, reasons, at):
     """A finding that rejects: a fraud one goes to the escalation PIC when the
-    client's process says so (fincrime/escalation); the rest (expired, under
-    age) are rejected by the console, the customer told why."""
+    client's process says so (fincrime/escalation), before the rejection
+    (escalate) or after it (reject then review: rejected at once, the PIC
+    reviews it); the rest (expired, under age) are rejected by the console,
+    the customer told why."""
     if auto_reject.is_fraud(record, reasons) and escalation.escalates_fraud(record):
         esc = escalation.open_escalation(record)
         if esc:                                     # already with the PIC: what Didit found joins the reasons
             esc["reasons"] += [r for r in reasons if r not in esc["reasons"]]
+        elif escalation.rejects_first(record):
+            auto_reject.reject(record, reasons, SCREEN_SETTINGS, at)
+            escalation.review_after(record, reasons, at)
         else:
             escalation.escalate_fraud(record, reasons, at)
         return
@@ -3410,6 +3421,10 @@ def scan_reopen(scan_id):
     err, at = [], dates.now_str()
 
     def apply(r):
+        if escalation.pic_owns_rejection(r):     # a rejected fake: the escalation PIC's to review (reject then review)
+            err.append("This rejection is a suspected fake: the escalation PIC reviews it, and only the PIC's "
+                       "\"Not fraud\" reopens it.")
+            return
         try:
             auto_reject.reopen(r, _actor(), at)
         except ValueError as exc:
@@ -3567,19 +3582,22 @@ def scan_escalation(scan_id):
     closes as Rejected) or clear (it goes on; a proof of address it held is
     accepted)."""
     _scan(scan_id)
-    err, did, at = [], [], dates.now_str()
+    err, did, after, at = [], [], [], dates.now_str()
     decision = request.form.get("decision", "")
 
     def apply(r):
-        esc = escalation.open_escalation(r) or {}
+        esc = escalation.waiting_on_pic(r) or {}
         from_poa = any(x.get("rule") in ("poa", "restricted") for x in esc.get("reasons") or [])
+        after.append(bool(esc.get("after")))
         try:
             did.append(escalation.decide_escalation(r, decision, request.form.get("typology", ""), request.form.get("note", ""),
                                                     _actor(), _levels(), at))
         except ValueError as exc:
             err.append(str(exc))
             return
-        if did[0] == "cleared":
+        if did[0] == "cleared" and after[0]:       # not fraud: the AI's rejection reopened, the case screened, with a person
+            _screen_now(r, at)
+        elif did[0] == "cleared":
             if from_poa and r.get("poa"):
                 r["poa"].update(outcome="accepted", accepted_by=_actor(), accepted_at=at)
             if not r.get("screening"):
@@ -3588,6 +3606,11 @@ def scan_escalation(scan_id):
     rec = _screen_update(scan_id, apply)
     if not err and did[0] == "cleared":
         _after_clear(scan_id, rec)
+    if not err and after[0]:
+        flash("Fraud confirmed: the AI's rejection stands, and the Fraud Tracker has the typology." if did[0] == "confirmed" else
+              "Not fraud: the AI's rejection is reopened, and the case goes on with a person"
+              + (", screened." if rec.get("screening") else "; nobody could be screened on this ID."), "success")
+        return redirect(_case_back(scan_id))
     flash(err[0] if err else "Fraud confirmed: the case is closed as Rejected, and the Fraud Tracker has it." if did[0] == "confirmed"
           and (rec.get("escalation") or {}).get("kind") == "fraud" else "Rejected by the PIC: the case is closed."
           if did[0] == "confirmed" else "Cleared by the PIC: the case goes on, with a person.", "error" if err else "success")
@@ -3761,6 +3784,8 @@ def screening_trackers():
 def _process_stage(rec):
     """Where the client's process holds an open case, for the lists:
     {label, tone, title} or None."""
+    if escalation.open_review(rec):
+        return {"label": "Rejected: the PIC reviews", "tone": "rose", "title": "The AI rejected a suspected fake; the escalation PIC reviews it"}
     if rec.get("status") == "closed":
         return None
     esc = escalation.open_escalation(rec)
@@ -3786,6 +3811,7 @@ def _process_stage(rec):
 app.jinja_env.globals.update(process_stage=_process_stage, sla_of=escalation.sla, poa_samples=poa.SAMPLE_KINDS,
                              poa_waiting=poa.waiting, takes_poa=_takes_poa,
                              fraud_to_pic=lambda: escalation.escalates_fraud(None),
+                             fraud_review_after=lambda: escalation.rejects_first(None),
                              # who does each step and the choices on its form: the escalation entry's (fincrime/escalation)
                              process_rules=escalation.rules, skopenow_compare=escalation.skopenow_compare,
                              qc_picked=escalation.qc_picked, my_levels=_levels,

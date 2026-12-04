@@ -29,7 +29,7 @@
                 <ul>
                     <li>Reads every ID and says what spoils the photo</li>
                     {% if s.photo_request %}<li id="who-ai-photo"><b>Asks the customer for a new photo</b> when the photo is blurred, has glare, is cut off or covered, or the file is not an ID, and reads the new one</li>{% endif %}
-                    {% if rejects %}<li id="who-ai-reject"><b>Rejects an ID</b> its document's context entry says cannot be accepted (an expired passport, printed details that differ from the MRZ, a screen capture or a copy), and tells the customer why{% if fraud_to_pic() %}; a fake goes to the escalation PIC instead{% endif %}</li>{% endif %}
+                    {% if rejects %}<li id="who-ai-reject"><b>Rejects an ID</b> its document's context entry says cannot be accepted (an expired passport, printed details that differ from the MRZ, a screen capture or a copy), and tells the customer why{% if fraud_review_after() %}; a fake too, the escalation PIC reviewing the rejection after{% elif fraud_to_pic() %}; a fake goes to the escalation PIC instead{% endif %}</li>{% endif %}
                     {% if s.auto_verify and s.auto_no_hit %}<li>Closes a case when no watchlist record matched and every check passed</li>{% endif %}
                     {% if s.auto_verify %}<li>Clears a hit it calls a false positive at {{ bar }}% or more{% if s.auto_dob_differs %}, when the record's date of birth differs from the ID's{% endif %}{% if lists %}, and not a {{ lists|join(' or ') }} record{% endif %}</li>{% endif %}
                     <li>Suggests an outcome on every other hit, with its reasons, for the analyst</li>

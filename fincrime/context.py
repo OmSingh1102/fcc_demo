@@ -484,7 +484,7 @@ _ROLE_WORDS = {"escalation_pic": "the levels that decide an escalation (a suspec
 _LIST_WORDS = {"fraud_typologies": "the fraud typologies the escalation PIC chooses from",
                "skopenow_compare": "what a SKOPENOW report is compared on before a match is cleared",
                "qc_errors": "what a QC error can be"}
-FRAUD_ACTIONS = ("escalate", "reject")
+FRAUD_ACTIONS = ("escalate", "reject then review", "reject")
 EDD_ON = ("Possible match", "True match")
 LEVELS = ("L1", "L2", "EDD", "QC")
 _NUMBERS = {"sla_hours": (1, 720, "sla_hours: the hours to confirm and screen a case, 1 to 720."),
@@ -522,9 +522,10 @@ def _process_lists(head, out):
 def _process_rules(head, out):
     _process_lists(head, out)
     if "fraud_action" in head:
-        out["fraud_action"] = head["fraud_action"].strip().lower()
+        out["fraud_action"] = " ".join(head["fraud_action"].split()).lower()
         if out["fraud_action"] not in FRAUD_ACTIONS:
-            raise ValueError("fraud_action: escalate (a fake ID goes to the escalation PIC) or reject (the console rejects it by itself).")
+            raise ValueError("fraud_action: escalate (a fake ID goes to the escalation PIC first), reject then review (the console "
+                             "rejects it, the PIC reviews the rejection after) or reject (the console rejects it by itself).")
     if "edd_on" in head:
         given = [x.strip() for x in head["edd_on"].split(",") if x.strip()]
         out["edd_on"] = [o for o in EDD_ON if o.lower() in {x.lower() for x in given}]

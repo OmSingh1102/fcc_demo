@@ -13,6 +13,14 @@ closing the case, no clocks, no QC of closed cases).
            screened and the customer is told nothing until the PIC decides:
            fraud confirmed closes the case as Rejected (the customer gets the
            message without the reason); not fraud lets the case go on.
+           fraud_action: reject then review turns the order round for a
+           fake the checks found on the ID (fincrime/auto_reject): the
+           console rejects it at once, the customer told only that their
+           identity could not be verified, and the PIC reviews the
+           rejection after: fraud confirmed keeps it Rejected with the
+           typology; not fraud reopens the case for a person. Another
+           person's document and an edited proof of address still go to the
+           PIC first: either application may be the genuine one.
   EDD      Once every hit has an outcome, a possible or true match (edd_on)
            does not close the case: a US person first gets a SKOPENOW report
            (us_person_check), recorded by L1 against the four things the SOP
@@ -78,8 +86,47 @@ def _cite_words(cite):
 
 # ── a fake ID: escalated to the PIC ──────────────────────────────────────────
 
+REVIEW_AFTER = "reject then review"     # fraud_action: the console rejects a fake, the PIC reviews it after
+
+
 def escalates_fraud(case=None):
-    return rules(case)["fraud_action"] == "escalate"
+    """Does the escalation PIC see a fake: first (escalate), or after the
+    console rejected it (reject then review)? Another person's document and
+    an edited proof of address go to the PIC first under either."""
+    return rules(case)["fraud_action"] in ("escalate", REVIEW_AFTER)
+
+
+def rejects_first(case=None):
+    """A fake the ID checks found is rejected at once, the PIC reviewing the
+    rejection after (fraud_action: reject then review)."""
+    return rules(case)["fraud_action"] == REVIEW_AFTER
+
+
+def review_after(case, reasons, at, by=ACTOR):
+    """The rejection of a fake goes to the escalation PIC to review: the case
+    stays Rejected meanwhile, the customer already told only that their
+    identity could not be verified."""
+    esc = escalate(case, "fraud", reasons, at, by)
+    esc.update(status="review", after=True)
+    return esc
+
+
+def open_review(case):
+    """The console's rejection of a fake the PIC has still to review, else None."""
+    esc = case.get("escalation") or {}
+    return esc if esc.get("status") == "review" and esc.get("after") and case.get("status") == "closed" else None
+
+
+def pic_owns_rejection(case):
+    """A rejected fake the PIC reviews or has confirmed: only the PIC's "Not
+    fraud" reopens it, not an analyst's Reopen."""
+    esc = case.get("escalation") or {}
+    return bool(esc.get("after")) and esc.get("status") in ("review", "confirmed") and case.get("status") == "closed"
+
+
+def waiting_on_pic(case):
+    """An escalation the PIC has still to decide, before or after a rejection."""
+    return open_escalation(case) or open_review(case)
 
 
 def typology(reasons, case=None):
@@ -124,8 +171,10 @@ def fraud_message(case):
 def decide_escalation(case, decision, chosen_typology, note, actor, levels, at):
     """The PIC's decision: "confirm" closes the case as Rejected (the customer
     gets the message without the reason), "clear" lets it go on (the app
-    screens it then). ValueError says why not."""
-    esc = open_escalation(case)
+    screens it then). On a rejection to review (reject then review),
+    "confirm" keeps it Rejected with the typology, and "clear" reopens it for
+    a person. ValueError says why not."""
+    esc = waiting_on_pic(case)
     if not esc:
         raise ValueError("This case has no escalation waiting for the PIC.")
     pic = esc.get("levels") or rules(case)["escalation_pic"]
@@ -138,6 +187,11 @@ def decide_escalation(case, decision, chosen_typology, note, actor, levels, at):
         chosen = (chosen_typology or esc.get("typology") or "") if esc["kind"] == "fraud" else ""
         if esc["kind"] == "fraud" and chosen not in rules(case)["fraud_typologies"]:
             raise ValueError("Choose the fraud typology.")
+        if esc.get("after"):                        # the console rejected it already: the rejection stands
+            esc.update(status="confirmed", typology=chosen, decided={"by": actor, "at": at, "note": note[:2000]},
+                       message=(case.get("rejection") or {}).get("message") or fraud_message(case))
+            case["closed"].update(fraud=True, reviewed={"by": actor, "at": at, "typology": chosen})
+            return "confirmed"
         esc.update(status="confirmed", typology=chosen, decided={"by": actor, "at": at, "note": note[:2000]},
                    message=fraud_message(case))
         what = f"Fraud confirmed by the escalation PIC ({chosen})" if esc["kind"] == "fraud" else "Rejected by the escalation PIC"
@@ -147,6 +201,9 @@ def decide_escalation(case, decision, chosen_typology, note, actor, levels, at):
         return "confirmed"
     if decision == "clear":
         esc.update(status="cleared", decided={"by": actor, "at": at, "note": note[:2000]})
+        if esc.get("after"):                        # not fraud: the rejection reopened, the case with a person
+            from fincrime import auto_reject
+            auto_reject.reopen(case, actor, at)
         return "cleared"
     raise ValueError("Confirm the fraud, or clear it.")
 
@@ -412,11 +469,12 @@ def tracker_rows(cases):
                          "closed_by": closed.get("by", ""), "closed_at": closed.get("at", ""),
                          "sla": "" if not clock else clock["text"], "breached": bool(clock and clock["breached"])})
         if esc.get("kind") == "fraud":
-            decided = esc.get("decided") or {}
+            decided, after = esc.get("decided") or {}, bool(esc.get("after"))
             fraud.append({"case": c["id"], "uid": c.get("reference", ""), "name": _name(c), "wc": _wc_ids(c),
-                          "l1": esc.get("by", ""), "submitted": c.get("at", ""), "l1_outcome": "Escalated: " +
+                          "l1": esc.get("by", ""), "submitted": c.get("at", ""), "l1_outcome": ("Rejected by the AI: " if after else "Escalated: ") +
                           "; ".join(r.get("label", "") for r in esc.get("reasons") or []), "typology": esc.get("typology", ""),
-                          "status": {"open": "With the PIC", "confirmed": "Fraud confirmed", "cleared": "Not fraud"}.get(esc.get("status"), ""),
+                          "status": {"open": "With the PIC", "review": "Rejected: the PIC to review", "confirmed": "Fraud confirmed",
+                                     "cleared": "Not fraud: reopened" if after else "Not fraud"}.get(esc.get("status"), ""),
                           "pic": decided.get("by", ""), "decided_at": decided.get("at", "")})
         if e or sk:
             decided = e.get("decided") or {}

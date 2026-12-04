@@ -11,12 +11,13 @@
 {% endif %}
 
 {% set esc = s.escalation or {} %}
-{% if esc and esc.status == 'open' and s.status != 'closed' %}
-<div class="note warn small mt-8" id="escalation">
-    <div><b>{{ icon('alert-triangle') }} Escalated to the PIC</b> <span class="tiny muted">{{ esc.at[:16] }}</span></div>
+{% set review = esc.status == 'review' and esc.after and s.status == 'closed' %}{# a fake the AI rejected first: the PIC reviews it #}
+{% if esc and ((esc.status == 'open' and s.status != 'closed') or review) %}
+<div class="note warn small mt-8" id="{{ 'escalation-review' if review else 'escalation' }}">
+    <div><b>{{ icon('alert-triangle') }} {{ 'Rejected by the AI: the PIC reviews it' if review else 'Escalated to the PIC' }}</b> <span class="tiny muted">{{ esc.at[:16] }}</span></div>
     <ul class="reject-why">{% for r in esc.reasons %}<li><b>{{ r.label }}</b>{% if r.detail %}<div class="tiny muted">{{ r.detail }}</div>{% endif %}</li>{% endfor %}</ul>
     {% if esc.typology %}<div class="tiny">Suggested fraud typology: <b>{{ esc.typology }}</b></div>{% endif %}
-    {% if esc.rules %}<div class="tiny mt-4">Escalated, not rejected, under <a href="{{ url_for('context_entry', entry_id=esc.rules.entry) }}">{{ esc.rules.title }}</a> ({{ esc.rules.version }}). The customer is told nothing yet.</div>{% endif %}
+    {% if esc.rules %}<div class="tiny mt-4">{% if review %}Rejected first, reviewed after, under <a href="{{ url_for('context_entry', entry_id=esc.rules.entry) }}">{{ esc.rules.title }}</a> ({{ esc.rules.version }}). The customer was told only that their identity could not be verified.{% else %}Escalated, not rejected, under <a href="{{ url_for('context_entry', entry_id=esc.rules.entry) }}">{{ esc.rules.title }}</a> ({{ esc.rules.version }}). The customer is told nothing yet.{% endif %}</div>{% endif %}
     {% set pic = esc.levels or pr.escalation_pic %}
     {% if can(*pic) %}
     <form method="post" action="{{ url_for('scan_escalation', scan_id=s.id) }}" class="mt-8" id="escalation-form">
@@ -28,15 +29,15 @@
         <textarea class="input input-sm mt-4" name="note" rows="2" placeholder="What you found" required style="width:100%"></textarea>
         <div class="mt-4" style="display:flex;gap:6px;flex-wrap:wrap">
             <button class="btn btn-primary btn-xs" type="submit" name="decision" value="confirm"
-                    onclick="return confirm('Close the case as Rejected? The customer gets the message without the reason.');">{{ 'Confirm fraud' if esc.kind == 'fraud' else 'Reject' }}</button>
-            <button class="btn btn-outline btn-xs" type="submit" name="decision" value="clear">{{ 'Not fraud: go on' if esc.kind == 'fraud' else 'Clear: go on' }}</button>
+                    onclick="return confirm('{{ 'Keep the case Rejected, as fraud? The Fraud Tracker keeps the typology.' if review else 'Close the case as Rejected? The customer gets the message without the reason.' }}');">{{ 'Confirm fraud' if esc.kind == 'fraud' else 'Reject' }}</button>
+            <button class="btn btn-outline btn-xs" type="submit" name="decision" value="clear"{% if review %} onclick="return confirm('Not fraud? The case is reopened, screened, and a person decides it.');"{% endif %}>{{ 'Not fraud: reopen' if review else 'Not fraud: go on' if esc.kind == 'fraud' else 'Clear: go on' }}</button>
         </div>
     </form>
     {% else %}<div class="tiny muted mt-4">The escalation PIC decides: {{ holders(pic) or pic|join(' or ') }}.</div>{% endif %}
 </div>
 {% elif esc and esc.status in ('confirmed', 'cleared') %}
 <div class="note {{ 'warn' if esc.status == 'confirmed' else 'info' }} small mt-8" id="escalation-done">
-    {{ 'Rejected' if esc.status == 'confirmed' else 'Cleared' }} by the escalation PIC, {{ esc.decided.by|who }}, {{ esc.decided.at[:16] }}{% if esc.typology %} ({{ esc.typology }}){% endif %}: {{ esc.decided.note }}
+    {% if esc.after %}{{ 'Fraud confirmed' if esc.status == 'confirmed' else 'Not fraud: reopened' }} after the AI's rejection{% else %}{{ 'Rejected' if esc.status == 'confirmed' else 'Cleared' }}{% endif %} by the escalation PIC, {{ esc.decided.by|who }}, {{ esc.decided.at[:16] }}{% if esc.typology and esc.status == 'confirmed' %} ({{ esc.typology }}){% endif %}: {{ esc.decided.note }}
     {% if esc.message %}<div class="tiny muted mt-4">What the customer is told:</div><blockquote class="photo-msg">{{ esc.message }}</blockquote>{% endif %}
 </div>
 {% endif %}
