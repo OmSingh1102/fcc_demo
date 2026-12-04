@@ -24,7 +24,7 @@
 <div class="capi-who mt-12" id="capi-who">
     <div><b>An onboarding portal</b><div class="small muted mt-4">asks before it accepts an upload: does this ID pass its type's rules, would it be rejected, what to tell the customer about a bad photo</div></div>
     <div><b>A case manager</b><div class="small muted mt-4">asks which knowledge applies to a customer's watchlist hit: the names, addresses and lessons for their country</div></div>
-    <div><b>An AI agent</b><div class="small muted mt-4">is given the entries as its context, and cites them in its answer, so a reviewer can see what it went by</div></div>
+    <div><b>An AI agent</b><div class="small muted mt-4">is given the entries as its context, or asks for them itself through the <a href="#capi-mcp">MCP server</a>, and cites them in its answer, so a reviewer can see what it went by</div></div>
     <div><b>Back the other way</b><div class="small muted mt-4">any of them sends a correction as a lesson: the QC lead approves it on <a href="{{ url_for('context_learning') }}">How it learns</a>, and every caller gets the next version</div></div>
 </div>
 
@@ -63,6 +63,29 @@
             </div>
             <pre class="sop-text capi-answer mt-8" id="capi-answer">{{ answer|pretty_json }}</pre>
             {% endif %}
+        </div>
+    </div>
+</div>
+
+<div class="card mt-12" id="capi-mcp">
+    <div class="card-head"><div><div class="card-title">For AI agents: the MCP server</div>
+        <div class="card-sub">the same calls for an AI assistant (Claude, Copilot, the client's own agent), which uses them by itself while it works · <code>mcp_server.py</code>, with the same key</div></div></div>
+    <div class="card-body capi-grid">
+        <div class="capi-calls">
+            <div class="capi-call"><code class="verb">list_knowledge</code> <span class="small">the entries in force, by a word or a kind</span></div>
+            <div class="capi-call"><code class="verb">read_entry</code> <span class="small">one entry: its rules, its knowledge, its versions</span></div>
+            <div class="capi-call"><code class="verb">what_applies_to_id</code> · <code class="verb">what_applies_to_company</code> <span class="small">what /context/resolve answers</span></div>
+            <div class="capi-call"><code class="verb">send_lesson</code> <span class="small">a correction for the QC lead; it changes nothing until approved</span></div>
+            <div class="small muted">Told to look up the entry before it decides anything about an ID, a name or a watchlist hit, to follow the client's entry where it differs from general practice, and to cite the entry and version.</div>
+        </div>
+        <div>
+            <div class="small">Add it to the assistant's MCP settings (VS Code names the top key <code>servers</code>):</div>
+            <pre class="sop-text mt-4" style="margin:0">{"mcpServers": {"fcc-knowledge": {
+  "command": "&lt;the app's folder&gt;\\.venv\\Scripts\\python.exe",
+  "args": ["&lt;the app's folder&gt;\\mcp_server.py"],
+  "env": {"FCC_API_URL": "{{ api_base }}", "FCC_API_KEY": "&lt;key&gt;"}}}}</pre>
+            <div class="small mt-8">Or in Claude Code:</div>
+            <pre class="sop-text mt-4" style="margin:0;white-space:pre-wrap">claude mcp add fcc-knowledge -e FCC_API_URL={{ api_base }} -e FCC_API_KEY=&lt;key&gt; -- .venv\Scripts\python.exe mcp_server.py</pre>
         </div>
     </div>
 </div>

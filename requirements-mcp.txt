@@ -1,0 +1,4 @@
+# The MCP server (mcp_server.py), on the machine whose AI assistant uses the
+# knowledge. The app itself does not need it, so the hosted copy (Render)
+# installs requirements.txt only. mcp 2 renamed FastMCP to MCPServer.
+mcp>=2.3,<3

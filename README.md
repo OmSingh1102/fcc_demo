@@ -534,6 +534,27 @@ own workflow to the QC lead. No model is called: free, and the same answer
 for the same version. The lessons and the versions moved to *How it learns*
 (`/context/learning`).
 
+**For AI agents: the MCP server** (`mcp_server.py`, `requirements-mcp.txt`,
+the card at the foot of `/context/api`). The same knowledge for an AI
+assistant (Claude, Copilot, the client's own agent), which calls it by
+itself while it works: `list_knowledge`, `read_entry`, `what_applies_to_id`,
+`what_applies_to_company` (read only) and `send_lesson` (a lesson that waits
+for the QC lead). It is a thin layer over the Context API with the same key,
+imports nothing of the console, and tells the agent to look up the entry
+before it decides anything about an ID, a name or a watchlist hit, to follow
+the client's entry where it differs from general practice, and to cite the
+entry and version. Run on the machine whose assistant uses it:
+`pip install -r requirements-mcp.txt`, then add it to the assistant's MCP
+settings (stdio: `.venv\Scripts\python.exe mcp_server.py`, with
+`FCC_API_URL`, default `http://127.0.0.1:8010/api/v1`, and `FCC_API_KEY`, a
+key the QC lead makes on Settings), or in Claude Code
+`claude mcp add fcc-knowledge -e FCC_API_URL=... -e FCC_API_KEY=... -- .venv\Scripts\python.exe mcp_server.py`.
+The demo it is made for: ask the assistant whether a hit on the same name,
+born 1987 against a listed 1989, can be cleared. In general a different
+year clears it; the client's `hit-decision` entry says a year counts only 3
+or more years apart, so the hit stays open, citing the entry.
+`tests/test_mcp_server.py` runs it against the real app on a spare port.
+
 **The client's decision rules are knowledge, not settings**
 (`fincrime/decision_rules.py`, the entries `closing-rules` and `risk-
 methodology`, kind `rules`). When a case closes without a person, when the
