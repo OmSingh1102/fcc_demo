@@ -73,6 +73,11 @@ class RuleTests(unittest.TestCase):
         self.assertFalse(across.compare(again, [first], "2026-11-26 12:00:00"))
         self.assertTrue(again["across"]["matches"][0]["same_person"])
         self.assertNotIn(across.CHECK, [c["label"] for c in again["checks"]])
+        # a reader that filled only the surname and the given names (a US passport prints no full name): the same person
+        parts = a_case("SCAN-A5", us_read(name="", fields={"surname": "CASTELLANO", "given_names": "ELENA MARIE"}))
+        self.assertFalse(across.compare(parts, [first], "2026-11-26 12:00:00"))
+        self.assertTrue(parts["across"]["matches"][0]["same_person"])
+        self.assertEqual(across._who(parts["read"]), ("ELENA MARIE CASTELLANO", "1989-04-17"))
         # another date of birth is another person, the same name or not
         twin = a_case("SCAN-A4", us_read(dob="1990-04-17"))
         self.assertTrue(across.compare(twin, [first], "2026-11-26 12:00:00"))

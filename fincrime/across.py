@@ -76,13 +76,20 @@ def number_key(read):
     return read.get("document_type"), where, number
 
 
+def _name(f):
+    """The name a read gives: its full name, or its given names and surname
+    when the reader filled only those (a US passport prints no full name)."""
+    return f.get("full_name") or " ".join(x for x in (f.get("given_names"), f.get("surname")) if x)
+
+
 def same_person(a, b):
     """Do two reads name the same person: names alike (photo_request's
     tolerance for a reader's spelling) and the same date of birth when both
     have one?"""
     from fincrime import photo_request             # photo_request imports the context layer too
     fa, fb = (a or {}).get("fields") or {}, (b or {}).get("fields") or {}
-    if not fa.get("full_name") or not fb.get("full_name") or not photo_request._names_alike(fa["full_name"], fb["full_name"]):
+    na, nb = _name(fa), _name(fb)
+    if not na or not nb or not photo_request._names_alike(na, nb):
         return False
     da, db = (fa.get("date_of_birth") or "")[:10], (fb.get("date_of_birth") or "")[:10]
     return not (da and db and da != db)
@@ -90,7 +97,7 @@ def same_person(a, b):
 
 def _who(read):
     f = (read or {}).get("fields") or {}
-    return f.get("full_name") or "a name not read", (f.get("date_of_birth") or "")[:10]
+    return _name(f) or "a name not read", (f.get("date_of_birth") or "")[:10]
 
 
 def _row(record_read, others):
