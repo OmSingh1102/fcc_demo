@@ -14,6 +14,7 @@ escalation_pic: L2
 edd_pic: EDD, L2
 skopenow_by: L1, L2
 qc_by: QC
+payout_by: L2
 fraud_typologies: Forgery, AI-generated, Tampered document, Forged data, Screen capture or copy, Another person's document, Synthetic identity, Declined by the ID vendor, Other
 typology_of: image_signs = Screen capture or copy; altered = Tampered document; mrz_digits = Forged data; mrz_differs = Forged data; context = Forged data; ai_review = Forgery; didit = Declined by the ID vendor; across = Another person's document; poa = Tampered document
 skopenow_compare: Name, Relatives and connections, Location history, Public records
@@ -47,6 +48,7 @@ Source: the client's FinCrime SOP (version 2, August 2026): the roles matrix, th
 - edd_pic: the levels that decide an EDD case (the EDD PIC; L2 may decide too).
 - skopenow_by: the levels that record a SKOPENOW report (Data Screening: L1).
 - qc_by: the levels that review the QC sample.
+- payout_by: the levels that decide a payout whose name is not the verified customer's (L1 escalates it; the screening guidance has L2 reject it, or allow it with the reason).
 - Each case keeps the levels it was given when the step began, so a change here applies to the next escalation, not to one already open.
 
 ## The choices on the forms

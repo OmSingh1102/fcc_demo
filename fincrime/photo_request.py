@@ -35,6 +35,17 @@ ACTOR = "AI"
 WAITING, ANSWERED, TAKEN = "waiting", "answered", "taken over"
 SAME_CHECK = "Same person as the photo before"
 MAX_RANGE = (2, 5)
+# How alike two spellings of a name must be to name the same person (%): Settings' same_name_min. SETTINGS is the
+# console's own settings dict (app.py points it at SCREEN_SETTINGS, which is changed in place), read at each comparison.
+SAME_NAME_MIN = 70
+SETTINGS = {}
+
+
+def same_name_min():
+    try:
+        return int(SETTINGS.get("same_name_min") or SAME_NAME_MIN)
+    except (TypeError, ValueError):
+        return SAME_NAME_MIN
 
 MAIN_FIELDS = ("full_name", "date_of_birth", "document_number")
 # What an archived photo keeps (the case's own keys for its current photo).
@@ -175,7 +186,8 @@ def _names_alike(a, b):
     if not ta or not tb:
         return True
     short, other = (ta, tb) if len(ta) <= len(tb) else (tb, ta)
-    return all(max(similarity.token_score(t, o) for o in other) >= 0.7 for t in short)
+    floor = same_name_min() / 100
+    return all(max(similarity.token_score(t, o) for o in other) >= floor for t in short)
 
 
 def same_person(before, now):

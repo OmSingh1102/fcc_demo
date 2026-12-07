@@ -61,7 +61,7 @@ def default_settings():
             # where the console screens (SOURCES; "": World-Check One once its key is entered, else the stand-in)
             "screening_source": "",
             # the age under which the ID check warns (0: none); the stand-in's match strengths by name score
-            "min_age": 18, "strength_bands": dict(watchlist.BANDS),
+            "min_age": 18, "strength_bands": dict(watchlist.BANDS), "same_name_min": 70,
             # what an analyst picks from when giving a hit its outcome
             "alert_reasons": list(vocab.WC_REASONS), "risk_levels": list(vocab.WC_RISKS),
             # auto-verify (auto_verify below): which cases the AI closes without an analyst
@@ -79,7 +79,7 @@ def default_settings():
             "azure": dict(azure_docintel.DEFAULTS), "didit": dict(didit.DEFAULTS), "webhook": dict(outbound.DEFAULTS), "intake_keys": [],
             # the models the gateway serves, which read and which decide, their prices; the reader's instructions
             # (empty: id_scan.SYSTEM); tries after a busy answer and the first wait; the threads deciding hits
-            "models": default_models(), "reader_instructions": "", "kyb_reader_instructions": "", "llm_retries": 3, "llm_retry_wait": 10,
+            "models": default_models(), "reader_instructions": "", "kyb_reader_instructions": "", "poa_reader_instructions": "", "llm_retries": 3, "llm_retry_wait": 10,
             "screen_workers": 3,
             # who signs in (empty: the seeded profiles) and the password (a hash; empty: the demo password)
             "team": [], "password_hash": "", "password_changed_at": "", "password_changed_by": ""}

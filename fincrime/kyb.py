@@ -32,6 +32,7 @@ so the page says the company name was not screened rather than "no match".
 Nothing here touches the store; the model is called only by read().
 """
 import base64
+import calendar
 import re
 import time
 from datetime import date
@@ -45,6 +46,7 @@ NOT_COMPANY = "Not a company document"
 BAD_STATUS = ("dissolved", "liquidation", "struck off", "removed", "administration", "closed", "inactive")
 TITLES = {"MR", "MRS", "MS", "MISS", "MX", "DR", "SIR", "DAME", "LORD", "LADY"}
 DEFAULT_THRESHOLD = 25
+NEW_MONTHS = 3            # with no company entry that says (new_company_months): under this, a note for the analyst
 
 SYSTEM = """You read a company document for a bank's KYB check: a company register extract (a registry's overview of a
 company, with its officers and its owners, called persons with significant control or beneficial owners) or a
@@ -108,6 +110,22 @@ def bad_status(entry):
         if e and e.get("bad_status"):
             return list(e["bad_status"]), e
     return list(BAD_STATUS), None
+
+
+def new_months(entry):
+    """(the months under which a company is new enough for a note, the entry
+    that says or None): the document's own entry, else an every-country one;
+    0 is no note."""
+    for e in [entry] + [x for x in entries() if x["countries"] == ["*"]]:
+        if e and e.get("new_company_months") is not None:
+            return e["new_company_months"], e
+    return NEW_MONTHS, None
+
+
+def _months_before(day, months):
+    y, m = divmod(day.month - 1 - months, 12)
+    year, month = day.year + y, m + 1
+    return date(year, month, min(day.day, calendar.monthrange(year, month)[1]))
 
 
 # ── the read ──────────────────────────────────────────────────────────────────
@@ -212,9 +230,12 @@ def checks(read, entry, today=None):
     if inc and inc > today:
         add("Incorporated", "fail", f"{inc.isoformat()}: a date still to come.")
     elif inc:
-        years = (today - inc).days / 365.25
-        add("Incorporated", "ok" if years >= 0.25 else "info", f"{inc.isoformat()}" + ("." if years >= 0.25 else
-                                                                                      ": under three months old, a note for the analyst."))
+        months, said = new_months(entry)
+        if months and inc > _months_before(today, months):
+            add("Incorporated", "info", f"{inc.isoformat()}: under {months} month{'s' if months != 1 else ''} old, a note for "
+                "the analyst" + (f" ({said['title']}{v})." if said else "."))
+        else:
+            add("Incorporated", "ok", f"{inc.isoformat()}.")
     return out
 
 

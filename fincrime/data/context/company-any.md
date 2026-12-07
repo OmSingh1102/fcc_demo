@@ -7,6 +7,7 @@ used_by: reader, checks
 reader_note: a registry's extract or certificate for a company of any country: read the company's name and registration number, its status, the incorporation date, the registered office, its directors and its owners (beneficial owners) with their shares, as printed.
 owner_threshold: 25
 bad_status: dissolved, liquidation, struck off, removed, administration, closed, inactive
+new_company_months: 3
 ---
 Source: FATF's beneficial ownership guidance, the EU's anti-money laundering directive (EU) 2015/849 and its Anti-Money Laundering Regulation (EU) 2024/1624, written for the demo; its facts were checked on 3 December 2026 (see CONTEXT_CHECKS.md). Not yet reviewed by compliance.
 
@@ -18,3 +19,4 @@ Source: FATF's beneficial ownership guidance, the EU's anti-money laundering dir
 
 ## A company that cannot be onboarded
 - bad_status above: a status holding one of these words fails the company status check (a country's own entry may give its registry's words; without them, these apply). A status that is neither one of these nor Active goes to an analyst.
+- new_company_months above: a company incorporated fewer months ago than this gets a note for the analyst, not a failure (a country's own entry may set its own; 0 is no note). An incorporation date still to come fails.

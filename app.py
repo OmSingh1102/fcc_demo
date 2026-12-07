@@ -372,6 +372,7 @@ KYC_BY_ID, ALERT_BY_ID, WC_BY_ID = {}, {}, {}
 AI_SETTINGS = {}         # the AI screening rules' switches; one stored record, kind "settings"
 SOP_SETTINGS = {}        # the SOP's parameters (engines/sop); one stored record, kind "settings", id "sop"
 SCREEN_SETTINGS = {}     # ID screening: models, search, World-Check account (id_screening); kind "settings", id "screening"
+photo_request.SETTINGS = SCREEN_SETTINGS   # how alike two spellings of a name must be (same_name_min), read where names are compared
 
 
 def _bump_state():
@@ -3513,7 +3514,7 @@ def scan_payout(scan_id):
     if err:
         flash(err[0], "error")
     elif got[0].get("decided"):
-        flash(f"Payout {got[0]['n']} {got[0]['status']} by L2.", "success")
+        flash(f"Payout {got[0]['n']} {got[0]['status']}.", "success")
     else:
         flash(got[0]["why"], "success" if got[0]["match"] else "error")
     return redirect(_case_back(scan_id) + "#payouts")
@@ -3677,7 +3678,8 @@ def _receive_poa(scan_id, data, name, actor):
     jpeg, _info = uploads.prepare(data, "The proof of address")
     reader = (rec.get("model") or {}).get("model")
     got, used, error = poa.read(jpeg, reader if reader in {m["id"] for m in id_scan.models(SCREEN_SETTINGS.get("models"))}
-                                else SCREEN_SETTINGS["reader_model"], SCREEN_SETTINGS.get("models"), rec)
+                                else SCREEN_SETTINGS["reader_model"], SCREEN_SETTINGS.get("models"), rec,
+                                SCREEN_SETTINGS.get("poa_reader_instructions") or "")
     image = uploads.store("scans", scan_id + "-poa", jpeg)
     at, outcome = dates.now_str(), []
 
@@ -3819,7 +3821,7 @@ app.jinja_env.globals.update(process_stage=_process_stage, sla_of=escalation.sla
                              holders=lambda levels: ", ".join(a["name"] for a in ANALYSTS if set(levels) & set(a["roles"])),
                              # the hit-decision rules on a case: the full name to ask for, rejecting as inconclusive, who is paid
                              askable_names=name_request.askable, inconclusive_of=lambda case: hit_rules.inconclusive(case, _levels()),
-                             country_name=context_layer.country_name, payout_decides=payout.DECIDES, verified_name_of=payout.verified_name,
+                             country_name=context_layer.country_name, payout_decides=payout.decides, verified_name_of=payout.verified_name,
                              register_fields=kyb.REGISTER_FIELDS, register_link=kyb.search_link, register_needs=kyb.needs_screenshot)
 
 
@@ -4489,6 +4491,7 @@ def screening_settings():
                                          "didit_aml": didit.configured(s["didit"])},
                            providers=MODEL_PROVIDERS, reader_instructions=s.get("reader_instructions") or id_scan.SYSTEM,
                            kyb_reader_instructions=s.get("kyb_reader_instructions") or kyb.SYSTEM,
+                           poa_reader_instructions=s.get("poa_reader_instructions") or poa.SYSTEM,
                            team=s.get("team") or [{"name": a["name"], "email": a["email"], "roles": a["roles"]} for a in ANALYSTS],
                            team_roles=TEAM_ROLES,
                            check_rules=id_scan.RULES, severities=id_scan.SEVERITIES, severity_label=dict(id_scan.SEVERITIES), always_on=id_scan.ALWAYS_ON,
@@ -4606,9 +4609,13 @@ def _models_update(s, f):
     kyb_text = f.get("kyb_reader_instructions", s.get("kyb_reader_instructions") or kyb.SYSTEM).replace("\r\n", "\n").strip()
     if kyb_text and len(kyb_text) < 100:
         return "The company reader's instructions are too short to read a register extract from: keep the whole text (empty: the default)."
+    poa_text = f.get("poa_reader_instructions", s.get("poa_reader_instructions") or poa.SYSTEM).replace("\r\n", "\n").strip()
+    if poa_text and len(poa_text) < 100:
+        return "The proof-of-address reader's instructions are too short to read a bill from: keep the whole text (empty: the default)."
     s.update(models=out, llm_retries=retries, llm_retry_wait=wait, screen_workers=workers,
              reader_instructions="" if text == id_scan.SYSTEM.strip() else text,
-             kyb_reader_instructions="" if kyb_text == kyb.SYSTEM.strip() else kyb_text)
+             kyb_reader_instructions="" if kyb_text == kyb.SYSTEM.strip() else kyb_text,
+             poa_reader_instructions="" if poa_text == poa.SYSTEM.strip() else poa_text)
     return ""
 
 
@@ -4673,16 +4680,19 @@ def _checks_update(s, f):
     try:
         min_age = int(f.get("min_age", s["min_age"]))
         bands = {b: int(f.get(f"band_{b.lower()}", s["strength_bands"][b])) for b in watchlist.BANDS}
+        same_name = int(f.get("same_name_min", s.get("same_name_min", photo_request.SAME_NAME_MIN)))
     except ValueError:
-        return "The age and the match strengths are whole numbers."
+        return "The age, the match strengths and the name likeness are whole numbers."
     if not 0 <= min_age <= 100:
         return "The age limit is 0-100 (0: none)."
+    if not 50 <= same_name <= 100:
+        return "Two spellings of a name are the same person from 50 to 100%."
     if not 0 < bands["Medium"] < bands["Strong"] < bands["Exact"] <= 100:
         return "The match strengths rise: Medium under Strong under Exact, at most 100."
     reasons, risks = _lines(f.get("alert_reasons", "")), _lines(f.get("risk_levels", ""))
     if not reasons or not risks:
         return "Keep at least one reason and one risk level."
-    s.update(min_age=min_age, strength_bands=bands, alert_reasons=reasons[:40], risk_levels=risks[:10])
+    s.update(min_age=min_age, strength_bands=bands, same_name_min=same_name, alert_reasons=reasons[:40], risk_levels=risks[:10])
     return ""
 
 

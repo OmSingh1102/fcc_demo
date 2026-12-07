@@ -46,7 +46,8 @@ def entry(entry_id):
     if not e:
         return None
     head = {k: e.get(k) for k in ("reader_note", "fields", "date_order", "number_format", "number_note", "number_check", "valid_years",
-                                  "rejects_on", "photo_tips", "compares", "min_number", "owner_threshold", "bad_status", "fraud_findings",
+                                  "rejects_on", "photo_tips", "compares", "min_number", "owner_threshold", "new_company_months",
+                                  "bad_status", "fraud_findings",
                                   "sanctions_words", "pep_words", "adverse_media_words") + ctx.PROCESS_KEYS if e.get(k) not in (None, "", [])}
     if e["kind"] == customer_words.KIND:
         head["messages"] = customer_words.parse_body(e["body"])

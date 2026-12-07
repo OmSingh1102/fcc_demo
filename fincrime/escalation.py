@@ -36,7 +36,8 @@ closing the case, no clocks, no QC of closed cases).
   trackers The SOP's four Google Sheets (FinCrime, Fraud, EDD, escalation)
            as rows built from the cases themselves: nobody types them.
 
-Who does each step (escalation_pic, edd_pic, skopenow_by, qc_by) and the
+Who does each step (escalation_pic, edd_pic, skopenow_by, qc_by, and payout_by
+for fincrime/payout) and the
 choices its form offers (fraud_typologies, typology_of, skopenow_compare,
 qc_errors) are the same entry's: the levels and the examples below are the
 client's as the entry gives them, not this module's.
@@ -50,16 +51,16 @@ from fincrime.utils import dates
 
 ACTOR = "AI screening rule"         # as id_screening.AUTO_ACTOR
 # Who does each step and the choices its form offers are the entry's too: escalation_pic (who decides an escalation),
-# edd_pic, skopenow_by, qc_by (levels); fraud_typologies and typology_of (a finding's suggested typology),
+# edd_pic, skopenow_by, qc_by, payout_by (levels); fraud_typologies and typology_of (a finding's suggested typology),
 # skopenow_compare (what a SKOPENOW report is compared on), qc_errors (what a QC error can be).
-ROLE_KEYS = ("escalation_pic", "edd_pic", "skopenow_by", "qc_by")
+ROLE_KEYS = ("escalation_pic", "edd_pic", "skopenow_by", "qc_by", "payout_by")
 LIST_KEYS = ("fraud_typologies", "typology_of", "skopenow_compare", "qc_errors")
 KEYS = ("fraud_action", "edd_on", "us_person_check", "pep_approver", "sla_hours", "sla_edd_days", "qc_closed_pct") \
     + ROLE_KEYS + LIST_KEYS
 # Without an entry nothing is escalated, sent to EDD or SKOPENOW, or drawn for QC: these only keep the forms whole.
 DEFAULTS = {"fraud_action": "reject", "edd_on": [], "us_person_check": False, "pep_approver": "", "sla_hours": None,
             "sla_edd_days": None, "qc_closed_pct": 0, "escalation_pic": ["L2"], "edd_pic": ["L2"], "skopenow_by": ["L1"],
-            "qc_by": ["QC"], "fraud_typologies": ["Other"], "typology_of": {}, "skopenow_compare": [], "qc_errors": ["Other"]}
+            "qc_by": ["QC"], "payout_by": ["L2"], "fraud_typologies": ["Other"], "typology_of": {}, "skopenow_compare": [], "qc_errors": ["Other"]}
 # The findings a fake ID is escalated on (typology_of maps each to a typology): the checks' and the vendor's
 # (fincrime/auto_reject), another person's document (fincrime/across), an edited proof of address (fincrime/poa).
 FINDINGS = ("image_signs", "altered", "mrz_digits", "mrz_differs", "context", "ai_review", "didit", "across", "poa")

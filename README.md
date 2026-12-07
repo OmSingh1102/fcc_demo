@@ -570,6 +570,18 @@ switch that lets the console close cases at all, the QC sample, and whether
 the ID vendor must approve first. The entries start with the values Settings
 held, so nothing decides differently on the day they came in.
 
+**Four more values out of the code** (each deciding as before until someone
+changes it; `tests/test_moved_settings.py`). The proof-of-address reader's
+instructions are on Settings beside the ID and company readers'
+(`poa_reader_instructions`; empty is the default). Who decides an escalated
+payout is the Escalation entry's `payout_by` (L2), with the other roles. How
+alike two spellings of a name must be to name the same person (a new photo
+against the one before, one document on two applications, a company's owner
+against their ID) is Settings' `same_name_min` (70%, beside the match
+strengths). How new a company is for a note is a company entry's
+`new_company_months` (3 in the every-country entry; a country's entry may set
+its own; 0 is no note).
+
 **The client's own process, as its FinCrime SOP has it** (`fincrime/escalation.py`,
 `fincrime/poa.py`, the rules entries `escalation-rules` and `proof-of-address`).
 The steps are the client's, unchanged; the knowledge and the AI do the work

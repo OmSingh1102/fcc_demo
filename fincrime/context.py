@@ -58,7 +58,7 @@ USES = (("reader", "the AI reading an ID"), ("decision", "the AI deciding a watc
 CHECKS = ("verhoeff", "dvla")
 HEADER_KEYS = ("title", "kind", "countries", "document", "used_by", "reader_note", "fields", "number_format", "number_note",
                "number_check", "valid_years", "date_order", "rejects_on", "photo_tips", "compares", "owner_threshold",
-               "close_no_hit", "clear_confidence", "clear_needs_dob_differs", "always_person", "risk_high", "risk_medium",
+               "new_company_months", "close_no_hit", "clear_confidence", "clear_needs_dob_differs", "always_person", "risk_high", "risk_medium",
                "high_risk_countries", "sanctions_words", "pep_words", "adverse_media_words", "fraud_findings", "min_number",
                "bad_status", "fraud_action", "edd_on", "us_person_check", "pep_approver", "sla_hours", "sla_edd_days",
                "qc_closed_pct", "poa_required", "poa_max_months", "restricted_countries",
@@ -71,8 +71,8 @@ HEADER_KEYS = ("title", "kind", "countries", "document", "used_by", "reader_note
                # a document entry: its number is kept masked (fincrime/masking); a rules entry: the documents accepted
                "mask_number", "accepted_documents",
                # who does each step of the client's process, and the choices its forms offer (fincrime/escalation)
-               "escalation_pic", "edd_pic", "skopenow_by", "qc_by", "fraud_typologies", "typology_of", "skopenow_compare",
-               "qc_errors",
+               "escalation_pic", "edd_pic", "skopenow_by", "qc_by", "payout_by", "fraud_typologies", "typology_of",
+               "skopenow_compare", "qc_errors",
                # the risk a decided watchlist hit carries (fincrime/hit_rules)
                "hit_risk_cleared", "hit_risk_high", "hit_risk_other")
 ID_RE = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
@@ -359,7 +359,16 @@ def parse(text, entry_id=""):
         if not 0 <= owner_threshold <= 100 or kind != "company":
             raise ValueError("owner_threshold is for a company entry: the share (0 to 100, in %) over which an owner is identified.")
         owner_threshold = int(owner_threshold) if owner_threshold == int(owner_threshold) else owner_threshold
-    used_by = [u.strip() for u in head.get("used_by", "").split(",") if u.strip()]
+    new_company_months = None
+    if head.get("new_company_months"):
+        try:
+            new_company_months = int(head["new_company_months"])
+        except ValueError:
+            new_company_months = -1
+        if not 0 <= new_company_months <= 60 or kind != "company":
+            raise ValueError("new_company_months is for a company entry: a company incorporated fewer months ago than this "
+                             "gets a note for the analyst, 0 to 60 (0: no note).")
+    used_by =[u.strip() for u in head.get("used_by", "").split(",") if u.strip()]
     if not used_by or [u for u in used_by if u not in dict(USES)]:
         raise ValueError(f"used_by: one or more of {', '.join(k for k, _ in USES)}.")
     number_format = head.get("number_format", "")
@@ -467,6 +476,7 @@ def parse(text, entry_id=""):
             "accepted_documents": accepted_documents, "date_order": date_order, "fraud_findings": fraud_findings, "min_number": min_number, "bad_status": bad_status, "id": entry_id, "title": title, "kind": kind, "countries": countries, "documents": documents, "used_by": used_by,
             "reader_note": head.get("reader_note", ""), "fields": fields, "rejects_on": rejects_on,
             "photo_tips": head.get("photo_tips", ""), "compares": compares, "owner_threshold": owner_threshold,
+            "new_company_months": new_company_months,
             "number_format": number_format, "number_note": head.get("number_note", ""),
             "number_check": head.get("number_check", ""), "valid_years": valid_years, "body": body, "text": text}
 
@@ -476,11 +486,12 @@ def parse(text, entry_id=""):
 PROCESS_KEYS = ("fraud_action", "edd_on", "us_person_check", "pep_approver", "sla_hours", "sla_edd_days", "qc_closed_pct",
                 "poa_required", "poa_max_months", "restricted_countries",
                 # who does each step, and the choices its form offers (fincrime/escalation)
-                "escalation_pic", "edd_pic", "skopenow_by", "qc_by", "fraud_typologies", "typology_of", "skopenow_compare",
-                "qc_errors")
+                "escalation_pic", "edd_pic", "skopenow_by", "qc_by", "payout_by", "fraud_typologies", "typology_of",
+                "skopenow_compare", "qc_errors")
 _ROLE_WORDS = {"escalation_pic": "the levels that decide an escalation (a suspected fake ID, a restricted country)",
                "edd_pic": "the levels that decide an EDD case", "skopenow_by": "the levels that record a SKOPENOW report",
-               "qc_by": "the levels that review the QC sample"}
+               "qc_by": "the levels that review the QC sample",
+               "payout_by": "the levels that decide a payout whose name is not the verified customer's"}
 _LIST_WORDS = {"fraud_typologies": "the fraud typologies the escalation PIC chooses from",
                "skopenow_compare": "what a SKOPENOW report is compared on before a match is cleared",
                "qc_errors": "what a QC error can be"}
@@ -1237,6 +1248,8 @@ def _facts(entry):
         out.append("the words to the customer: a new photo, a rejection")
     if entry.get("owner_threshold") is not None:
         out.append(f"owners over {entry['owner_threshold']}% are identified")
+    if entry.get("new_company_months"):
+        out.append(f"a company under {entry['new_company_months']} months old gets a note")
     if entry.get("clear_confidence") is not None:
         out.append(f"a hit cleared at {entry['clear_confidence']}% or more"
                    + (", the date of birth differing" if entry.get("clear_needs_dob_differs") else ""))

@@ -93,14 +93,15 @@ def id_scan_is_id(read):
     return bool(read) and read.get("document_type") not in (None, "", "Not an identity document")
 
 
-def read(jpeg, model_id=None, catalogue=None, case=None):
-    """(read, used, error): the AI's read of the image, as id_scan reads an ID."""
+def read(jpeg, model_id=None, catalogue=None, case=None, instructions=""):
+    """(read, used, error): the AI's read of the image, as id_scan reads an
+    ID. `instructions`: Settings' own for this reader (empty: SYSTEM)."""
     offered = id_scan.models(catalogue)
     model = next((m for m in offered if m["id"] == (model_id or id_scan.DEFAULT_MODEL)), offered[0])
     if not id_scan.model_ready():
         return None, None, "No model is configured (LLM_FOUNDRY_KEY): the proof of address was not read."
     body = rules(case)["_body"]
-    system = SYSTEM + ("\n\nThe client's rules for a proof of address (for context; you only read):\n" + body if body else "")
+    system = ((instructions or "").strip() or SYSTEM) + ("\n\nThe client's rules for a proof of address (for context; you only read):\n" + body if body else "")
     content = [{"type": "image", "source": {"type": "base64", "media_type": "image/jpeg",
                                             "data": base64.b64encode(jpeg).decode("ascii")}},
                {"type": "text", "text": f"Read this proof of address. Today is {date.today().isoformat()}."}]
