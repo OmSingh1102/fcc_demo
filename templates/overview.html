@@ -128,7 +128,7 @@
                 <div class="small">{% if s.auto_verify %}A case the rules call safe closes by itself (auto-verified). Every other case goes to an analyst, who has the final say on each hit: true positive, potential match or false positive, with a risk and a reason.{% else %}Auto-verify is off: an analyst decides every case, hit by hit, with the AI's suggestion beside each.{% endif %}
                     <span id="lp-learning">When the analyst decides otherwise than the AI, reports a fake ID or a field the AI read wrong, what they wrote goes to the QC lead as a lesson: approved, it joins the <a href="{{ url_for('context_page') }}#ctx-lessons">context layer</a> the AI reads on the next case.</span></div>
                 <div class="lp-uses">Analysts work the case page and the alert review; L2 / QC on Settings and the SOP</div>
-                <div class="lp-human">{% if s.auto_verify %}→ <b>{{ qc }}%</b> of the cases the AI would close stay with a person anyway, as a spot check of the AI.{% else %}→ <b>A person</b> on every case.{% endif %}</div>
+                <div class="lp-human">{% if s.auto_verify and qc %}→ <b>{{ qc }}%</b> of the cases the AI would close stay with a person anyway, as a spot check of the AI.{% elif s.auto_verify %}→ The cases the AI closes are checked <b>after closing</b>: the QC lead reviews a share of all closed cases, the AI's included, on <a href="{{ url_for('screening_trackers') }}">Trackers &amp; QC</a>.{% else %}→ <b>A person</b> on every case.{% endif %}</div>
             </div>
         </div>
         <div class="lp-beyond">
@@ -214,7 +214,7 @@
             <span class="lp-arrow">→</span>
             <div class="lp-node"><b>4 · The SOP is improved</b><span class="small">a new version on the Screening SOP page; every open hit goes back to the AI under it</span></div>
         </div>
-        <div class="lp-back">↺ and round again. Beside the loop: {% if s.auto_verify %}{{ qc }}% of the cases the AI would close stay with a person (QC sample); {% endif %}the AI's record (the analysts' agreement, its overrides, the cases it closed alone) is on <a href="{{ url_for('quality') }}" id="lp-qa-link">AI QA</a>; the models are compared on the same cases on <a href="{{ url_for('architecture') }}">Architecture</a>, accuracy against cost, before one is chosen on Settings.</div>
+        <div class="lp-back">↺ and round again. Beside the loop: {% if s.auto_verify and qc %}{{ qc }}% of the cases the AI would close stay with a person (QC sample); {% elif s.auto_verify %}the QC lead reviews a share of the closed cases, the AI's included, after closing; {% endif %}the AI's record (the analysts' agreement, its overrides, the cases it closed alone) is on <a href="{{ url_for('quality') }}" id="lp-qa-link">AI QA</a>; the models are compared on the same cases on <a href="{{ url_for('architecture') }}">Architecture</a>, accuracy against cost, before one is chosen on Settings.</div>
     </div>
 </div>
 
