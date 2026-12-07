@@ -131,7 +131,8 @@ def process(settings, reader, decider, source, sop_version, didit_on):
             f" A fake the ID checks find (a fraud finding, Didit's decline) is rejected at once, the customer told only that their "
             f"identity could not be verified, and the escalation PIC ({who('escalation_pic')}) reviews the rejection after, under "
             f"{flow['_entry']['title']} ({flow['_entry']['version']}): confirms the fraud and its typology, or finds it is not fraud and "
-            "reopens the case for a person. Another person's document still goes to the PIC first."
+            "reopens the case for a person (an analyst cannot reopen a rejected fake). Another person's document still goes to "
+            "the PIC first."
             if flow["fraud_action"] == escalation.REVIEW_AFTER and flow["_entry"] else "")),
         ("Is the document genuine?", "Didit checks the document is a real one of its type, not a copy, a capture or an edit."
          if didit_on else "Didit's check is off on Settings: not checked (the free rules of Part A still catch data that does not add up).",

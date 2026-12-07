@@ -257,7 +257,7 @@
 
 <div class="card mt-12" id="settings-reject">
     <div class="card-head"><div><div class="card-title">Reject by itself: an ID that cannot be accepted</div>
-        <div class="card-sub">the case closes as Rejected with its reasons, and the customer is told (why, for an SOP reason; only that their identity could not be verified, for a fraud one). An analyst can reopen it. A finding switched off on the rules card is not checked, so it never rejects</div></div>
+        <div class="card-sub">the case closes as Rejected with its reasons, and the customer is told (why, for an SOP reason; only that their identity could not be verified, for a fraud one). An analyst can reopen it{% if fraud_review_after() %}, except a fraud one: the escalation PIC reviews that rejection and alone reopens it{% endif %}. A finding switched off on the rules card is not checked, so it never rejects</div></div>
         <span class="badge {{ 'rose' if s.auto_reject else 'slate' }}">{{ 'On' if s.auto_reject else 'Off' }}</span></div>
     <div class="card-body settings-grid">
         <input type="hidden" name="reject_form" value="1">

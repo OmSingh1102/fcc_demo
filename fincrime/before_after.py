@@ -149,6 +149,19 @@ def stats(scans, lessons):
     }
 
 
+def _reject_after(after):
+    """The reject row as the client's process entry has it: who may reopen a
+    rejected fake, and what its customer is told."""
+    if escalation.rejects_first(None):
+        return after.replace("; the customer is told why, and an analyst can reopen it.",
+                             ". An expired or invalid ID: the customer is told why, and an analyst can reopen it. A fake: the customer "
+                             "is told only that their identity could not be verified, and the escalation PIC reviews the rejection, "
+                             "the only one who can reopen it.")
+    if escalation.escalates_fraud(None):
+        return after.replace(", details that differ from the MRZ, a screen capture)", ")") + " A fake goes to the escalation PIC instead."
+    return after
+
+
 def page(settings, scans, lessons, auto_reject_on):
     """[{stage, rows}] with each row's kind words, its count so far and whether Settings has it off."""
     numbers = stats(scans, lessons)
@@ -157,7 +170,8 @@ def page(settings, scans, lessons, auto_reject_on):
     out = []
     for stage, rows in STAGES:
         out.append({"stage": stage, "rows": [
-            {"key": key, "area": area, "before": before, "after": after, "kind": KINDS[kind][0], "tone": KINDS[kind][1],
+            {"key": key, "area": area, "before": before, "after": _reject_after(after) if key == "reject" else after,
+             "kind": KINDS[kind][0], "tone": KINDS[kind][1],
              "see": see, "stat": numbers.get(stat) if stat else None, "off": bool(switch) and not switched[switch]}
             for key, area, before, after, kind, see, stat, switch in rows]})
     return out
